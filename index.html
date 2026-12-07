@@ -986,7 +986,7 @@ function gateCheck(){
 <div class="modal-bg" id="modalStkCheck">
   <div class="modal wide">
     <h3 id="stkCheckTitle">🔍 Phiếu kiểm hàng xuất kho trước gia công</h3>
-    <div class="small" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:7px 10px;margin:-6px 0 12px;color:#991b1b;line-height:1.5"><b>Vỏ hộp đúng chưa chắc hàng bên trong đúng.</b> Mở hộp, đọc mã đóng trên sản phẩm, đo kích thước thực bằng dụng cụ còn hạn hiệu chuẩn — kết luận <b>ĐẠT</b> mới giao thợ gia công.</div>
+    <div class="small" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:7px 10px;margin:-6px 0 12px;color:#991b1b;line-height:1.5"><b>Vỏ hộp đúng chưa chắc hàng bên trong đúng.</b> Mở hộp, đọc mã đóng trên sản phẩm, đo kích thước thực bằng dụng cụ còn hạn hiệu chuẩn — kết luận <b>ĐẠT</b> mới giao thợ gia công. <span style="color:#334155">Hàng <b>không có hộp</b> hoặc <b>không có mã</b> thì chọn <b>“Không có”</b> ở mục đó (ghi chú nếu cần) — vẫn kết luận ĐẠT được khi phần còn lại và <b>kích thước đo thực</b> đạt.</span></div>
     <input type="hidden" id="sc_id">
     <div class="row3">
       <div class="field" style="grid-column:span 2"><label>Đơn hàng</label><select id="sc_order" data-op="1" onchange="stkCheckOrderChanged(true)"></select></div>
@@ -998,13 +998,13 @@ function gateCheck(){
       <div class="field"><label>Chi tiết con của đơn</label><select id="sc_item"></select></div>
     </div>
     <div class="row3">
-      <div class="field"><label>📦 Mã trên NHÃN / HỘP (vỏ ngoài)</label><input id="sc_label" placeholder="mã in trên hộp, tem" oninput="stkMismUpdate()"></div>
-      <div class="field"><label>🔩 Mã ĐÓNG / KHẮC trên sản phẩm</label><input id="sc_part" placeholder="mở hộp, đọc mã trên hàng" oninput="stkMismUpdate()" style="border-color:#7c3aed"></div>
+      <div class="field"><label>📦 Mã trên NHÃN / HỘP (vỏ ngoài)</label><input id="sc_label" placeholder="mã in trên hộp, tem — để trống nếu không có hộp" oninput="stkMismUpdate()"></div>
+      <div class="field"><label>🔩 Mã ĐÓNG / KHẮC trên sản phẩm</label><input id="sc_part" placeholder="đọc mã trên hàng — để trống nếu không có mã" oninput="stkMismUpdate()" style="border-color:#7c3aed"></div>
       <div class="field"><label>Số lượng kiểm</label><input id="sc_qty" placeholder="2 cái"></div>
     </div>
     <div id="sc_mism" class="small" style="color:#b91c1c;font-weight:700;margin:-6px 0 8px"></div>
     <div class="field" style="border:1px solid var(--line);border-radius:10px;padding:10px;background:#f8fafc">
-      <label style="font-weight:800;color:#334155">Đối chiếu — bấm Đạt / Không cho từng mục</label>
+      <label style="font-weight:800;color:#334155">Đối chiếu — bấm Đạt / Không / Không có cho từng mục <span class="muted small" style="font-weight:600">(“Không có” = hàng không có hộp, không có mã… — không tính là lỗi)</span></label>
       <div id="sc_checks"></div>
     </div>
     <div class="field" style="border:1px solid #bae6fd;border-radius:10px;padding:10px;background:#f0f9ff">
@@ -11485,8 +11485,8 @@ const STK_PURPOSES = {
 };
 const STK_DIR = {in:{t:'NHẬP', pre:'NK', ic:'⬇', c:'#15803d'}, out:{t:'XUẤT', pre:'XK', ic:'⬆', c:'#b45309'}, adj:{t:'KIỂM KÊ', pre:'KK', ic:'🧮', c:'#334155'}};
 const STK_CHECK_ITEMS = [
-  ['labelMatch','Nhãn / hộp (vỏ ngoài) đúng hàng của đơn'],
-  ['partMatch', 'Mã đóng / khắc trên sản phẩm KHỚP nhãn hộp'],
+  ['labelMatch','Nhãn / hộp (vỏ ngoài) đúng hàng của đơn', 'không có hộp / nhãn'],
+  ['partMatch', 'Mã đóng / khắc trên sản phẩm KHỚP nhãn hộp / đơn hàng', 'sản phẩm không có mã'],
   ['typeOk',    'Đúng chủng loại · size · kiểu hub (1a/1b…)'],
   ['materialOk','Đúng vật liệu (GG / ST / AL / mác thép…)'],
   ['qtyOk',     'Đủ số lượng · đủ chi tiết trong bộ (hub, spider, bu lông…)'],
@@ -11507,7 +11507,9 @@ const STK_UNITS = ['cây','kg','tấm','cái','bộ','hộp','mét','đoạn','c
 const STK_TABLES = ['stockItems','stockMoves','stockChecks'];
 
 let _smLock = false;   // phiếu đã lưu + không phải điều phối → khoá số lượng / mặt hàng
-let _smLines = [], _scDims = [], _scChecks = {}, _stkFlagTouched = false;
+let _smLines = [], _scDims = [], _scChecks = {}, _scNotes = {}, _stkFlagTouched = false;
+// Giá trị 1 mục đối chiếu: 'ok' Đạt · 'ng' Không đạt · 'na' Không có (hàng không có hộp / không có mã…) — 'na' không phải lỗi
+const STK_CK_TXT = {ok:'✓ Đạt', ng:'✕ Không', na:'⊘ Không có'};
 
 function stkCat(c){ return STK_CATS[c] || STK_CATS.other; }
 function stkArr(k){ if(!Array.isArray(DATA[k])) DATA[k] = []; return DATA[k]; }
@@ -11926,7 +11928,7 @@ function khoPanelBody(k){
   if(k==='check'){
     const cs = (DATA.stockChecks||[]).filter(Boolean);
     return '<div class="small" style="background:#faf5ff;border:1px solid #ddd6fe;border-radius:8px;padding:7px 10px;margin-bottom:8px;color:#4c1d95;line-height:1.55">'
-        + '🔍 Hàng lấy từ kho / KH gửi về → <b>mở hộp, đọc mã trên sản phẩm, đo kích thước</b> → ĐẠT mới giao thợ. Chưa có phiếu ĐẠT thì app <b>không cho bắt đầu / báo xong</b> công đoạn gia công.</div>'
+        + '🔍 Hàng lấy từ kho / KH gửi về → <b>mở hộp, đọc mã trên sản phẩm, đo kích thước</b> → ĐẠT mới giao thợ. Không có hộp / không có mã thì chọn <b>“Không có”</b> ở mục đó. Chưa có phiếu ĐẠT thì app <b>không cho bắt đầu / báo xong</b> công đoạn gia công.</div>'
       + '<div id="khoW_check"></div>'
       + khoFBar(k, khoInp(k, 'q', 'Tìm số phiếu / mã đơn / mã hàng…')
         + khoSel(k, 'res', [['pass','✓ Đạt'],['fail','✕ Không đạt'],['none','… chưa kết luận']], 'Mọi kết luận')
@@ -12511,6 +12513,7 @@ function openStkCheckModal(id, orderId, itemId){
   document.getElementById('sc_recv').innerHTML = staffOpt('— 👷 thợ nhận gia công —');
   ['sc_insp', 'sc_recv'].forEach(function(k){ const v = c ? (k==='sc_insp' ? c.inspector : c.receiver) : ''; const s = document.getElementById(k); if(v && stkStaffNames().indexOf(v)<0) s.innerHTML += '<option>' + esc(v) + '</option>'; s.value = v||''; });
   _scChecks = Object.assign({}, (c && c.checks) || {});
+  _scNotes = Object.assign({}, (c && c.checkNotes) || {});
   _scDims = c ? (c.dims||[]).map(function(d){ return Object.assign({}, d); }) : [];
   document.getElementById('sc_tpl').innerHTML = '<option value="">⚙ Nạp mẫu kích thước…</option>' + Object.keys(STK_DIM_TPL).map(function(k){ return '<option value="' + k + '">' + esc(STK_DIM_TPL[k].l) + '</option>'; }).join('');
   document.getElementById('sc_del').style.display = c ? '' : 'none';
@@ -12558,6 +12561,7 @@ function stkDimTpl(k, silent){
 }
 function stkAddDim(){ const a = document.activeElement; if(a && a.blur && wrapHas('sc_dims', a)) a.blur(); _scDims.push({id:localId('DM'), param:'', spec:'', actual:'', gauge:'', gaugeId:'', pass:''}); stkRenderCheckForm(); }
 function stkSetCheck(k, v){ _scChecks[k] = (_scChecks[k]===v ? '' : v); stkRenderCheckForm(); }
+function stkSetCheckNote(k, v){ _scNotes[k] = v; }
 function stkDimSet(i, k, v){
   const d = _scDims[i]; if(!d) return;
   d[k] = v;
@@ -12571,7 +12575,10 @@ function stkRenderCheckForm(){
     return '<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px">'
       + '<button type="button" class="sm ' + (v==='ok' ? '' : 'ghost') + '" style="padding:3px 9px;' + (v==='ok' ? 'background:#16a34a;border-color:#16a34a' : '') + '" onclick="stkSetCheck(\'' + x[0] + '\',\'ok\')">✓ Đạt</button>'
       + '<button type="button" class="sm ' + (v==='ng' ? '' : 'ghost') + '" style="padding:3px 9px;' + (v==='ng' ? 'background:#dc2626;border-color:#dc2626' : '') + '" onclick="stkSetCheck(\'' + x[0] + '\',\'ng\')">✕ Không</button>'
-      + '<span style="' + (v==='ng' ? 'color:#b91c1c;font-weight:800' : '') + '">' + esc(x[1]) + '</span></div>';
+      + '<button type="button" class="sm ' + (v==='na' ? '' : 'ghost') + '" style="padding:3px 9px;' + (v==='na' ? 'background:#64748b;border-color:#64748b' : 'color:#64748b;border-color:#cbd5e1') + '" title="Hàng không có mục này (VD không có hộp, không có mã) — không tính là lỗi" onclick="stkSetCheck(\'' + x[0] + '\',\'na\')">⊘ Không có</button>'
+      + '<span style="' + (v==='ng' ? 'color:#b91c1c;font-weight:800' : (v==='na' ? 'color:#64748b;text-decoration:line-through' : '')) + '">' + esc(x[1]) + '</span>'
+      + (v==='na' ? '<input style="flex:1;min-width:140px;font-size:11px;padding:3px 6px" value="' + esc(_scNotes[x[0]]||'') + '" placeholder="ghi chú (' + esc(x[2]||'không có') + '…)" oninput="stkSetCheckNote(\'' + x[0] + '\',this.value)">' : '')
+      + '</div>';
   }).join('');
   const dm = document.getElementById('sc_dims');
   dm.innerHTML = _scDims.length ? '<div style="display:flex;gap:5px;font-size:10px;font-weight:800;color:var(--muted);padding:0 2px 3px"><span style="flex:1;min-width:150px">Kích thước / thông số</span><span style="width:110px">Yêu cầu (catalogue / đơn)</span><span style="width:90px">Đo thực tế</span><span style="width:150px">Dụng cụ đo</span><span style="width:74px">Đạt?</span><span style="width:14px"></span></div>'
@@ -12610,13 +12617,16 @@ function saveStkCheck(andPrint){
   const ngDims = dims.filter(function(d){ return d.pass==='fail'; });
   if(result==='pass'){
     const miss = [];
-    if(!g('sc_part')) miss.push('• Mã đóng / khắc trên SẢN PHẨM (mở hộp đọc mã — đây là chỗ hay sai)');
+    // Mã: hàng có mã thì phải ghi mã; không có hộp / không có mã thì chọn "Không có" ở mục tương ứng
+    if(_scChecks.partMatch!=='na' && !g('sc_part')) miss.push('• Mã đóng / khắc trên SẢN PHẨM (mở hộp đọc mã) — sản phẩm không có mã thì chọn "Không có" ở mục mã sản phẩm');
+    if(_scChecks.labelMatch==='na' && _scChecks.partMatch==='na' && !g('sc_note') && !String(_scNotes.labelMatch||'').trim() && !String(_scNotes.partMatch||'').trim())
+      miss.push('• Không có cả hộp lẫn mã — ghi chú cách nhận diện hàng (theo bản vẽ, theo KH giao, theo kích thước…)');
     if(!measured.length) miss.push('• Ít nhất 1 kích thước có SỐ ĐO THỰC TẾ');
     const noAct = dims.filter(function(d){ return d.param && !d.actual; });
     if(noAct.length) miss.push('• ' + noAct.length + ' kích thước chưa ghi số đo: ' + noAct.map(function(d){ return d.param; }).slice(0, 4).join(', '));
     if(!g('sc_insp')) miss.push('• Người kiểm / đo');
     const unset = STK_CHECK_ITEMS.filter(function(x){ return !_scChecks[x[0]]; });
-    if(unset.length) miss.push('• ' + unset.length + ' mục checklist chưa chọn Đạt/Không');
+    if(unset.length) miss.push('• ' + unset.length + ' mục checklist chưa chọn Đạt / Không / Không có');
     if(miss.length){ alert('⛔ Chưa kết luận ĐẠT được — còn thiếu:\n' + miss.join('\n') + '\n\nKết luận ĐẠT là mở cổng cho thợ gia công, nên phải đủ bằng chứng.'); return; }
     if(ngChecks.length || ngDims.length){ alert('⛔ Có mục KHÔNG ĐẠT:\n— ' + ngChecks.map(function(x){ return x[1]; }).concat(ngDims.map(function(d){ return d.param + ' = ' + d.actual + (d.spec ? ' (YC ' + d.spec + ')' : ''); })).join('\n— ') + '\n\n→ Kết luận phải là KHÔNG ĐẠT (giữ hàng lại, lập NCR, đổi hàng).'); return; }
     const badG = dims.map(function(d){ return stkItemById(d.gaugeId); }).filter(function(x, i, a){ return x && stkGaugeBad(x) && a.indexOf(x)===i; });
@@ -12628,7 +12638,7 @@ function saveStkCheck(andPrint){
     id: id || uid('KXK', 'stkCheck'), no: (old && old.no) || stkNextNo('KXK'),
     date: g('sc_date') || todayStr(), orderId: orderId, orderItemId: document.getElementById('sc_item').disabled ? '' : g('sc_item'),
     itemName: g('sc_name') || (o ? truncate(o.name||'', 80) : ''), qty: g('sc_qty'), labelCode: g('sc_label'), partCode: g('sc_part'),
-    checks: Object.assign({}, _scChecks), dims: dims, photos: g('sc_photos'), note: g('sc_note'),
+    checks: Object.assign({}, _scChecks), checkNotes: stkCleanNotes(), dims: dims, photos: g('sc_photos'), note: g('sc_note'),
     inspector: g('sc_insp'), receiver: g('sc_recv'), result: result, updatedAt: new Date().toISOString()
   });
   if(!old) rec.createdAt = new Date().toISOString();
@@ -12639,6 +12649,7 @@ function saveStkCheck(andPrint){
   if(andPrint) printStkCheck(rec.id);
   if(result==='fail' && (!old || old.result!=='fail') && !rec.ncrId && confirm('✕ KHÔNG ĐẠT — giữ hàng lại, KHÔNG giao thợ gia công.\n\nLập NCR (sai lệch) cho đơn ' + (o ? o.code : '') + ' luôn không?')) setTimeout(function(){ stkNcrFromCheck(rec.id); }, 80);
 }
+function stkCleanNotes(){ const r = {}; STK_CHECK_ITEMS.forEach(function(x){ const t = String(_scNotes[x[0]]||'').trim(); if(t && _scChecks[x[0]]==='na') r[x[0]] = t; }); return r; }
 function deleteStkCheck(){
   if(!requireEdit()) return;
   const id = document.getElementById('sc_id').value; const c = (DATA.stockChecks||[]).find(function(x){ return x && x.id===id; }); if(!c) return;
@@ -12743,7 +12754,7 @@ function printStkMove(id){
 function printStkCheck(id){
   const c = (DATA.stockChecks||[]).find(function(x){ return x && x.id===id; }); if(!c) return;
   const o = stkOrderById(c.orderId) || {};
-  const ck = STK_CHECK_ITEMS.map(function(x){ const v = c.checks && c.checks[x[0]]; return '<tr><td>' + esc(x[1]) + '</td><td style="text-align:center;width:70px">' + (v==='ok' ? '☑' : '☐') + '</td><td style="text-align:center;width:70px">' + (v==='ng' ? '<b class="fail">☒</b>' : '☐') + '</td></tr>'; }).join('');
+  const ck = STK_CHECK_ITEMS.map(function(x){ const v = c.checks && c.checks[x[0]], nt = (c.checkNotes||{})[x[0]]; return '<tr><td>' + esc(x[1]) + (v==='na' && nt ? '<div class="muted" style="font-size:10px">' + esc(nt) + '</div>' : '') + '</td><td style="text-align:center;width:70px">' + (v==='ok' ? '☑' : '☐') + '</td><td style="text-align:center;width:70px">' + (v==='ng' ? '<b class="fail">☒</b>' : '☐') + '</td><td style="text-align:center;width:70px">' + (v==='na' ? '☑' : '☐') + '</td></tr>'; }).join('');
   const dims = (c.dims||[]).filter(function(d){ return d && (d.param || d.actual); });
   const dRows = (dims.length ? dims : [{}, {}, {}, {}]).map(function(d, i){ const g = stkItemById(d.gaugeId); const gs = g ? stkCalState(g) : null;
     return '<tr><td>' + (i+1) + '</td><td>' + esc(d.param||'') + '</td><td>' + esc(d.spec||'') + '</td><td><b>' + esc(d.actual||'') + '</b></td><td>' + esc(g ? (g.code + ' ' + (g.name||'')) : (d.gauge||'')) + ((d.gaugeDue || (gs && gs.due)) ? '<div class="' + (d.gaugeOk===false ? 'fail' : 'muted') + '" style="font-size:10px">HC đến ' + fmtDate(d.gaugeDue || gs.due) + (d.gaugeOk===false ? ' — quá hạn lúc đo' : '') + '</div>' : '') + '</td><td class="' + (d.pass==='pass' ? 'pass' : (d.pass==='fail' ? 'fail' : '')) + '">' + (d.pass==='pass' ? '✓ Đạt' : (d.pass==='fail' ? '✕ Không' : '')) + '</td></tr>'; }).join('');
@@ -12757,7 +12768,7 @@ function printStkCheck(id){
     + '<tr><th>Món kiểm</th><td>' + esc(c.itemName||'') + '</td><th>Số lượng</th><td>' + esc(c.qty||'') + '</td></tr>'
     + '<tr><th>Mã trên nhãn / hộp</th><td>' + esc(c.labelCode||'') + '</td><th>Mã trên sản phẩm</th><td><b class="' + (mism ? 'fail' : '') + '">' + esc(c.partCode||'') + '</b>' + (mism ? ' ≠ hộp' : '') + '</td></tr></table>'
     + '<h2>1. Đối chiếu — vỏ ngoài đúng chưa chắc hàng bên trong đúng</h2>'
-    + '<table><thead><tr><th>Hạng mục</th><th style="text-align:center">Đạt</th><th style="text-align:center">Không</th></tr></thead><tbody>' + ck + '</tbody></table>'
+    + '<table><thead><tr><th>Hạng mục</th><th style="text-align:center">Đạt</th><th style="text-align:center">Không</th><th style="text-align:center">Không có</th></tr></thead><tbody>' + ck + '</tbody></table>'
     + '<h2>2. Kích thước đo thực tế</h2>'
     + '<table><thead><tr><th style="width:24px">TT</th><th>Kích thước / thông số</th><th style="width:120px">Yêu cầu</th><th style="width:90px">Đo thực tế</th><th style="width:140px">Dụng cụ đo</th><th style="width:70px">Đạt?</th></tr></thead><tbody>' + dRows + '</tbody></table>'
     + '<h2>3. Kết luận: ' + res + '</h2>'
@@ -13159,7 +13170,7 @@ function viewStkMove(id){
 function viewStkCheck(id){
   const c = (DATA.stockChecks||[]).find(function(x){ return x && x.id===id; }); if(!c){ alert('Không tìm thấy phiếu kiểm.'); return; }
   const o = stkOrderById(c.orderId), mism = stkCodeMismatch(c.labelCode, c.partCode);
-  const ck = STK_CHECK_ITEMS.map(function(x){ const v = c.checks && c.checks[x[0]]; return '<div class="small">' + (v==='ok' ? '<b style="color:#15803d">✓</b>' : (v==='ng' ? '<b style="color:#b91c1c">✕</b>' : '<span class="muted">–</span>')) + ' ' + esc(x[1]) + '</div>'; }).join('');
+  const ck = STK_CHECK_ITEMS.map(function(x){ const v = c.checks && c.checks[x[0]], nt = (c.checkNotes||{})[x[0]]; return '<div class="small">' + (v==='ok' ? '<b style="color:#15803d">✓</b>' : (v==='ng' ? '<b style="color:#b91c1c">✕</b>' : (v==='na' ? '<b style="color:#64748b">⊘</b>' : '<span class="muted">–</span>'))) + ' ' + esc(x[1]) + (v==='na' ? ' <span class="muted">— không có' + (nt ? ': ' + esc(nt) : '') + '</span>' : '') + '</div>'; }).join('');
   const dims = (c.dims||[]).filter(function(d){ return d && (d.param || d.actual); }).map(function(d){ const g = stkItemById(d.gaugeId); return '<tr><td>' + esc(d.param||'') + '</td><td>' + esc(d.spec||'') + '</td><td><b>' + esc(d.actual||'') + '</b></td><td class="small">' + esc(g ? g.code + ' ' + (g.name||'') : (d.gauge||'')) + (d.gaugeOk===false ? ' <b style="color:#b91c1c">quá hạn HC</b>' : '') + '</td><td>' + (d.pass==='pass' ? '<b style="color:#15803d">Đạt</b>' : (d.pass==='fail' ? '<b style="color:#b91c1c">Không</b>' : '')) + '</td></tr>'; }).join('');
   stkInfo('🔍 ' + (c.no||'') + ' · ' + (c.itemName||''), stkKv([
       ['Kết luận', c.result==='pass' ? '<b style="color:#15803d">✓ ĐẠT — cho gia công</b>' : (c.result==='fail' ? '<b style="color:#b91c1c">✕ KHÔNG ĐẠT</b>' : '<span class="muted">chưa kết luận</span>')],

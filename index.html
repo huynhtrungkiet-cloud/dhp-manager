@@ -120,6 +120,37 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
   .joblist{display:flex;flex-direction:column;gap:1.5px;height:100%;justify-content:center;position:relative;z-index:1;}
   .dayfill{position:absolute;left:0;right:0;bottom:0;z-index:0;pointer-events:none;background:rgba(34,197,94,.18);border-top:1px solid rgba(22,163,74,.45);}
   .dayfill.full{background:rgba(22,163,74,.26);}
+  table.tg thead th.wk-col{box-shadow:inset 0 -3px 0 var(--brand);}
+  .ptn-mode{display:inline-flex;gap:4px;margin-left:10px;text-transform:none;letter-spacing:0;font-weight:600}
+  .ptn-mode a{cursor:pointer;padding:1px 8px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--muted);font-size:11px}
+  .ptn-mode a.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .wl-grid{display:grid;grid-template-columns:minmax(150px,200px) repeat(7,minmax(46px,1fr)) minmax(190px,240px);gap:4px 6px;align-items:end}
+  .wl-h{font-size:11px;color:var(--muted);text-align:center;font-weight:700;padding-bottom:2px}
+  .wl-h.today{color:var(--brand)}
+  .wl-name{align-self:center;font-weight:700;font-size:12.5px;line-height:1.2}
+  .wl-name small{display:block;font-weight:400;color:var(--muted);font-size:10.5px}
+  .wl-day{position:relative;height:54px;border-radius:6px;background:#f3f4f6;overflow:hidden;cursor:pointer}
+  .wl-day.off{background:repeating-linear-gradient(45deg,#f3f4f6 0 5px,#e5e7eb 5px 6px)}
+  .wl-day.today{outline:2px solid var(--brand);outline-offset:1px}
+  .wl-day .f{position:absolute;left:0;right:0;bottom:0;border-radius:4px 4px 0 0}
+  .wl-day .cap{position:absolute;left:0;right:0;border-top:1px dashed #6b7280;opacity:.55}
+  .wl-day .t{position:absolute;left:0;right:0;top:2px;text-align:center;font-size:10.5px;font-weight:700;color:var(--ink)}
+  .wl-sum{align-self:center;font-size:11.5px}
+  .wl-bar{height:10px;border-radius:5px;background:#f3f4f6;overflow:hidden;margin:3px 0}
+  .wl-bar i{display:block;height:100%;border-radius:5px}
+  .wl-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:10px}
+  .wl-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  .st-bars{display:grid;grid-template-columns:minmax(120px,230px) 1fr auto;gap:5px 10px;align-items:center;font-size:12px}
+  .st-bars .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st-bars .tr{height:12px;background:#f3f4f6;border-radius:4px;overflow:hidden;display:flex;gap:2px}
+  .st-bars .tr i{display:block;height:100%}
+  .st-bars .tr i:first-child{border-radius:4px 0 0 4px}
+  .st-bars .tr i:last-child{border-radius:0 4px 4px 0}
+  .st-bars .vl{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:700;white-space:nowrap}
+  table.st-tb{width:100%;border-collapse:collapse;font-size:12px}
+  table.st-tb th{text-align:left;color:var(--muted);font-weight:700;border-bottom:1px solid var(--line);padding:5px 6px;white-space:nowrap}
+  table.st-tb td{border-bottom:1px solid var(--line);padding:5px 6px}
+  table.st-tb td.n,table.st-tb th.n{text-align:right;font-variant-numeric:tabular-nums}
   .dayfill.over{background:rgba(239,68,68,.22);border-top-color:rgba(239,68,68,.55);}
   .jobchip{font-size:8px;font-weight:800;color:#fff;border-radius:2px;line-height:12px;padding:0 3px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;}
   .dayload{position:absolute;right:1px;bottom:0;font-size:7.5px;font-weight:800;color:#475569;background:rgba(255,255,255,.82);border-radius:2px;padding:0 2px;line-height:10px;pointer-events:none;}
@@ -336,6 +367,7 @@ function gateCheck(){
       <button id="unlockBtn" class="ghost sm" onclick="unlockEdit()" title="Mở khóa chỉnh sửa (TPKT & điều phối)">🔓 Mở khóa sửa</button>
       <button id="syncNowBtn" class="ghost sm" onclick="syncNow()" title="Lưu thay đổi & đồng bộ ngay lên kho chung" style="display:none">💾 Lưu &amp; Đồng bộ</button>
       <button id="lockEditBtn" class="ghost sm" onclick="lockEdit()" title="Khóa sửa (về chỉ xem)" style="display:none">🔒 Khóa sửa</button>
+      <a class="ghost sm" href="dhp_tools.html" title="Advisor — tư vấn khớp nối &amp; báo giá (DHP Tools)" style="text-decoration:none;padding:4px 9px;border:1px solid rgba(255,255,255,.5);border-radius:8px;color:#fff;font-weight:700">🧭 Advisor</a>
       <a class="ghost sm" href="dhp_coding.html" title="Catalogue sản phẩm &amp; Sinh mã SKU (DHP Coding)" style="text-decoration:none;padding:4px 9px;border:1px solid rgba(255,255,255,.5);border-radius:8px;color:#fff;font-weight:700">🏷 Coding</a>
       <button class="ghost sm" onclick="uiMenu(this)" title="Bố cục màn hình: bề ngang trang · khoảng cách dòng · cỡ chữ · cột bảng">🖥 Bố cục</button>
       <button class="ghost sm" onclick="toggleLang()" title="Đổi ngôn ngữ / Switch language"><span id="langLabel">EN</span></button>
@@ -347,8 +379,7 @@ function gateCheck(){
 </div>
 
 <div class="tabs">
-  <div class="tab active" data-tab="dashboard" onclick="goTab('dashboard')">🏠 Tổng quan</div>
-  <div class="tab" data-tab="grid" onclick="goTab('grid')">📅 <span data-i18n="tab_grid">Lịch phân công &amp; Đơn hàng</span></div>
+  <div class="tab active" data-tab="grid" onclick="goTab('grid')">📅 <span data-i18n="tab_grid">Lịch phân công &amp; Đơn hàng</span></div>
   <!-- TẠM ẨN (bật lại sau bằng cách bỏ comment): Việc hôm nay
   <div class="tab" data-tab="today" onclick="goTab('today')">👷 <span data-i18n="tab_today">Việc hôm nay</span></div>
   -->
@@ -360,16 +391,16 @@ function gateCheck(){
   <div class="tab" data-tab="kho" onclick="goTab('kho')">📦 <span data-i18n="tab_kho">Kho &amp; Vật tư</span></div>
   <div class="tab" data-tab="ncr" onclick="goTab('ncr')">⚠ <span data-i18n="tab_ncr">Ghi nhận NCR</span></div>
   <div class="tab" data-tab="guide" onclick="goTab('guide')">📋 Quy trình &amp; Hướng dẫn</div>
+  <div class="tab" data-tab="stats" onclick="goTab('stats')">📈 Thống kê</div>
   <div class="tab" data-tab="data" onclick="goTab('data')">⚙ <span data-i18n="tab_data">Dữ liệu &amp; Đồng bộ</span></div>
 </div>
 
 <div id="alertBar" style="display:none"></div>
 
 <main>
-  <!-- ============ DASHBOARD (trang chủ) ============ -->
-  <div class="view active" id="view-dashboard"></div>
+  <!-- Tab "Tổng quan" đã bỏ (12/2026): app mở thẳng Lịch phân công. Lối tắt Advisor chuyển lên thanh trên cùng. -->
   <!-- ============ GRID / TIMESHEET ============ -->
-  <div class="view" id="view-grid"></div>
+  <div class="view active" id="view-grid"></div>
   <!-- ============ TODAY (việc của công nhân) ============ -->
   <div class="view" id="view-today"></div>
   <!-- ============ PROCESS (bảng follow quy trình) ============ -->
@@ -386,6 +417,7 @@ function gateCheck(){
   <!-- ============ NCR ============ -->
   <div class="view" id="view-ncr"></div>
   <!-- ============ DATA ============ -->
+  <div class="view" id="view-stats"></div>
   <div class="view" id="view-data"></div>
 
   <div class="footer-note">
@@ -1681,7 +1713,7 @@ function toggleLang(){ LANG = (LANG==='vi'?'en':'vi'); localStorage.setItem('dhp
 
 /* ---------------- TAB NAV ---------------- */
 function goTab(name){
-  if(name==='orders') name='grid'; // tab Đơn hàng đã gộp vào Lịch phân công
+  if(name==='orders' || name==='dashboard') name='grid'; // tab Đơn hàng & Tổng quan đã gộp/bỏ → Lịch phân công
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.tab===name));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+name));
   renderAll();
@@ -1881,7 +1913,264 @@ function cellStackHtml(staffId, dateStr){
   return `${fill}<div class="joblist">${items.join('')}</div>${load}`;
 }
 
-// ===== TRANG CHỦ / DASHBOARD =====
+
+// ===== TUẦN ĐANG XEM (dùng cho lọc đối tác + biểu đồ workload) =====
+let wlWeekStart = null;   // thứ Hai của tuần đang xem, 'yyyy-mm-dd'
+let partnerShowMode = localStorage.getItem('dhp_partner_mode') || 'week'; // week | month | all
+function addDaysStr(ds, n){ const d=new Date(ds+'T00:00:00'); d.setDate(d.getDate()+n); return ymdLocal(d); }
+function mondayOf(ds){ const d=new Date(ds+'T00:00:00'); d.setDate(d.getDate()-((d.getDay()+6)%7)); return ymdLocal(d); }
+function gridWeekStart(){
+  const first=gridMonth+'-01', last=gridDateStr(gridMonth, daysInMonth(gridMonth));
+  if(wlWeekStart && addDaysStr(wlWeekStart,6)>=first && wlWeekStart<=last) return wlWeekStart;
+  const t=todayStr();
+  wlWeekStart = mondayOf(t.slice(0,7)===gridMonth ? t : first);
+  return wlWeekStart;
+}
+function shiftWlWeek(n){
+  const ws = addDaysStr(gridWeekStart(), 7*n);
+  wlWeekStart = ws;
+  const first=gridMonth+'-01', last=gridDateStr(gridMonth, daysInMonth(gridMonth));
+  if(addDaysStr(ws,6)<first || ws>last) gridMonth = (n>0 ? addDaysStr(ws,6) : ws).slice(0,7);
+  renderGrid();
+}
+function thisWlWeek(){ gridMonth=todayStr().slice(0,7); wlWeekStart=mondayOf(todayStr()); renderGrid(); }
+function setPartnerMode(m){ partnerShowMode=m; try{ localStorage.setItem('dhp_partner_mode', m); }catch(e){} renderGrid(); }
+function weekLabel(ws){ const we=addDaysStr(ws,6); const f=d=>d.slice(8,10)+'/'+d.slice(5,7); return f(ws)+' – '+f(we); }
+
+// Giờ bận / sức chứa của 1 người trong 1 ngày.
+// Bận = việc đơn hàng + việc khác có giờ (+ giờ tăng ca). "Có mặt — chờ việc" KHÔNG tính là bận.
+// Nghỉ phép / nghỉ lễ trừ vào sức chứa. Chủ nhật sức chứa = 0 (làm CN = tăng ca).
+const WL_IDLE_KINDS = {available:1};
+const WL_OFF_KINDS  = {leave:1, holiday:1};
+function staffDayLoad(staffId, ds){
+  const jobs = assignmentsForCell(staffId, ds);
+  let busy=0, off=0;
+  jobs.forEach(a=>{
+    const h = a.hours!=null && a.hours!=='' ? (parseFloat(a.hours)||0) : (a.kind==='order'?HOURS_PER_DAY:0);
+    if(WL_OFF_KINDS[a.kind]) off += (a.hours!=null && a.hours!=='' ? h : HOURS_PER_DAY);
+    else if(!WL_IDLE_KINDS[a.kind]) busy += h;
+    busy += parseFloat(a.otHours)||0;
+  });
+  const sunday = new Date(ds+'T00:00:00').getDay()===0;
+  const cap = sunday ? 0 : Math.max(0, HOURS_PER_DAY - off);
+  return {busy:Math.round(busy*10)/10, cap, off, n:jobs.length};
+}
+const WL_COL = {full:'#16A34A', part:'#F59E0B', over:'#DC2626', idle:'#9CA3AF'};
+function wlState(busy, cap){
+  if(cap<=0) return busy>0 ? 'over' : 'off';
+  if(busy<=0) return 'idle';
+  if(busy>cap) return 'over';
+  if(busy>=cap) return 'full';
+  return 'part';
+}
+function workloadChartHtml(staff){
+  const ws = gridWeekStart(), TODAY = todayStr();
+  const days = Array.from({length:7}, (_,i)=>addDaysStr(ws,i));
+  const SCALE = 12; // thanh cao tối đa = 12h, vạch nét đứt = 8h
+  let tBusy=0, tCap=0, idleDays=0, overDays=0;
+  const rows = staff.map(s=>{
+    let sb=0, sc=0;
+    const cells = days.map(ds=>{
+      const L = staffDayLoad(s.id, ds); sb+=L.busy; sc+=L.cap;
+      const st = wlState(L.busy, L.cap);
+      if(st==='idle') idleDays++; if(st==='over') overDays++;
+      const pct = Math.min(100, L.busy/SCALE*100);
+      const capPct = L.cap>0 ? Math.min(100, L.cap/SCALE*100) : null;
+      const dowTxt = DOW_VI[new Date(ds+'T00:00:00').getDay()];
+      const tip = `${s.name} · ${dowTxt} ${fmtDate(ds)}\n`+
+        (L.cap<=0 && L.busy<=0 ? (L.off?'Nghỉ':'Chủ nhật — không tính sức chứa') :
+         `Đã gán ${L.busy}h / ${L.cap}h`+(st==='idle'?' — TRỐNG':st==='part'?` — còn trống ${Math.round((L.cap-L.busy)*10)/10}h`:st==='full'?' — ĐẦY':' — QUÁ TẢI'))+
+        (L.off?`\n(Nghỉ ${L.off}h)`:'')+'\nBấm để xem/gán việc';
+      return `<div class="wl-day${st==='off'?' off':''}${ds===TODAY?' today':''}" title="${esc(tip)}" onclick="openDayModal('${s.id}','${ds}')">
+        ${capPct!=null?`<div class="cap" style="bottom:${capPct}%"></div>`:''}
+        ${L.busy>0?`<div class="f" style="height:${pct}%;background:${WL_COL[st]||WL_COL.over}"></div>`:''}
+        <div class="t">${L.busy>0?L.busy+'h':(st==='idle'?'—':'')}</div>
+      </div>`;
+    }).join('');
+    tBusy+=sb; tCap+=sc;
+    const p = sc>0 ? Math.round(sb/sc*100) : 0;
+    const st = sc<=0 ? 'idle' : (sb>sc ? 'over' : (p>=90 ? 'full' : (sb>0 ? 'part' : 'idle')));
+    const free = Math.max(0, Math.round((sc-sb)*10)/10);
+    return `<div class="wl-name">${esc(s.name)}<small>${esc(s.badge||s.role||'')}</small></div>${cells}
+      <div class="wl-sum"><b>${Math.round(sb*10)/10}h</b> / ${sc}h · <b style="color:${st==='over'?WL_COL.over:'var(--ink)'}">${p}%</b>
+        <div class="wl-bar"><i style="width:${Math.min(100,p)}%;background:${WL_COL[st]}"></i></div>
+        <span class="muted">${sb>sc?'⚠ vượt '+(Math.round((sb-sc)*10)/10)+'h':(free>0?'còn trống '+free+'h':'đầy tuần')}</span></div>`;
+  }).join('');
+  const tp = tCap>0 ? Math.round(tBusy/tCap*100) : 0;
+  const head = `<div></div>${days.map(ds=>{ const d=new Date(ds+'T00:00:00'); return `<div class="wl-h${ds===TODAY?' today':''}">${DOW_VI[d.getDay()]}<br><span style="font-weight:400">${ds.slice(8,10)}/${ds.slice(5,7)}</span></div>`; }).join('')}<div class="wl-h" style="text-align:left">Cả tuần (đã gán / sức chứa)</div>`;
+  return `
+    <h2 class="sec"><span class="bar"></span>📊 Workload xưởng — tuần ${esc(weekLabel(ws))}</h2>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="ghost sm" onclick="shiftWlWeek(-1)">‹ Tuần trước</button>
+        <button class="ghost sm" onclick="thisWlWeek()">Tuần này</button>
+        <button class="ghost sm" onclick="shiftWlWeek(1)">Tuần sau ›</button>
+        <span style="margin-left:10px;font-size:12.5px">Cả xưởng: <b>${Math.round(tBusy*10)/10}h / ${tCap}h</b> · lấp đầy <b>${tp}%</b>
+          · <span style="color:${idleDays?'#B45309':'var(--muted)'}">${idleDays} ngày-người trống</span>
+          · <span style="color:${overDays?WL_COL.over:'var(--muted)'}">${overDays} ngày quá tải</span></span>
+      </div>
+      ${staff.length ? `<div style="overflow-x:auto"><div class="wl-grid" style="min-width:760px">${head}${rows}</div></div>` : '<div class="empty">Chưa có nhân sự nội bộ.</div>'}
+      <div class="wl-legend">
+        <span><i style="background:${WL_COL.full}"></i>Đầy (đủ 8h)</span>
+        <span><i style="background:${WL_COL.part}"></i>Còn trống một phần</span>
+        <span><i style="background:#f3f4f6;border:1px solid #d1d5db"></i>Trống (chưa gán việc)</span>
+        <span><i style="background:${WL_COL.over}"></i>Quá tải (&gt; 8h)</span>
+        <span><i style="background:repeating-linear-gradient(45deg,#f3f4f6 0 3px,#d1d5db 3px 4px)"></i>Nghỉ / Chủ nhật</span>
+        <span>┄ vạch nét đứt = sức chứa 8h · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
+      </div>
+    </div>`;
+}
+
+
+// ===== THỐNG KÊ QUẢN TRỊ (thay cho trang Tổng quan) =====
+let statsPeriod = localStorage.getItem('dhp_stats_period') || 'quarter'; // month | quarter | year | all
+function setStatsPeriod(p){ statsPeriod=p; try{ localStorage.setItem('dhp_stats_period', p); }catch(e){} renderStats(); }
+function statsRange(){
+  const t=todayStr(), y=+t.slice(0,4), m=+t.slice(5,7);
+  if(statsPeriod==='month') return {from:t.slice(0,7)+'-01', to:t.slice(0,7)+'-31', label:'Tháng '+m+'/'+y};
+  if(statsPeriod==='quarter'){ const q=Math.floor((m-1)/3); const m0=q*3+1; return {from:y+'-'+String(m0).padStart(2,'0')+'-01', to:y+'-'+String(m0+2).padStart(2,'0')+'-31', label:'Quý '+(q+1)+'/'+y}; }
+  if(statsPeriod==='year') return {from:y+'-01-01', to:y+'-12-31', label:'Năm '+y};
+  return {from:'0000-00-00', to:'9999-99-99', label:'Toàn bộ dữ liệu'};
+}
+function _orderRefDate(o){ return normDate(o.receivedDate) || String(o.createdAt||'').slice(0,10) || normDate(o.dueDate) || ''; }
+function _stBars(rows, opt){ // rows: [{label, parts:[{v,color,tip}], valTxt, onclick}]
+  opt=opt||{}; const max=Math.max(1, ...rows.map(r=>r.parts.reduce((a,p)=>a+p.v,0)));
+  if(!rows.length) return '<div class="empty">Chưa có dữ liệu trong kỳ này.</div>';
+  return '<div class="st-bars">'+rows.map(r=>{
+    const tot=r.parts.reduce((a,p)=>a+p.v,0);
+    return `<div class="lb" title="${esc(r.label)}">${esc(r.label)}</div>
+      <div class="tr" style="width:${Math.max(2,tot/max*100)}%;background:none">${r.parts.filter(p=>p.v>0).map(p=>`<i style="flex:${p.v};background:${p.color}" title="${esc(p.tip||'')}"></i>`).join('')}</div>
+      <div class="vl">${r.valTxt}</div>`;
+  }).join('')+'</div>';
+}
+function _stageGroupName(st){
+  const b=_codeBase(st.code);
+  const pre=STAGE_PRESETS.find(x=>x.c===b);
+  if(pre) return pre.n;
+  return (st.name||'').trim() || 'Khác';
+}
+function renderStats(){
+  const el=document.getElementById('view-stats'); if(!el) return;
+  const R=statsRange(); const inR=d=>d && d>=R.from && d<=R.to;
+  const orders=(DATA.orders||[]).filter(Boolean);
+  const ncrs=(DATA.ncrRecords||[]).filter(Boolean);
+  const r1=x=>Math.round(x*10)/10;
+
+  // --- Đơn hàng trong kỳ (theo ngày nhận đơn) ---
+  const pOrders=orders.filter(o=>inR(_orderRefDate(o)));
+  const pDelivered=orders.filter(o=>inR(normDate(o.deliveredDate)));
+  const lateDeliv=pDelivered.filter(o=>o.dueDate && daysBetween(o.dueDate,o.deliveredDate)>0);
+  const onTimePct=pDelivered.filter(o=>o.dueDate).length ? Math.round((1-lateDeliv.length/pDelivered.filter(o=>o.dueDate).length)*100) : null;
+  const pNcr=ncrs.filter(n=>inR(normDate(n.date)));
+  const openNcr=ncrs.filter(n=>n.status==='open').length;
+  const ncrCost=pNcr.reduce((a,n)=>a+(parseFloat(n.cost)||0),0);
+
+  // --- Giờ gia công theo công đoạn: đã xong trong kỳ + tồn (chưa xong, mọi đơn đang chạy) ---
+  const byStage={};
+  orders.forEach(o=>orderAllStages(o).forEach(x=>{
+    const st=x.s; if(!st) return;
+    const g=_stageGroupName(st); const h=stageHours(st)+(parseFloat(st.otHours)||0);
+    const b=byStage[g]=byStage[g]||{done:0,open:0,nDone:0,nOpen:0};
+    if(stageState(st)==='done'){ if(inR(normDate(st.doneDate)||_orderRefDate(o))){ b.done+=h; b.nDone++; } }
+    else if(o.status!=='delivered'){ b.open+=h; b.nOpen++; }
+  }));
+  const stageRows=Object.entries(byStage).filter(([k,v])=>v.done||v.open).sort((a,b)=>(b[1].done+b[1].open)-(a[1].done+a[1].open))
+    .map(([k,v])=>({label:k, parts:[{v:v.done,color:'#2563EB',tip:`${k}: đã xong ${r1(v.done)}h (${v.nDone} công đoạn)`},{v:v.open,color:'#93C5FD',tip:`${k}: còn tồn ${r1(v.open)}h (${v.nOpen} công đoạn)`}],
+      valTxt:`${r1(v.done)}h <span class="muted" style="font-weight:400">+ ${r1(v.open)}h tồn</span>`}));
+  const doneH=Object.values(byStage).reduce((a,v)=>a+v.done,0), openH=Object.values(byStage).reduce((a,v)=>a+v.open,0);
+
+  // --- Giờ công thực tế theo lịch phân công (theo người) ---
+  const byPerson={};
+  (DATA.assignments||[]).forEach(a=>{
+    if(!inR(a.date) || isOutsourceStaff(a.staffId)) return;
+    if(WL_IDLE_KINDS[a.kind] || WL_OFF_KINDS[a.kind]) return;
+    const h=(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):(a.kind==='order'?HOURS_PER_DAY:0);
+    const p=byPerson[a.staffId]=byPerson[a.staffId]||{ord:0,oth:0,ot:0};
+    if(a.kind==='order') p.ord+=h; else p.oth+=h; p.ot+=parseFloat(a.otHours)||0;
+  });
+  const personRows=Object.entries(byPerson).sort((a,b)=>(b[1].ord+b[1].oth+b[1].ot)-(a[1].ord+a[1].oth+a[1].ot))
+    .map(([id,v])=>({label:staffName(id), parts:[{v:v.ord,color:'#2563EB',tip:`Gia công đơn hàng ${r1(v.ord)}h`},{v:v.oth,color:'#A78BFA',tip:`Việc khác (bản vẽ, lập trình, 5S...) ${r1(v.oth)}h`},{v:v.ot,color:'#F59E0B',tip:`Tăng ca ${r1(v.ot)}h`}],
+      valTxt:`${r1(v.ord+v.oth+v.ot)}h`}));
+
+  // --- Khách hàng ---
+  const byCus={};
+  const cusKey=o=>(o.company||'').trim()||'(Chưa ghi khách hàng)';
+  pOrders.forEach(o=>{ const c=byCus[cusKey(o)]=byCus[cusKey(o)]||{n:0,del:0,late:0,h:0,ncr:0,open:0}; c.n++; if(o.status==='delivered') c.del++; else c.open++;
+    c.h+=orderAllStages(o).reduce((a,x)=>a+stageHours(x.s),0); });
+  pDelivered.forEach(o=>{ const c=byCus[cusKey(o)]=byCus[cusKey(o)]||{n:0,del:0,late:0,h:0,ncr:0,open:0}; if(o.dueDate && daysBetween(o.dueDate,o.deliveredDate)>0) c.late++; });
+  pNcr.forEach(n=>{ const o=orders.find(x=>x.id===n.orderId); if(!o) return; const c=byCus[cusKey(o)]=byCus[cusKey(o)]||{n:0,del:0,late:0,h:0,ncr:0,open:0}; c.ncr++; });
+  const cusList=Object.entries(byCus).sort((a,b)=>b[1].n-a[1].n||b[1].h-a[1].h);
+
+  // --- NCR ---
+  const cnt=(arr,f)=>{ const m={}; arr.forEach(x=>{ const k=f(x)||'(chưa ghi)'; m[k]=(m[k]||0)+1; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); };
+  const sevName={'1':'Nghiêm trọng','2':'Trung bình','3':'Nhẹ'};
+  const ncrBy=(f,color)=>_stBars(cnt(pNcr,f).map(([k,v])=>({label:k, parts:[{v,color,tip:k+': '+v+' NCR'}], valTxt:v})));
+  // NCR theo tháng (12 tháng gần nhất) — để nhìn xu hướng
+  const t=todayStr(); const months=[]; for(let i=11;i>=0;i--) months.push(shiftMonth(t.slice(0,7),-i));
+  const ncrMonth=months.map(m=>({m, v:ncrs.filter(n=>String(normDate(n.date)||'').slice(0,7)===m).length, o:orders.filter(o=>_orderRefDate(o).slice(0,7)===m).length}));
+  const maxNm=Math.max(1,...ncrMonth.map(x=>x.v));
+
+  const chip=(k,l)=>`<a class="${statsPeriod===k?'on':''}" onclick="setStatsPeriod('${k}')">${l}</a>`;
+  const legend2=(a,b,c)=>`<div class="wl-legend" style="margin:0 0 8px"><span><i style="background:${a[1]}"></i>${a[0]}</span><span><i style="background:${b[1]}"></i>${b[0]}</span>${c?`<span><i style="background:${c[1]}"></i>${c[0]}</span>`:''}</div>`;
+  el.innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 12px">
+      <h2 style="margin:0;font-size:20px">📈 Thống kê quản trị — ${esc(R.label)}</h2>
+      <span class="ptn-mode" style="font-size:12px">${chip('month','Tháng này')}${chip('quarter','Quý này')}${chip('year','Năm nay')}${chip('all','Tất cả')}</span>
+    </div>
+    <div class="grid grid-4">
+      ${kpiCard('Đơn nhận trong kỳ', pOrders.length, pOrders.filter(o=>o.status!=='delivered').length+' đơn chưa giao', 'var(--st-prod)')}
+      ${kpiCard('Giao đúng hạn', onTimePct==null?'—':onTimePct+'%', pDelivered.length+' đơn giao trong kỳ · '+lateDeliv.length+' trễ', onTimePct!=null&&onTimePct<70?'var(--st-late)':'var(--st-done)')}
+      ${kpiCard('Giờ gia công đã xong', r1(doneH)+'h', 'còn tồn '+r1(openH)+'h ở các đơn đang chạy', '#2563EB')}
+      ${kpiCard('NCR trong kỳ', pNcr.length, openNcr+' NCR đang mở'+(ncrCost?' · chi phí '+ncrCost.toLocaleString('vi-VN')+'đ':''), pNcr.length?'var(--st-late)':'var(--st-done)')}
+    </div>
+
+    <div class="grid grid-2" style="margin-top:14px;align-items:start">
+      <div>
+        <h2 class="sec"><span class="bar"></span>⏱ Giờ gia công theo công đoạn</h2>
+        <div class="card">
+          ${legend2(['Đã xong trong kỳ','#2563EB'],['Còn tồn (đơn đang chạy)','#93C5FD'])}
+          ${_stBars(stageRows)}
+          <p class="small muted" style="margin-top:8px">Tính từ giờ của từng công đoạn trong đơn (tiện, cắt dây, khoan, taro, QC...). Công đoạn đã xong tính theo ngày xong.</p>
+        </div>
+      </div>
+      <div>
+        <h2 class="sec"><span class="bar"></span>👷 Giờ công theo người (lịch phân công)</h2>
+        <div class="card">
+          ${legend2(['Gia công đơn','#2563EB'],['Việc khác','#A78BFA'],['Tăng ca','#F59E0B'])}
+          ${_stBars(personRows)}
+          <p class="small muted" style="margin-top:8px">Chỉ nhân sự nội bộ. "Có mặt — chờ việc", nghỉ phép, nghỉ lễ không tính.</p>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="sec"><span class="bar"></span>🏢 Khách hàng (${cusList.length})</h2>
+    <div class="card" style="overflow-x:auto">
+      ${cusList.length?`<table class="st-tb"><thead><tr><th>Khách hàng</th><th class="n">Đơn nhận</th><th class="n">Đã giao</th><th class="n">Đang chạy</th><th class="n">Giao trễ</th><th class="n">Giờ gia công</th><th class="n">NCR</th></tr></thead><tbody>
+        ${cusList.map(([k,c])=>`<tr><td><b>${esc(k)}</b></td><td class="n">${c.n}</td><td class="n">${c.del}</td><td class="n">${c.open}</td><td class="n" style="${c.late?'color:var(--st-late);font-weight:700':''}">${c.late}</td><td class="n">${r1(c.h)}h</td><td class="n" style="${c.ncr?'color:var(--st-late);font-weight:700':''}">${c.ncr}</td></tr>`).join('')}
+      </tbody></table>`:'<div class="empty">Chưa có đơn nào trong kỳ này.</div>'}
+    </div>
+
+    <h2 class="sec"><span class="bar"></span>⚠ NCR — ${pNcr.length} ghi nhận trong kỳ</h2>
+    <div class="grid grid-2" style="align-items:start">
+      <div class="card"><b class="small">Theo công đoạn phát hiện</b><div style="margin-top:8px">${ncrBy(n=>n.stage,'#DC2626')}</div></div>
+      <div class="card"><b class="small">Theo nguyên nhân gốc</b><div style="margin-top:8px">${ncrBy(n=>n.rootCause,'#DC2626')}</div></div>
+      <div class="card"><b class="small">Theo người chịu trách nhiệm</b><div style="margin-top:8px">${ncrBy(n=>n.responsible?staffName(n.responsible):'','#DC2626')}</div></div>
+      <div class="card"><b class="small">Theo mức độ</b><div style="margin-top:8px">${ncrBy(n=>sevName[n.severity]||n.severity,'#DC2626')}</div></div>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <b class="small">NCR theo tháng — 12 tháng gần nhất</b>
+      <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;align-items:end;height:120px;margin-top:10px">
+        ${ncrMonth.map(x=>`<div style="display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center" title="${x.m.slice(5)}/${x.m.slice(0,4)}: ${x.v} NCR / ${x.o} đơn nhận">
+          <div class="small" style="font-weight:700">${x.v||''}</div>
+          <div style="height:${x.v/maxNm*80}%;min-height:${x.v?3:0}px;background:#DC2626;border-radius:4px 4px 0 0"></div></div>`).join('')}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(12,1fr);gap:6px;border-top:1px solid var(--line);padding-top:3px">
+        ${ncrMonth.map(x=>`<div class="small muted" style="text-align:center">T${+x.m.slice(5)}<br><span style="font-size:9.5px">${x.o} đơn</span></div>`).join('')}
+      </div>
+    </div>`;
+}
+
+// ===== TRANG CHỦ / DASHBOARD (đã bỏ khỏi thanh tab — giữ hàm phòng khi bật lại) =====
 function renderDashboard(){
   const el=document.getElementById('view-dashboard'); if(!el) return;
   const orders=DATA.orders||[]; const today=todayStr();
@@ -1975,6 +2264,15 @@ function renderGrid(){
   const staffList = DATA.staff.filter(s=>s.active!==false);
   const internalStaff = staffList.filter(s=>s.type!=='outsource');
   const outsourceStaff = staffList.filter(s=>s.type==='outsource');
+  // Đối tác: giữ hết trong dữ liệu, chỉ HIỆN bên có việc trong tuần đang xem (hoặc cả tháng / tất cả — tùy nút chọn)
+  const wkStart = gridWeekStart(), wkEnd = addDaysStr(wkStart, 6);
+  const pFrom = partnerShowMode==='week' ? wkStart : gridMonth+'-01';
+  const pTo   = partnerShowMode==='week' ? wkEnd   : gridMonth+'-31';
+  const shownPartners = partnerShowMode==='all' ? outsourceStaff
+    : outsourceStaff.filter(s=>DATA.assignments.some(a=>a.staffId===s.id && a.date>=pFrom && a.date<=pTo));
+  const pModeLbl = {week:'tuần '+weekLabel(wkStart), month:'trong tháng', all:''}[partnerShowMode];
+  const partnerHdr = `Đối tác Outsource — ${partnerShowMode==='all' ? outsourceStaff.length : shownPartners.length+'/'+outsourceStaff.length+' có việc '+pModeLbl}
+    <span class="ptn-mode">${[['week','Tuần đang xem'],['month','Cả tháng'],['all','Tất cả']].map(([k,l])=>`<a class="${partnerShowMode===k?'on':''}" onclick="setPartnerMode('${k}')">${l}</a>`).join('')}</span>`;
 
   const TODAY = todayStr();
   // Xây bảng cột ngày
@@ -1982,7 +2280,8 @@ function renderGrid(){
   for(let d=1; d<=nDays; d++){
     const dow = new Date(gy, gm-1, d).getDay();
     const isToday = gridDateStr(gridMonth, d) === TODAY;
-    const cls = (dow===0?'dow-sun':(dow===6?'dow-sat':'')) + (isToday?' today-col':'');
+    const ds_ = gridDateStr(gridMonth, d);
+    const cls = (dow===0?'dow-sun':(dow===6?'dow-sat':'')) + (isToday?' today-col':'') + (ds_>=wkStart && ds_<=wkEnd ? ' wk-col':'');
     theadDays += `<th class="${cls}" ${isToday?'id="todayCol"':''}>${d}<br><span style="font-weight:400">${DOW_VI[dow]}</span>${isToday?'<br><span style="font-size:8px;color:#fff;background:var(--brand);border-radius:3px;padding:0 3px">HÔM NAY</span>':''}</th>`;
   }
 
@@ -2057,10 +2356,13 @@ function renderGrid(){
         <thead><tr><th class="namecol">Nhân sự / Đối tác</th>${theadDays}</tr></thead>
         <tbody>
           ${ internalStaff.length ? `<tr class="grp-row"><td colspan="${nDays+1}">Nhân sự nội bộ (xưởng) — ${internalStaff.length} người</td></tr>` + internalStaff.map(staffRow).join('') : '' }
-          ${ outsourceStaff.length ? `<tr class="grp-row"><td colspan="${nDays+1}">Đối tác Outsource — ${outsourceStaff.length}</td></tr>` + outsourceStaff.map(staffRow).join('') : '' }
+          ${ outsourceStaff.length ? `<tr class="grp-row"><td colspan="${nDays+1}">${partnerHdr}</td></tr>` + (shownPartners.length ? shownPartners.map(staffRow).join('')
+              : `<tr><td colspan="${nDays+1}" class="small muted" style="text-align:left;padding:8px 12px">Không có đối tác nào có việc ${esc(pModeLbl)} — bấm “Tất cả” để hiện đủ ${outsourceStaff.length} đối tác và gán việc mới.</td></tr>`) : '' }
         </tbody>
       </table>
     </div>`}
+
+    ${workloadChartHtml(internalStaff)}
 
     <h2 class="sec"><span class="bar"></span>Chú giải — đơn hàng &amp; loại công việc xuất hiện trong tháng</h2>
     <div class="card">
@@ -13832,6 +14134,7 @@ function renderAll(){
     else if(id==='view-outsource') renderOutsource();
     else if(id==='view-kho') renderKho();
     else if(id==='view-ncr') renderNcr();
+    else if(id==='view-stats') renderStats();
     else if(id==='view-data') renderData();
   }catch(e){
     console.error('render view '+id, e);

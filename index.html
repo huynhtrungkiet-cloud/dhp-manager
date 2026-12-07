@@ -2124,6 +2124,8 @@ function renderStats(){
       ${kpiCard('NCR trong kỳ', pNcr.length, openNcr+' NCR đang mở'+(ncrCost?' · chi phí '+ncrCost.toLocaleString('vi-VN')+'đ':''), pNcr.length?'var(--st-late)':'var(--st-done)')}
     </div>
 
+    <div style="margin-top:14px">${renderBottleneckHtml()}</div>
+
     <div class="grid grid-2" style="margin-top:14px;align-items:start">
       <div>
         <h2 class="sec"><span class="bar"></span>⏱ Giờ gia công theo công đoạn</h2>
@@ -2382,7 +2384,6 @@ function renderGrid(){
       }
     </div>
 
-    ${renderBottleneckHtml()}
 
     <h2 class="sec" style="margin-top:30px"><span class="bar"></span>📦 ${t('tab_orders')}</h2>
     ${ordersSectionHtml()}
@@ -6452,7 +6453,7 @@ async function cocExport(){
   }catch(e){ say('⛔ '+e.message, true); }
 }
 
-/* ===== DASHBOARD NÚT THẮT — công đoạn đang treo lâu nhất & hiệu suất nơi làm ===== */
+/* ===== NÚT THẮT — công đoạn đang treo lâu nhất & nơi gia công ngoài (bản gọn, hiển thị trong tab Thống kê) ===== */
 function renderBottleneckHtml(){ try{
   const today = todayStr();
   const stuck = [];
@@ -6473,33 +6474,37 @@ function renderBottleneckHtml(){ try{
     (o.items||[]).filter(Boolean).forEach(it=>(it.stages||[]).filter(Boolean).forEach(st=>scan(o, st, it.name)));
   });
   stuck.sort((a,b)=>b.days-a.days);
-  const whoList = Object.values(byWho).sort((a,b)=> (b.late-a.late) || (b.maxDays-a.maxDays));
-  if(!stuck.length && !whoList.length) return '';
-  const topStuck = stuck.slice(0,8).map(x=>{
+  const allWho = Object.values(byWho);
+  const busy = allWho.filter(w=>w.active>0).sort((a,b)=> (b.late-a.late) || (b.maxDays-a.maxDays) || (b.active-a.active));
+  const idle = allWho.filter(w=>!w.active).map(w=>w.name);
+  const TOP=6;
+  const stuckRows = stuck.slice(0,TOP).map(x=>{
     const plan = stageSpanDays(x.st);
-    const over = x.days>plan;
+    const bad = x.late || x.days>plan;
     return `<tr>
-      <td><b>${esc(x.o.code)}</b> <span class="muted">${esc(truncate(x.itemName||x.o.name,26))}</span>${x.itemName?' <span style="font-size:9px;color:#6366F1">▦ chi tiết</span>':''}</td>
-      <td><span style="background:${x.late?'var(--st-late)':'var(--st-prod)'};color:#fff;border-radius:4px;padding:1px 6px;font-weight:700">${esc(x.st.code||'?')} ${esc(truncate(x.st.name,18))}</span></td>
+      <td><b>${esc(x.o.code)}</b> <span class="muted">${esc(truncate(x.itemName||x.o.name,22))}</span></td>
+      <td><span style="background:${x.late?'var(--st-late)':'var(--st-prod)'};color:#fff;border-radius:4px;padding:0 5px;font-weight:700;font-size:11px">${esc(x.st.code||'?')}</span> ${esc(truncate(x.st.name,16))}</td>
       <td class="small">${esc(x.st.location||'Nội bộ')}</td>
-      <td style="${(x.late||over)?'color:var(--st-late);font-weight:800':'font-weight:700'}">${x.late?'⛔ ':''}${x.days} ngày / KH ${plan} (${stageHours(x.st)}h)</td>
+      <td class="n" style="${bad?'color:var(--st-late);font-weight:800':''}" title="Đã treo ${x.days} ngày / kế hoạch ${plan} ngày (${stageHours(x.st)}h)">${x.late?'⛔ ':''}${x.days}/${plan} ngày</td>
     </tr>`;
   }).join('');
   return `
-    <h2 class="sec" style="margin-top:26px"><span class="bar" style="background:var(--st-late)"></span>🔴 Nút thắt sản xuất — công đoạn đang treo</h2>
-    <div class="grid grid-2">
-      <div class="card" style="padding:0;overflow:auto">
-        ${ stuck.length ? `<table><thead><tr><th>Đơn</th><th>Công đoạn đang làm</th><th>Nơi làm</th><th>Đã treo / Kế hoạch</th></tr></thead><tbody>${topStuck}</tbody></table>
-        <p class="small muted" style="padding:8px 12px;margin:0">Sắp theo số ngày treo lâu nhất. ⛔ = đã vượt số ngày kế hoạch → cần can thiệp / tìm thêm nơi gia công.</p>`
-        : '<div class="empty">Chưa có công đoạn nào đang làm. Mở 1 đơn → thêm chuỗi công đoạn để theo dõi.</div>' }
+    <h2 class="sec"><span class="bar" style="background:var(--st-late)"></span>🔴 Nút thắt sản xuất &amp; nơi gia công ngoài <span class="muted small" style="font-weight:400">— tình trạng hiện tại, không theo kỳ</span></h2>
+    <div class="grid grid-2" style="align-items:start">
+      <div class="card" style="overflow-x:auto">
+        <b class="small">Công đoạn đang treo lâu nhất${stuck.length>TOP?` <span class="muted" style="font-weight:400">(top ${TOP}/${stuck.length})</span>`:''}</b>
+        ${ stuck.length ? `<table class="st-tb" data-tf="off" style="margin-top:6px"><thead><tr><th>Đơn</th><th>Công đoạn</th><th>Nơi làm</th><th class="n">Treo / KH</th></tr></thead><tbody>${stuckRows}</tbody></table>
+          <p class="small muted" style="margin:6px 0 0">⛔ / chữ đỏ = vượt số ngày kế hoạch → cần can thiệp.</p>`
+        : '<div class="small muted" style="margin-top:6px">Không có công đoạn nào đang làm.</div>' }
       </div>
-      <div class="card" style="padding:0;overflow:auto">
-        <div style="padding:8px 12px;font-weight:800;font-size:12.5px;border-bottom:1px solid var(--line)">Hiệu suất nơi gia công ngoài / supplier</div>
-        ${ whoList.length ? `<table><thead><tr><th>Nơi làm</th><th>Đang giữ</th><th>Trễ KH</th><th>Lâu nhất</th></tr></thead><tbody>
-          ${whoList.map(w=>`<tr><td><b>${esc(w.name)}</b></td><td>${w.active} CĐ</td><td>${w.late>0?'<span class="pill" style="background:var(--st-late)">'+w.late+'</span>':'0'}</td><td style="${w.maxDays>=5?'color:var(--st-late);font-weight:700':''}">${w.maxDays} ngày</td></tr>`).join('')}
-        </tbody></table>
-        <p class="small muted" style="padding:8px 12px;margin:0">Nơi "Đang giữ" nhiều + "Lâu nhất" cao = phụ thuộc/quá tải → cân nhắc tìm thêm đối tác (vd ngoài CK Tuyết Vinh).</p>`
-        : '<div class="empty">Chưa có công đoạn ở nơi ngoài nào đang chạy.</div>' }
+      <div class="card" style="overflow-x:auto">
+        <b class="small">Nơi gia công ngoài / supplier đang giữ việc</b>
+        ${ busy.length ? `<table class="st-tb" data-tf="off" style="margin-top:6px"><thead><tr><th>Nơi làm</th><th class="n">Đang giữ</th><th class="n">Trễ KH</th><th class="n">Lâu nhất</th></tr></thead><tbody>
+          ${busy.map(w=>`<tr><td><b>${esc(w.name)}</b></td><td class="n">${w.active} CĐ</td><td class="n" style="${w.late?'color:var(--st-late);font-weight:800':''}">${w.late}</td><td class="n" style="${w.maxDays>=5?'color:var(--st-late);font-weight:700':''}">${w.maxDays} ngày</td></tr>`).join('')}
+        </tbody></table>`
+        : '<div class="small muted" style="margin-top:6px">Không có nơi ngoài nào đang giữ công đoạn.</div>' }
+        ${ idle.length ? `<p class="small muted" style="margin:6px 0 0">Đang rảnh: ${idle.map(esc).join(', ')}.</p>` : '' }
+        <p class="small muted" style="margin:4px 0 0">Giữ nhiều + lâu nhất cao = phụ thuộc/quá tải → cân nhắc thêm đối tác.</p>
       </div>
     </div>`;
 }catch(e){ console.error('bottleneck', e); return ''; } }

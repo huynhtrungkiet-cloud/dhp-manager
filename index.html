@@ -10916,11 +10916,14 @@ const OUT_TYPES = [
     res: ['DHP kiểm', 'Đạt'], tool: 'VT / PT',
     other: _BOX + 'Thợ hàn có chứng chỉ / có WPS &nbsp;&nbsp; ' + _BOX + 'Kiểm tra mối hàn VT / PT / MT / UT &nbsp;&nbsp; ' + _BOX + 'Khử ứng suất sau hàn<br>' + _BOX + 'Làm sạch xỉ, mài phẳng mối hàn &nbsp;&nbsp; ' + _BOX + 'Gửi kèm biên bản kiểm tra' },
   { k:'bal', n:'Cân bằng động', ic:'⚖', miss:'cấp cân bằng + tốc độ làm việc',
-    cols: [['zone', 'Chi tiết / rotor', 'hub + đĩa phanh lắp cùng…', ''],
-           ['grade', 'Cấp cân bằng', 'G6.3', '80px', 'outDlBal'],
-           ['rpm', 'Tốc độ làm việc', '1480 v/p', '92px'],
-           ['planes', 'Số mặt phẳng', '1 / 2', '80px'],
-           ['note', 'Cách bù / ghi chú', 'khoan bớt mặt B, then nửa then…', '']],
+    cols: [['zone', 'Chi tiết / rotor', 'Nor-mex TNM E 97…', ''],
+           ['grp', 'Nhóm', 'tự nhận', '70px', 'outDlBalGrp'],
+           ['grade', 'Cấp', 'G6.3', '60px', 'outDlBal'],
+           ['rpm', 'Tốc độ làm việc', '1480 v/p', '84px'],
+           ['mass', 'm (kg/bộ)', '2.6', '64px'],
+           ['od', 'Ø ngoài (mm)', 'tự nhận', '70px'],
+           ['qty', 'SL', 'theo đơn', '58px'],
+           ['note', 'Cách bù / ghi chú', 'khoan bớt, then đủ (F)…', '']],
     ok: function(s){ return _outRowsOf(s).some(function(r){ return _ot(r.grade) && _ot(r.rpm); }); },
     doc: [['zone+note', 'Chi tiết / rotor', ''], ['grade', 'Cấp cân bằng', '70px'], ['rpm', 'Tốc độ (v/p)', '70px'], ['planes', 'Số mặt phẳng', '62px']],
     res: ['Mất cân bằng dư (NCC)', 'DHP kiểm', 'Đạt'], tool: 'Biên bản cân bằng',
@@ -10933,6 +10936,221 @@ const OUT_TYPES = [
     other: _BOX + 'Gửi kèm kết quả kiểm tra' }
 ];
 const OUT_TYPE_BY = {}; OUT_TYPES.forEach(function(t){ OUT_TYPE_BY[t.k] = t; });
+
+/* ===== CÂN BẰNG ĐỘNG — HỒ SƠ THEO NHÓM KHỚP + ĐÁNH SỐ TỪNG BỘ / CHI TIẾT (10-12-2026) =====
+   Nguồn: "Bộ tiêu chuẩn cân bằng động khớp nối và cardan DHP" (09/12/2026, ch.4 ma trận, ch.5 quy trình, ch.6 then/đánh dấu/hồ sơ)
+          + "Quy trình cân bằng khớp nối RINGFEDER TNM E 97" (09/12/2026). Chỉ dùng trị số đã có trong 2 tài liệu này;
+          các trị số tài liệu ghi "DHP đề xuất, cần Kiet duyệt" KHÔNG in lên phiếu.
+   App tự nhận nhóm theo tên hàng / chi tiết (ô "Nhóm" để trống) — điều phối đổi được ở ô "Nhóm".
+   Phiếu xuất cho NCC thêm 1 tờ: bảng đánh số từng bộ/chi tiết (NCC ghi m, Ures từng mặt) + hướng dẫn kỹ thuật + bàn giao công đoạn sau.
+   Thêm loại khác: thêm 1 mục vào BAL_PROFILES (hoặc làm bảng tương tự cho loại gia công ngoài khác). */
+const BAL_PROFILES = [
+  { k:'TNM', n:'RINGFEDER TNM / Nor-mex — cân nguyên cụm theo quy trình TNM E 97', short:'TNM (cụm)',
+    m:/\btnm\b|nor ?mex|normex/, mode:'set', parts:[['A','Moay-ơ A'],['B','Moay-ơ B']], planes:'2', sym:true, G:'G6.3', target:0.5,
+    need:'RINGFEDER khuyến cáo cân khi v > 22 m/s ở Ø ngoài; dưới ngưỡng chỉ cân khi khách yêu cầu', vLim:22, odFromSize:true,
+    jig:'Cân nguyên cụm (2 moay-ơ + vòng đệm) trên 2 trục gá ngắn 900-10 có nửa then, mỗi moay-ơ một ụ trục, 2 mặt hiệu chỉnh (mỗi moay-ơ 1 mặt). Khe S = 3 mm; lệch tâm 2 ụ ≤ 0,05 mm, gãy góc ≤ 0,05°; độ đảo tại Ø ngoài ≤ 0,02 mm.',
+    meas:'Tốc độ đo khoảng 6 m/s ở Ø ngoài (cỡ 97: 1200 v/p) để an toàn cho vòng đệm. Phép thử xoay 180° (chuyển nửa then sang rãnh 180°) ở lần gá đầu mỗi ca.',
+    corr:'Khoan bớt dọc trục ở mặt lưng moay-ơ (phía không có vấu), tại đúng góc điểm nặng máy chỉ. Cỡ 97: mũi Ø6 trên bán kính 28 mm, sâu tối đa 15 mm một lỗ; cần bớt nhiều hơn thì chia 2 lỗ đối xứng quanh góc điểm nặng. Vát mép 0,5 mm, thổi sạch phoi trước khi chạy kiểm tra.',
+    no:'Không khoan trong ±30° quanh rãnh then và vít hãm. Không khoan vào vấu.',
+    mark:'Chấm dấu khớp 0° trên cả 2 moay-ơ và vòng đệm (lắp hiện trường đúng vị trí đã cân). Đóng chữ H cạnh rãnh then trên mặt lưng mỗi moay-ơ. Nhãn "BAL {G} / {N} v/p".',
+    rec:'Biên bản theo mẫu của quy trình TNM E 97: khối lượng cụm thực tế, quy ước then, cấp G / tốc độ, Uper mỗi mặt, tốc độ đo, Ures ban đầu và còn lại từng mặt (g·mm ∠ góc), các lỗ khoan đã làm, dấu khớp.',
+    ref:'Quy trình cân bằng khớp nối RINGFEDER TNM E 97 (DHP)' },
+  { k:'G', n:'Trục cardan — cân cả trục, 2 mặt', short:'G cardan',
+    m:/cardan|cac dang|cac dan|universal joint|\bujs?\b|truc chu thap/, mode:'set', parts:[['','Trục cardan']], planes:'2', G:'G16', Galt:'G6.3 khi có yêu cầu',
+    need:'Cân khi n > 500 v/p, hoặc khách yêu cầu',
+    jig:'Đầu mặt bích gá lên đầu gá có gờ; đầu hub gá lên trục gá có then. Cân ở trạng thái CHƯA bơm mỡ, then hoa đúng dấu mũi tên, chiều dài đặt ở chiều dài lắp thực tế. Tốc độ làm việc phải ≤ 0,8 lần tốc độ tới hạn uốn; không đạt thì báo DHP, không cân.',
+    meas:'Phép thử xoay 180° trên đồ gá. Do khe hở ổ chữ thập, kết quả đo ở máy khác có thể lệch tới 100 % (Dana).',
+    corr:'Hàn tấm cân lên ống, sát chạc, ở 2 mặt.',
+    no:'Không hàn lên chạc hoặc ổ chữ thập. Không tách then hoa sau khi cân. Không cân khi đã bơm mỡ.',
+    mark:'Giữ dấu mũi tên trên then hoa (dấu 0 cùng một mặt phẳng). Không tháo hoặc dời đối trọng.',
+    ref:'Quy trình cân bằng trục cardan đầu hub và đầu bích (DHP)' },
+  { k:'D', n:'Khớp đĩa spacer dài (LG > 3·DA) — chi tiết + cụm truyền', short:'D đĩa spacer dài',
+    m:/spacer dai|long spacer|\btlk\b|\btsk\b|high performance/, mode:'set', parts:[['A','Hub A'],['B','Hub B'],['S','Spacer']], planes:'2', G:'G6.3', Galt:'hoặc AGMA cấp 9; API 671 nếu có trong đơn',
+    need:'Cân khi v > 15 m/s; n > 3800 v/p (bơm API 610); hoặc khách yêu cầu', vLim:15,
+    jig:'Bước 1 – chi tiết: 2 hub trên trục gá nửa then; spacer trên 2 đầu gá định tâm theo gờ, cân 2 mặt. Bước 2 – cụm truyền: spacer + 2 bộ đĩa + bulông lắp lên 2 hub giả (gờ và lỗ bulông như hub thật), siết đúng mô-men, cân 2 mặt tại 2 mặt bích spacer. Bước 3 – tháo bộ đĩa, lắp lại đúng dấu, đo lại: chênh lệch phải nằm trong Uper.',
+    corr:'Chỉ hiệu chỉnh trên spacer hoặc mặt bích spacer.',
+    no:'Không hiệu chỉnh trên bộ đĩa. Không đổi bulông khác bộ. Cụm không đạt thì cân lại chi tiết, không bù thêm trên cụm.',
+    mark:'Đánh dấu hub, bộ đĩa, spacer và vị trí từng bulông (A1/B1…). Bulông đóng gói theo bộ.' },
+  { k:'E', n:'Khớp răng — cân từng chi tiết', short:'E răng',
+    m:/gear coupling|khop (noi )?rang|zapex|fast ?s\b|falk|gearflex/, mode:'part', parts:[['H','Hub'],['R','Ống răng']], planes:'1–2', G:'G16',
+    need:'Như nhóm B: LG ≤ 3·DA khi v > 30 m/s; LG > 3·DA khi v > 15 m/s; hoặc khách yêu cầu', vLim:30,
+    jig:'Hub trên trục gá nửa then. Ống răng trên trục gá định tâm theo gờ lắp hoặc đường kính đỉnh răng trong. Cân cụm chỉ để kiểm tra, không dùng để bù.',
+    corr:'Khoan mặt bích ống răng và thân hub.',
+    no:'Không khoan vào vùng răng. Không bù trên cụm để che lỗi chi tiết.',
+    mark:'Đánh dấu ống răng với mặt bích đối diện theo lỗ bulông.' },
+  { k:'C', n:'Khớp đĩa không spacer / spacer ngắn (LG ≤ 3·DA)', short:'C đĩa',
+    m:/disc coupling|khop dia|arpex|metastream|form ?flex|thomas|radex|discflex|\bkd\d/, mode:'part', parts:[['A','Hub A'],['B','Hub B']], planes:'1–2', G:'G6.3',
+    need:'Cân khi v > 30 m/s, hoặc khách yêu cầu', vLim:30,
+    jig:'Cân 2 hub trên trục gá nửa then. Spacer ngắn (nếu có) cân trên 2 đầu gá định tâm theo gờ lắp của chính nó.',
+    corr:'Khoan mặt bích hub, mặt bích spacer.', no:'Không khoan, mài bộ đĩa.',
+    mark:'Không cần dấu khớp (chi tiết thay lẫn được). Bulông cân trọng lượng theo bộ.' },
+  { k:'F', n:'Khớp cứng mặt bích / côn ép — cân cụm', short:'F cứng (cụm)',
+    m:/khop cung|rigid|mat bich cung|con ep|shrink disc/, mode:'set', parts:[['A','Nửa A'],['B','Nửa B']], planes:'2', G:'G6.3',
+    need:'Cân như nhóm C (v > 30 m/s), hoặc khách yêu cầu', vLim:30,
+    jig:'Lắp 2 nửa trên 2 trục gá ngắn có nửa then, ở 2 ụ trục, siết bulông nối đúng mô-men. Cân cụm 2 mặt.',
+    corr:'Khoan ở mặt bích, bán kính lớn.', no:'Không khoan vào vùng bề mặt côn hoặc bề mặt ép.',
+    mark:'Đánh dấu 2 nửa với nhau và vị trí bulông.' },
+  { k:'B', n:'Khớp đàn hồi chốt / vấu cao su / lốp (B-Flex, N-EUPEX…)', short:'B đàn hồi',
+    m:/b ?flex|eupex|rupex|elpex|pin ?bush|pinflex|tyre|tire|khop lop|khop chot|omega/, mode:'part', parts:[['A','Nửa khớp A'],['B','Nửa khớp B']], planes:'1–2', G:'G16', Galt:'G6.3 khi truyền động nhạy rung',
+    need:'LG ≤ 3·DA: cân khi v > 30 m/s; LG > 3·DA: cân khi v > 15 m/s; hoặc khách yêu cầu', vLim:30,
+    jig:'Cân từng nửa khớp đã lắp đủ chốt, bulông, vấu cao su (cụm con) trên trục gá nửa then. Khớp lốp: chỉ cân 2 mặt bích.',
+    meas:'Tốc độ đo thấp (v khoảng 6 m/s) để an toàn cho cao su.',
+    corr:'Khoan mặt bích, phía ngoài vòng chốt.', no:'Không mài hoặc cắt cao su. Không đổi chốt giữa các bộ.',
+    mark:'Chốt và bulông cân theo bộ, giữ đúng nửa khớp.' },
+  { k:'A', n:'Khớp vấu / spider — cân từng hub', short:'A vấu',
+    m:/\bjaw\b|spider|rotex|lovejoy|khop vau|\bl ?\d{3}\b/, mode:'part', parts:[['A','Hub A'],['B','Hub B']], planes:'1–2', G:'G6.3',
+    need:'Cân khi v > 22 m/s, hoặc khách yêu cầu', vLim:22,
+    jig:'Cân từng hub riêng trên trục gá ngắn có nửa then, không lắp spider. Hub ngắn dạng đĩa cân 1 mặt; hub dài cân 2 mặt.',
+    corr:'Khoan trên thân hoặc mặt đầu phía lắp trục, ở bán kính lớn, xa vấu. Giữ đủ chiều dày thành tại rãnh then.',
+    no:'Không khoan vào vấu. Không cân kèm spider.',
+    mark:'Đóng dấu H. Không cần dấu khớp vì 2 hub thay lẫn được.' }
+];
+const BAL_BY = {}; BAL_PROFILES.forEach(function(p){ BAL_BY[p.k] = p; });
+const BAL_STEPS = [
+  'Kiểm tra chi tiết trước khi gá: độ đảo lỗ, gờ, mặt bích; sạch ba-via, phoi, dầu trong lỗ và rãnh then. Chi tiết hỏng độ đảo thì KHÔNG cân — báo DHP.',
+  'Gá lên máy, lắp nửa then thật lên trục gá (quy ước H, ISO 21940-32); đơn ghi then đủ thì dấu F, không then thì N. Chạy phép thử xoay 180° trên đồ gá để tách sai số đồ gá (ISO 21940-14).',
+  'Đo và hiệu chỉnh tại đúng vị trí cho phép của nhóm (mục Hướng dẫn kỹ thuật). Tối đa 3 lần sửa; quá 3 lần thì dừng, kiểm tra gờ / đồ gá / khe hở và báo DHP.',
+  'Đo kiểm cuối: Ures ≤ mục tiêu ở mỗi mặt. Hàng cân theo cụm: tháo ra lắp lại 1 lần và đo lại.',
+  'Đánh dấu theo nhóm; ghi số đo vào bảng đánh số bên trên và gửi kèm biên bản cân bằng từng bộ / chi tiết.'
+];
+const BAL_REC = 'Biên bản mỗi bộ / chi tiết ghi đủ: mã bộ – chi tiết (theo bảng đánh số); nhóm; khối lượng thực; tốc độ làm việc và tốc độ đo; cấp G; Uper mỗi mặt; quy ước then; kết quả phép thử xoay 180°; Ures trước và sau từng mặt (độ lớn, góc); vị trí và cách hiệu chỉnh; dấu đã đóng; máy, đồ gá, người cân, ngày.';
+function _balNum(v){ const m = String(v == null ? '' : v).replace(',', '.').match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }
+function _balFmt(x, d){ if(!isFinite(x)) return ''; return x.toLocaleString('vi-VN', { maximumFractionDigits: d == null ? (x < 10 ? 1 : 0) : d }); }
+// nhóm cân bằng của 1 dòng yêu cầu: ô "Nhóm" (TNM / A…G) → hoặc tự nhận theo tên chi tiết / tên hàng
+function balProfileOf(r, o, it){
+  const g = _ot(r && r.grp).toUpperCase().split(/[\s·—-]/)[0];
+  if(g && BAL_BY[g]) return { p: BAL_BY[g], auto: false };
+  const txt = _outNorm([r && r.zone, r && r.note, it && it.name, o && o.name, o && o.productSku].join(' '));
+  const p = BAL_PROFILES.find(function(x){ return x.m.test(txt); }) || null;
+  return { p: p, auto: true };
+}
+// cỡ khớp TNM = Ø ngoài (TNM E 97 → 97 mm)
+function _balOd(r, p, o, it){
+  const od = _balNum(r && r.od);
+  if(isFinite(od) && od > 0) return od;
+  if(p && p.odFromSize){ const m = _outNorm([r && r.zone, it && it.name, o && o.name].join(' ')).match(/\b(?:tnm|nor ?mex|normex)\s*e?\s*(\d{2,3})\b/); if(m) return parseFloat(m[1]); }
+  return NaN;
+}
+function _balKey(r){ const t = _outNorm((r && r.key) || '') + ' ' + _outNorm(r && r.note); return /\bthen du\b|\bfull key\b|^f\b/.test(t) ? 'F' : (/\bkhong then\b|\bno key\b|^n\b/.test(t) ? 'N' : 'H'); }
+// tính dung sai theo ISO 21940-11: Uper = 9549·G·m/n (g·mm), v = π·D·n/60000 (m/s)
+function balCalc(r, o, it){
+  const pr = balProfileOf(r, o, it), p = pr.p;
+  const G = _balNum(r && r.grade), n = _balNum(r && r.rpm), m = _balNum(r && r.mass);
+  const od = _balOd(r, p, o, it);
+  const uper = (isFinite(G) && isFinite(n) && n > 0 && isFinite(m) && m > 0) ? 9549 * G * m / n : NaN;
+  const planes = _ot(r && r.planes) || (p ? p.planes : '');
+  const two = /2/.test(planes) && !/1/.test(planes);
+  const perPlane = isFinite(uper) && two && p && p.sym ? uper / 2 : NaN;
+  const target = isFinite(perPlane) ? perPlane * (p.target || 1) : NaN;
+  const v = (isFinite(od) && isFinite(n)) ? Math.PI * od * n / 60000 : NaN;
+  const eper = (isFinite(G) && isFinite(n) && n > 0) ? 9549 * G / n : NaN;
+  return { p: p, auto: pr.auto, G: G, n: n, m: m, od: od, uper: uper, perPlane: perPlane, target: target, v: v, eper: eper, planes: planes, key: _balKey(r) };
+}
+// gợi ý hiện trong form (không in)
+function _outBalHint(r, o, it){
+  const c = balCalc(r || {}, o || {}, it);
+  if(!c.p) return '⚖ Chưa nhận được nhóm khớp — ghi ô "Nhóm": ' + BAL_PROFILES.map(function(p){ return p.k; }).join(' / ') + ' (TNM = RINGFEDER TNM / Nor-mex)';
+  let h = '⚖ ' + (c.auto ? 'Tự nhận: ' : '') + c.p.n + ' · mặc định ' + c.p.G + (c.p.Galt ? ' (' + c.p.Galt + ')' : '');
+  if(isFinite(c.uper)) h += ' · Uper = ' + _balFmt(c.uper) + ' g·mm' + (isFinite(c.perPlane) ? ', mỗi mặt ' + _balFmt(c.perPlane) + (c.p.target ? ' → cân tới ≤ ' + _balFmt(c.target) : '') : '');
+  else if(isFinite(c.G) && isFinite(c.n)) h += ' · nhập khối lượng (kg) để tính Uper';
+  if(isFinite(c.v)){ h += ' · v = ' + _balFmt(c.v) + ' m/s'; if(c.p.vLim && c.v <= c.p.vLim) h += ' (dưới ngưỡng ' + c.p.vLim + ' m/s — chỉ cân vì khách yêu cầu)'; }
+  return h;
+}
+// mã đánh số từng bộ / chi tiết: <mã đơn>-<nn>[chữ chi tiết] · dấu đóng theo ch.6 bộ tiêu chuẩn
+function balSerials(o, it, r, c){
+  const p = c.p, code = String((o && o.code) || 'DHP');
+  let q = _balNum(r && r.qty);
+  const unit = _outNorm((r && r.qty && String(r.qty).replace(/[\d.,\s]/g, '')) || (it && it.unit) || (o && o.unit) || '');
+  if(!isFinite(q)) q = _balNum(it && it.qty != null && it.qty !== '' ? it.qty : (o && o.qty));
+  q = isFinite(q) && q > 0 ? Math.min(Math.round(q), 200) : 0;
+  const sets = /\bbo\b|\bset\b|\bcum\b|\bcap\b/.test(unit) || !unit;
+  const pad = function(k){ return String(k).padStart(q >= 100 ? 3 : 2, '0'); };
+  const out = [], key = c.key;
+  for(let k = 1; k <= q; k++){
+    if(!p || p.mode === 'set' || !sets){
+      const parts = p && sets ? p.parts.filter(function(x){ return x[0]; }) : [];
+      const stamp = parts.length > 1 && p.mode === 'set' ? parts.map(function(x){ return x[0] + k; }).join('–') + ' · ' + key : key;
+      out.push({ no: code + '-' + pad(k), what: p && sets ? (p.mode === 'set' ? 'Bộ ' + k + ' (' + p.parts.map(function(x){ return x[1]; }).join(' + ') + ')' : 'Bộ ' + k) : 'Chi tiết ' + k, stamp: stamp, set: k });
+    } else {
+      p.parts.forEach(function(x){ out.push({ no: code + '-' + pad(k) + x[0], what: x[1] + ' · bộ ' + k, stamp: key, set: k }); });
+    }
+  }
+  return out;
+}
+// công đoạn kế tiếp sau công đoạn s (cùng chi tiết / cùng đơn)
+function _balNextStage(o, s, it){
+  const list = ((it && it.stages) || (o && o.stages) || []).filter(Boolean);
+  let i = list.indexOf(s);
+  if(i < 0 && s && s.id) i = list.findIndex(function(x){ return x.id === s.id; });
+  const nx = i >= 0 ? list[i + 1] : null;
+  return nx ? ((nx.code || '') + ' — ' + (nx.name || '')).trim() + (outQuick(nx) ? ' (🏭 ' + outQuick(nx) + ')' : (nx.location ? ' (' + nx.location + ')' : ' (CK368)')) : '';
+}
+// bảng yêu cầu cân bằng trên tờ 1
+function _outBalTable(rows, o, it, tt){
+  return '<table class="otbl"><thead><tr><th style="width:26px">TT</th><th>Chi tiết / rotor · cách cân</th><th style="width:44px">Cấp</th><th style="width:56px">Tốc độ (v/p)</th><th style="width:50px">m (kg)</th>'
+    + '<th style="width:96px">Uper (g·mm) toàn phần / mỗi mặt</th><th style="width:66px">Cân tới (g·mm/mặt)</th><th style="width:46px">Then</th><th style="width:52px">DHP kiểm</th><th style="width:40px">Đạt</th></tr></thead><tbody>'
+    + rows.map(function(r){
+        tt.n++;
+        const c = balCalc(r, o, it), p = c.p;
+        const z = esc(_ot(r.zone) || (it && it.name) || o.name || '');
+        const sub = (p ? '<div style="font-size:10px;color:#173E7C"><b>Nhóm ' + esc(p.short) + '</b> · ' + (p.mode === 'set' ? 'cân nguyên cụm' : 'cân từng chi tiết') + ' · ' + esc(c.planes) + ' mặt</div>' : '<div style="font-size:10px;color:#b45309">Nhóm: ____ (A–G / TNM)</div>')
+          + (_ot(r.note) ? '<div style="font-size:10px;color:#5A6675">' + esc(r.note) + '</div>' : '');
+        const up = isFinite(c.uper) ? _balFmt(c.uper) + (isFinite(c.perPlane) ? ' / <b>' + _balFmt(c.perPlane) + '</b>' : ' / NCC chia theo trọng tâm') : '<span style="font-size:10px;color:#5A6675">= 9549·G·m/n<br>m: NCC cân thực tế</span>';
+        const tg = isFinite(c.target) ? '<b>≤ ' + _balFmt(c.target) + '</b>' + (p.target && p.target < 1 ? '<div style="font-size:9.5px;color:#5A6675">(' + Math.round(p.target * 100) + '% Uper)</div>' : '') : (isFinite(c.perPlane) ? '≤ ' + _balFmt(c.perPlane) : '≤ Uper mỗi mặt');
+        return '<tr><td>' + tt.n + '</td><td>' + z + sub + '</td><td><b>' + esc(_ot(r.grade)) + '</b></td><td>' + esc(_ot(r.rpm)) + '</td><td>' + (isFinite(c.m) ? _balFmt(c.m, 2) : '') + '</td><td>' + up + '</td><td>' + tg + '</td><td>' + c.key + '</td><td></td><td></td></tr>'
+          + (isFinite(c.v) ? '<tr><td></td><td colspan="9" style="font-size:10px;color:#5A6675">v tại Ø' + _balFmt(c.od, 0) + ' = ' + _balFmt(c.v) + ' m/s' + (p && p.need ? ' · ' + esc(p.need) : '') + (p && p.vLim && c.v <= p.vLim ? ' → <b>cân theo yêu cầu khách</b>' : '') + '</td></tr>' : '');
+      }).join('') + '</tbody></table>';
+}
+// tờ phụ lục: đánh số từng bộ + hướng dẫn kỹ thuật + bàn giao công đoạn sau
+function _outBalAnnexHtml(o, r0, no){
+  const s = r0.s, it = r0.it, rows = _outRowsOf(s);
+  let h = '';
+  rows.forEach(function(r){
+    const c = balCalc(r, o, it), p = c.p, ser = balSerials(o, it, r, c);
+    const N = _ot(r.rpm).replace(/\s*(v\/?p|rpm)\s*$/i, '');
+    h += docHeader('PHIẾU GIA CÔNG NGOÀI')
+      + '<h1 style="text-align:center;margin-top:8px;margin-bottom:0;font-size:17px">Phụ lục cân bằng động — đánh số &amp; hướng dẫn</h1>'
+      + '<div style="text-align:center;margin-bottom:3mm;font-size:12px;color:#5A6675">Kèm phiếu <b style="color:#173E7C">' + esc(no) + '</b> · Đơn ' + esc(o.code || '') + ' · ' + esc(_ot(r.zone) || (it && it.name) || o.name || '')
+      + ' · ' + esc(_ot(r.grade)) + ' / ' + esc(N) + ' v/p' + (p ? ' · nhóm ' + esc(p.short) : '') + '</div>';
+    // bảng đánh số
+    h += '<h2>Đánh số từng ' + (p && p.mode === 'set' ? 'bộ' : 'chi tiết') + ' — NCC ghi số đo, giữ đúng mã khi giao lại</h2>';
+    if(!ser.length) h += '<div style="font-size:11.5px;color:#b45309">Chưa có số lượng — ghi ô "SL" trong yêu cầu cân bằng.</div>';
+    else {
+      const two = ser.length > 12, half = two ? Math.ceil(ser.length / 2) : ser.length;
+      const fs = two ? 'font-size:10px;padding:2px 4px' : 'font-size:11px;padding:3px 5px';
+      const tbl = function(list){
+        return '<table class="otbl" style="margin:3px 0"><thead><tr><th style="' + fs + '">Mã</th>' + (two ? '' : '<th style="' + fs + '">Bộ / chi tiết</th>') + '<th style="' + fs + '">Dấu đóng</th><th style="' + fs + '">m (kg)</th><th style="' + fs + '">Ures mặt 1</th><th style="' + fs + '">Ures mặt 2</th><th style="' + fs + '">Đạt</th></tr></thead><tbody>'
+          + list.map(function(x){ return '<tr><td style="' + fs + ';white-space:nowrap"><b>' + esc(x.no) + '</b></td>' + (two ? '' : '<td style="' + fs + '">' + esc(x.what) + '</td>') + '<td style="' + fs + ';white-space:nowrap">' + esc(x.stamp) + '</td><td style="' + fs + '"></td><td style="' + fs + '"></td><td style="' + fs + '"></td><td style="' + fs + '"></td></tr>'; }).join('')
+          + '</tbody></table>';
+      };
+      h += two ? '<div style="display:flex;gap:3mm;align-items:flex-start"><div style="flex:1">' + tbl(ser.slice(0, half)) + '</div><div style="flex:1">' + tbl(ser.slice(half)) + '</div></div>' : tbl(ser);
+      h += '<div style="font-size:10.5px;color:#5A6675">Mã = <b>' + esc(o.code || '') + '-số bộ</b>' + (p && p.mode === 'part' ? ' + chữ chi tiết (' + p.parts.map(function(x){ return x[0] + ' = ' + x[1]; }).join(', ') + ')' : '')
+        + '. Dấu đóng chìm bằng chữ + số (không dùng sơn / nhãn dán làm dấu vĩnh viễn); ' + c.key + ' = cân theo quy ước ' + (c.key === 'H' ? 'nửa then' : c.key === 'F' ? 'then đủ' : 'không then') + ' (ISO 21940-32). Ures ghi g·mm ∠ góc. Mục tiêu mỗi mặt: '
+        + (isFinite(c.target) ? '≤ ' + _balFmt(c.target) + ' g·mm' : 'tính theo m thực tế') + '.</div>';
+    }
+    // hướng dẫn kỹ thuật
+    if(p){
+      const mk = String(p.mark || '').replace('{G}', _ot(r.grade)).replace('{N}', N);
+      h += '<h2>Hướng dẫn kỹ thuật — nhóm ' + esc(p.short) + '</h2><table class="otbl" style="font-size:10.5px">'
+        + '<tr><th style="width:110px">Cách gá / cân</th><td>' + esc(p.jig) + (p.meas ? '<br>' + esc(p.meas) : '') + '</td></tr>'
+        + '<tr><th>Dung sai</th><td>Cấp <b>' + esc(_ot(r.grade) || p.G) + '</b> ở <b>' + esc(N) + ' v/p</b> theo ISO 21940-11: Uper = 9549·G·m/n (g·mm)'
+          + (isFinite(c.eper) ? ', e<sub>per</sub> = ' + _balFmt(c.eper) + ' µm' : '') + (isFinite(c.uper) ? '; m = ' + _balFmt(c.m, 2) + ' kg → Uper = ' + _balFmt(c.uper) + ' g·mm' : '; m = khối lượng thực NCC cân') + '.'
+          + (p.sym ? ' Chia đều 2 mặt' + (p.target ? ', cân xuống ≤ ' + Math.round(p.target * 100) + ' % dung sai mỗi mặt để dư cho sai số lắp hiện trường' : '') + '.' : ' Chia Uper về 2 mặt theo vị trí trọng tâm.')
+          + '<br><span style="color:#5A6675">Khi nào cần cân: ' + esc(p.need || '') + '.</span></td></tr>'
+        + '<tr><th>Hiệu chỉnh</th><td>' + esc(p.corr) + '</td></tr>'
+        + '<tr><th style="color:#b91c1c">Không được</th><td>' + esc(p.no) + '</td></tr>'
+        + '<tr><th>Đánh dấu</th><td>' + esc(mk) + '</td></tr></table>';
+    } else h += '<h2>Hướng dẫn kỹ thuật</h2><div style="font-size:11.5px;color:#b45309">Chưa xác định nhóm khớp (A–G / TNM) — điều phối ghi ô "Nhóm" để in đúng cách gá, vị trí hiệu chỉnh và đánh dấu.</div>';
+    h += '<h2>Các bước bắt buộc</h2><ol style="font-size:11px;margin:2px 0 0 16px;padding:0;line-height:1.35">' + BAL_STEPS.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>'
+      + '<div style="font-size:11px;margin-top:3px"><b>Hồ sơ gửi kèm:</b> ' + esc(p && p.rec ? p.rec : BAL_REC) + '</div>';
+    const nx = _balNextStage(o, s, it);
+    h += '<h2>Bàn giao cho công đoạn sau</h2><div style="font-size:11px;line-height:1.4">'
+      + (nx ? 'Sau cân bằng → <b>' + esc(nx) + '</b>.<br>' : '')
+      + 'Giao lại đúng mã bộ / chi tiết như bảng trên; không đổi chi tiết, chốt, bulông giữa các bộ; giữ nguyên dấu đã đóng. Công đoạn sau không gia công thêm, không mài / khoan vào vùng đã hiệu chỉnh; nhãn dán phải bóc trước khi lắp.'
+      + (p ? ' Căn cứ: Bộ tiêu chuẩn cân bằng động khớp nối và cardan DHP' + (p.ref ? '; ' + esc(p.ref) : '') + '.' : '') + '</div>';
+  });
+  return h;
+}
 // loại mặc định theo mã / tên công đoạn — điều phối đổi được ở ô "Loại"
 function outTypeOf(s){
   if(s && s.outType && OUT_TYPE_BY[s.outType]) return s.outType;
@@ -11036,7 +11254,8 @@ function _outEnsureDatalists(o){
     + '<datalist id="outDlHeat">' + opt(HEAT_PROCS) + '</datalist>'
     + '<datalist id="outDlSurf">' + opt(['Mạ kẽm điện phân', 'Mạ kẽm nhúng nóng', 'Nhuộm đen (oxit đen)', 'Mạ crom cứng', 'Mạ niken', 'Phốt phát hoá', 'Sơn tĩnh điện', 'Sơn lót + sơn phủ', 'Phun bi / phun cát', 'Anod hoá (nhôm)']) + '</datalist>'
     + '<datalist id="outDlWeld">' + opt(['Hàn TIG', 'Hàn MIG / MAG', 'Hàn que (SMAW)', 'Hàn đắp cứng', 'Hàn hồ quang chìm (SAW)']) + '</datalist>'
-    + '<datalist id="outDlBal">' + opt(['G16', 'G6.3', 'G2.5', 'G1.0']) + '</datalist>';
+    + '<datalist id="outDlBal">' + opt(['G16', 'G6.3', 'G2.5', 'G1.0']) + '</datalist>'
+    + '<datalist id="outDlBalGrp">' + BAL_PROFILES.map(function(p){ return '<option value="' + esc(p.k) + '" label="' + esc(p.n) + '">'; }).join('') + '</datalist>';
 }
 
 /* ---------- FORM SỬA ĐƠN: công đoạn làm ngoài ---------- */
@@ -11082,6 +11301,7 @@ function _outReqEditorHtml(i, s, t, o){
         }).join('')
       + '<a onclick="outRmRow(' + i + ',' + ri + ')" style="color:var(--st-late);cursor:pointer;font-weight:800;text-align:center;align-self:center" title="Xoá dòng">✕</a></div>';
     if(t.k === 'heat') h += '<div class="small" id="outHint_' + i + '_' + ri + '" style="color:#64748b;margin:1px 0 0 2px">' + esc(_outHeatHint(r, o)) + '</div>';
+    if(t.k === 'bal') h += '<div class="small" id="outHint_' + i + '_' + ri + '" style="color:#64748b;margin:1px 0 0 2px">' + esc(_outBalHint(r, o, _outItOf(s))) + '</div>';
   });
   return h + '<div style="margin-top:4px"><a onclick="outAddRow(' + i + ')" style="cursor:pointer;font-size:11px;font-weight:700;color:#0e7490">＋ Thêm dòng yêu cầu</a></div>';
 }
@@ -11170,6 +11390,10 @@ function outUpdRow(i, ri, k, v){
   if(outTypeOf(s) === 'heat' && (k === 'mat' || k === 'proc')){
     const el = document.getElementById('outHint_' + i + '_' + ri);
     if(el) el.textContent = _outHeatHint(s.outReq[ri], _outFormOrder());
+  }
+  if(outTypeOf(s) === 'bal'){
+    const el = document.getElementById('outHint_' + i + '_' + ri);
+    if(el) el.textContent = _outBalHint(s.outReq[ri], _outFormOrder(), _outItOf(s));
   }
   outChipRefresh(i);
 }
@@ -11404,7 +11628,8 @@ function _outStageSecHtml(o, r, imgMap, tt){
   if(!t.cols) h += _outMachTable(ck.length ? ck : [{}, {}], tt);
   else {
     const rows = _outRowsOf(s);
-    h += _outReqTable(t, rows.length ? rows : [{}, {}], o, tt);
+    h += (tk === 'bal' && rows.length) ? _outBalTable(rows, o, r.it, tt) : _outReqTable(t, rows.length ? rows : [{}, {}], o, tt);
+    if(tk === 'bal' && rows.length) h += '<div style="font-size:10.5px;color:#173E7C;margin-top:-2px">→ Đánh số từng bộ / chi tiết, hướng dẫn gá – hiệu chỉnh – đánh dấu và bàn giao công đoạn sau: xem <b>Phụ lục cân bằng động</b> kèm phiếu.</div>';
     if(ck.length) h += '<div style="font-size:11px;font-weight:700;color:#173E7C;margin-top:4px">Kích thước kèm theo</div>' + _outMachTable(ck, tt);
   }
   const imgs = (s.outImgs || []).filter(function(m){ return m && m.id; });
@@ -11460,7 +11685,8 @@ function outsourceSheetHtml(o, g, imgMap){
       <div><b>Người lập phiếu</b><div class="line">(Điều phối)</div></div>
       <div><b>Duyệt</b><div class="line">(Quản lý / TPKT)</div></div>
       <div><b>Nhà cung cấp</b><div class="line">(Ký nhận việc)</div></div>
-      <div><b>Người kiểm nhận</b><div class="line">(QC)</div></div></div>`;
+      <div><b>Người kiểm nhận</b><div class="line">(QC)</div></div></div>`
+    + g.rows.filter(function(r){ return outTypeOf(r.s) === 'bal' && _outRowsOf(r.s).length; }).map(function(r){ return _outBalAnnexHtml(o, r, no); }).join('');
 }
 function outsourceSheetsHtml(o, opts, imgMap){
   const gs = outsourceGroups(o, opts || { ready:true });

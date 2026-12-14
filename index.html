@@ -5583,7 +5583,7 @@ function dailyJobsZaloText(ds){
   const D=dailyJobsData(ds); ds=D.ds;
   const nowT=new Date(); const hm=String(nowT.getHours()).padStart(2,'0')+':'+String(nowT.getMinutes()).padStart(2,'0');
   const L=[];
-  L.push('📋 GIAO VIỆC — '+dayLabelVi(ds)+' (app cập nhật '+fmtDate(todayStr())+' '+hm+')');
+  L.push('📋 GIAO VIỆC — '+dayLabelVi(ds)+' · 🤖 AI giao việc (app cập nhật '+fmtDate(todayStr())+' '+hm+')');
   D.people.forEach(p=>{
     const nJob=p.rows.filter(r=>!r.other).length;
     let head='👷 '+p.s.name+' — ';
@@ -5609,7 +5609,8 @@ function dailyJobsZaloText(ds){
       L.push('   • '+staffName(a.staffId)+': #'+(o?o.code:'?')+' '+(f.stage?((f.stage.code||'')+' '+(f.stage.name||'')).trim():(a.stage||''))); });
   }
   if(D.fin.length){ L.push(''); L.push('✅ Đơn dự kiến xong trong ngày: '+D.fin.map(o=>'#'+o.code).join(', ')); }
-  L.push(''); L.push('📣 Trước khi làm: #số + công đoạn + BĐ + tên. Xong: #số + công đoạn + xong a/b + đo … (đúng thứ tự mẫu đo).');
+  L.push(''); L.push('📣 Trước khi làm: #số + công đoạn + BĐ + tên. Xong: #số + công đoạn + xong a/b + đo … (đúng thứ tự mẫu đo). Khoan taro đo: số lỗ · vị trí · CHIỀU SÂU ren (mm), không ghi M6/M8.');
+  L.push('🤖 AI giao việc — HT Kiệt duyệt');
   return L.join('\n');
 }
 function copyDailyJobsZalo(ds){

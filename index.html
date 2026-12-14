@@ -776,7 +776,7 @@ function gateCheck(){
     <!-- % hoàn thành: app TỰ TÍNH theo công đoạn Xong/tổng. Ngày hoàn thành/giao: tự set khi đổi trạng thái. (ẩn) -->
     <input id="ord_progress" type="hidden"><input id="ord_completed" type="hidden"><input id="ord_delivered" type="hidden">
     <div class="field" id="qcField" style="border:1px solid var(--line);border-radius:10px;padding:12px;background:#f0fdf4">
-      <label>📐 G2 — Nghiệm thu / QC <span class="muted small">— nhập kích thước đo, chọn người đo (nhân sự), kết luận Đạt/Không → Đạt thì mở G3 xuất xưởng.</span></label>
+      <label>📐 G2 — Nghiệm thu / QC <span class="muted small">— không có người đo cuối: phiếu QC tự lấy số đo của TỪNG công đoạn kèm người làm (sai ở khâu nào, người làm khâu đó chịu trách nhiệm). Chỉ thêm thông số ở đây khi có đo thêm. Kết luận Đạt/Không → Đạt thì mở G3 xuất xưởng.</span></label>
       <div id="qcLock" style="display:none;background:#fffbeb;border:1.5px dashed #f59e0b;border-radius:8px;padding:10px;text-align:center;color:#92400e;font-weight:700;margin:6px 0">🔒 Khóa — phải hoàn tất <b>TẤT CẢ công đoạn (trạng thái Xong)</b> mới mở QC.</div>
       <div id="qcBody">
         <div id="ord_measure_list"></div>
@@ -3967,7 +3967,7 @@ function printQcSheet(id){
   // Gộp: kích thước theo từng công đoạn (đã có) + đo nghiệm thu cuối (measures)
   const stageChecks=allOrderChecks(o);
   let rowsArr=[];
-  stageChecks.forEach(c=> rowsArr.push({src:c.stage, param:c.param, spec:c.spec, tool:c.tool, actual:(c.a2||c.a1||''), pass:c.pass}));
+  stageChecks.forEach(c=> rowsArr.push({src:c.stage+(c.who?' · 👤 '+c.who:''), param:c.param, spec:c.spec, tool:c.tool, actual:(c.a2||c.a1||''), pass:c.pass}));
   (o.measures||[]).filter(Boolean).forEach(m=> rowsArr.push({src:'QC cuối', param:m.param||'', spec:m.spec||'', tool:m.tool||'', actual:m.actual||'', pass:m.pass}));
   const measRows = rowsArr.length ? rowsArr.map((r,i)=>`<tr><td>${i+1}</td><td class="muted" style="font-size:10px">${esc(r.src)}</td><td>${esc(r.param)}</td><td>${esc(r.spec)}</td><td>${esc(r.tool)}</td><td>${esc(r.actual)}</td><td class="${r.pass==='pass'?'pass':r.pass==='fail'?'fail':''}">${r.pass==='pass'?'Đạt':r.pass==='fail'?'Không đạt':'—'}</td></tr>`).join('')
     : '<tr><td colspan="7" class="muted">Chưa nhập kích thước/thông số đo.</td></tr>';
@@ -4020,7 +4020,9 @@ function printWorkOrder(id){
 // Gom TẤT CẢ kích thước cần kiểm của mọi công đoạn (kèm công đoạn nguồn)
 function allOrderChecks(o){
   const out=[];
-  const add=(s,itName)=>{ (s.checks||[]).filter(Boolean).forEach(c=>out.push({stage:(s.code||'')+' '+(s.name||''), item:itName||'', param:c.param||'', spec:c.spec||'', tool:c.tool||'', a1:c.actual1||'', a2:c.actual2||'', pass:c.pass||''})); };
+  // 14-12-2026 (Kiet): không có người đo cuối → số đo nghiệm thu = số đo của TỪNG công đoạn; sai ở khâu nào thì người làm khâu đó chịu trách nhiệm → ghi kèm người làm.
+  const who=(id)=>{ if(!id) return ''; const st=(DATA.staff||[]).find(x=>x&&x.id===id); return st?(st.name||''):''; };
+  const add=(s,itName)=>{ (s.checks||[]).filter(Boolean).forEach(c=>out.push({stage:(s.code||'')+' '+(s.name||''), item:itName||'', who:who(s.assignee), param:c.param||'', spec:c.spec||'', tool:c.tool||'', a1:c.actual1||'', a2:c.actual2||'', pass:c.pass||''})); };
   (o.stages||[]).filter(Boolean).forEach(s=>add(s,''));
   (o.items||[]).filter(Boolean).forEach(it=>(it.stages||[]).filter(Boolean).forEach(s=>add(s,it.name||'')));
   return out;
@@ -4086,7 +4088,7 @@ function printCertificate(id){
     <tr><th>Tên sản phẩm</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Người kiểm QC</th><td>${esc(o.inspector||'')}</td></tr>
     <tr><th>Ngày nghiệm thu</th><td>${o.inspectDate?fmtDate(o.inspectDate):fmtDate(todayStr())}</td><th>Số kích thước đạt</th><td>${(function(){const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({pass:m.pass})));return all.filter(c=>c.pass==='pass').length+'/'+all.length;})()}</td></tr></table>
-    ${(function(){const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({param:m.param,spec:m.spec,actual:m.actual,pass:m.pass,stage:'QC cuối'})));return all.length?`<table style="margin-top:6px"><thead><tr><th style="width:28px">TT</th><th>Kích thước</th><th>Yêu cầu</th><th>Thực đo</th><th style="width:60px">KL</th></tr></thead><tbody>${all.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.a2||c.a1||c.actual||'')}</td><td class="${c.pass==='pass'?'pass':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':'—'}</td></tr>`).join('')}</tbody></table>`:'';})()}
+    ${(function(){const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({param:m.param,spec:m.spec,actual:m.actual,pass:m.pass,stage:'QC cuối',who:o.inspector||''})));return all.length?`<table style="margin-top:6px"><thead><tr><th style="width:28px">TT</th><th>Kích thước</th><th>Yêu cầu</th><th>Thực đo</th><th>Người làm / đo</th><th style="width:60px">KL</th></tr></thead><tbody>${all.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.a2||c.a1||c.actual||'')}</td><td style="font-size:10px">${esc(((c.stage||'').split(' ')[0]||'')+(c.who?' · '+c.who:''))}</td><td class="${c.pass==='pass'?'pass':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':'—'}</td></tr>`).join('')}</tbody></table>`:'';})()}
     <p class="muted" style="margin-top:10px">Sản phẩm trên đã được kiểm tra theo bản vẽ/yêu cầu kỹ thuật của khách hàng và đạt yêu cầu chất lượng. Xưởng CK368 chứng nhận đủ điều kiện xuất xưởng.</p>
     <div class="sign"><div><b>Người kiểm QC</b><div class="line">${esc(o.inspector||'')}</div></div>
       <div><b>Điều phối / TPKT</b><div class="line">(Ký, ghi rõ họ tên)</div></div>

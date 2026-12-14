@@ -5370,10 +5370,13 @@ function measMerge(s){ s.checks=s.checks||[]; const have=new Set(s.checks.map(c=
 function addMeasTpl(i){ const s=editingStages[i]; if(!s) return; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderStagesEditor(); }
 function addItemMeasTpl(i,si){ const s=editingItems[i]&&editingItems[i].stages[si]; if(!s) return; s._openDim=true; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderItemsEditor(); }
 // Dòng "đo:" in dưới công đoạn trên phiếu giao việc
-function measHintHtml(st){
-  if(!st) return '';
+function measHintParams(st){
+  if(!st) return [];
   const own=measNumItems(st.checks);
-  const L=own.length ? own.map(c=>c.param) : (measTpl(st.code)||{items:[]}).items.filter(x=>x.kind!=='ok').map(x=>x.param);
+  return own.length ? own.map(c=>c.param) : (measTpl(st.code)||{items:[]}).items.filter(x=>x.kind!=='ok').map(x=>x.param);
+}
+function measHintHtml(st){
+  const L=measHintParams(st);
   if(!L.length) return '';
   return `<div style="font-size:9.5px;color:#0369a1;margin-top:2px">📐 đo: ${L.map((p,k)=>'<b>'+(k+1)+'</b> '+esc(truncate(p,26))).join(' · ')}</div>`;
 }
@@ -5490,6 +5493,7 @@ function finishPanelHtml(){
         <button class="ghost sm" onclick="printDailyJobs('${B.next_ds}')">Ngày mai (${esc(dayLabelVi(B.next_ds))})</button>
         <input type="date" value="${esc(dailyPrintDate)}" onchange="dailyPrintDate=this.value" style="font-size:12px">
         <button class="ghost sm" onclick="printDailyJobs(dailyPrintDate)">In ngày đã chọn</button>
+        <button class="ghost sm" onclick="copyDailyJobsZalo(dailyPrintDate)" title="Copy bản chữ gọn của phiếu giao việc ngày đã chọn để dán vào nhóm Zalo">📋 Tin Zalo ngày đã chọn</button>
       </div>
       <div class="small muted" style="margin-bottom:8px">Cách tính: mô phỏng xưởng chạy tới với <b>${nInh} thợ nội bộ × 8h/ngày</b> (trừ nghỉ phép, Chủ nhật), đơn <b>hạn KH gần làm trước</b>, công đoạn nối tiếp theo thứ tự khai; gia công ngoài theo ngày đã khai.
         Hệ số thực tế/định mức <b>×${F.cal.f.toFixed(2)}</b> ${F.cal.n>=5?`(từ ${F.cal.n} công đoạn đã xong)`:`(mới có ${F.cal.n} công đoạn đủ ngày BĐ + XONG — cần ≥5, tạm dùng ×1)`} — thợ báo BĐ/XONG đúng ngày càng nhiều, dự báo càng sát.
@@ -5509,8 +5513,8 @@ function finishPanelHtml(){
       ${B.stale.length?`<div class="small" style="margin-top:8px;color:#B45309">⟳ <b>${B.stale.length} đơn có lịch công đoạn đã trôi qua</b> mà chưa xong: ${B.stale.slice(0,12).map(x=>`<a onclick="openOrderModal('${x.o.id}')" style="cursor:pointer;color:#B45309;font-weight:700">${esc(x.o.code)}</a>`).join(', ')}${B.stale.length>12?' …':''} — mở đơn, khai lại ngày công đoạn (dự báo AI ở trên đã tính lại từ hôm nay).</div>`:''}
     </div>`;
 }
-// Phiếu giao việc 1 ngày: tờ đầu tổng hợp, sau đó mỗi người (nội bộ) 1 tờ
-function printDailyJobs(ds){
+// Dữ liệu phiếu giao việc 1 ngày — dùng chung cho bản in và tin Zalo
+function dailyJobsData(ds){
   ds=normDate(ds)||todayStr();
   const staff=(DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s));
   const isOff=k=>!!WL_OFF_KINDS[k];
@@ -5533,6 +5537,12 @@ function printDailyJobs(ds){
   });
   const fin=(DATA.orders||[]).filter(o=>o && o.status!=='delivered' && o.status!=='hold').filter(o=>{ const ef=expectedFinishInfo(o); return ef && ef.kind!=='stale' && ef.date===ds; });
   const outJobs=(DATA.assignments||[]).filter(a=>a && a.date===ds && isOutsourceStaff(a.staffId) && a.kind==='order');
+  return {ds, people, fin, outJobs};
+}
+// Phiếu giao việc 1 ngày: tờ đầu tổng hợp, sau đó mỗi người (nội bộ) 1 tờ
+function printDailyJobs(ds){
+  const D=dailyJobsData(ds); ds=D.ds;
+  const people=D.people, fin=D.fin, outJobs=D.outJobs;
   // ---- tờ 1: tổng hợp ----
   let body=docHeader('PHIẾU GIAO VIỆC HẰNG NGÀY')+`
     <h1 style="text-align:center;margin-top:8px">Phiếu giao việc — ${esc(dayLabelVi(ds))}</h1>
@@ -5567,6 +5577,46 @@ function printDailyJobs(ds){
       <div class="sign"><div><b>Người làm</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Điều phối</b><div class="line">(Ký)</div></div></div>`;
   });
   printDoc('Phieu giao viec '+ds, body);
+}
+// Tin Zalo giao việc 1 ngày — bản chữ gọn của phiếu giao việc (thêm 14-12-2026)
+function dailyJobsZaloText(ds){
+  const D=dailyJobsData(ds); ds=D.ds;
+  const nowT=new Date(); const hm=String(nowT.getHours()).padStart(2,'0')+':'+String(nowT.getMinutes()).padStart(2,'0');
+  const L=[];
+  L.push('📋 GIAO VIỆC — '+dayLabelVi(ds)+' (app cập nhật '+fmtDate(todayStr())+' '+hm+')');
+  D.people.forEach(p=>{
+    const nJob=p.rows.filter(r=>!r.other).length;
+    let head='👷 '+p.s.name+' — ';
+    if(p.off) head+='nghỉ / vắng';
+    else head+=p.h+'h/'+HOURS_PER_DAY+'h'+(p.h>HOURS_PER_DAY?' ⚠ quá giờ':(p.h<HOURS_PER_DAY&&nJob?' (trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h)':''));
+    L.push(''); L.push(head);
+    if(!p.rows.length){ L.push('   (chưa giao việc)'); return; }
+    p.rows.forEach((r,i)=>{
+      if(r.other){ L.push('   '+(i+1)+') '+r.other+(r.a&&r.a.note?' — '+truncate(String(r.a.note),50):'')+(r.h?' · '+r.h+'h':'')); return; }
+      const o=r.o, st=r.st;
+      const stTxt=st?((st.code||'')+' '+(st.name||'')).trim():(r.a.stage||'');
+      const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
+      const what=truncate(String((r.it&&r.it.name)||(o&&o.name)||'').replace(/\s+/g,' ').trim(),45);
+      L.push('   '+(i+1)+') #'+(o?o.code:'?')+' '+stTxt+(qty.trim()?' · '+qty.trim():'')+' · '+r.h+'h'+(r.last?' · ⏰ phải xong hôm nay':''));
+      if(what) L.push('      '+what);
+      const mp=measHintParams(st);
+      if(mp.length) L.push('      📐 đo: '+mp.map((x,k)=>(k+1)+') '+truncate(x,40)).join(' '));
+    });
+  });
+  if(D.outJobs.length){
+    L.push(''); L.push('🏭 Gia công ngoài:');
+    D.outJobs.forEach(a=>{ const f=findStageForAssign(a)||{}; const o=f.order;
+      L.push('   • '+staffName(a.staffId)+': #'+(o?o.code:'?')+' '+(f.stage?((f.stage.code||'')+' '+(f.stage.name||'')).trim():(a.stage||''))); });
+  }
+  if(D.fin.length){ L.push(''); L.push('✅ Đơn dự kiến xong trong ngày: '+D.fin.map(o=>'#'+o.code).join(', ')); }
+  L.push(''); L.push('📣 Trước khi làm: #số + công đoạn + BĐ + tên. Xong: #số + công đoạn + xong a/b + đo … (đúng thứ tự mẫu đo).');
+  return L.join('\n');
+}
+function copyDailyJobsZalo(ds){
+  const txt=dailyJobsZaloText(ds);
+  const done=()=>alert('✓ Đã copy tin giao việc '+dayLabelVi(normDate(ds)||todayStr())+'.\nDán (Ctrl+V) vào nhóm Zalo "BAO CAO CONG VIEC - CK368".');
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done,()=>fallbackCopy(txt,done)); }
+  else fallbackCopy(txt,done);
 }
 /* ==========================================================================================
    🖨 BÁO CÁO ĐƠN THEO TRẠNG THÁI (PDF) — thêm 14-12-2026

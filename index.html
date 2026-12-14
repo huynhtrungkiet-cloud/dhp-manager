@@ -513,6 +513,8 @@ function gateCheck(){
     <h3>Quản lý danh sách nhân sự &amp; đối tác trên lịch phân công</h3>
     <div class="toolbar">
       <button onclick="openStaffEdit()">＋ Thêm người / đối tác</button>
+      <button class="ghost" onclick="printMeasTemplates()" title="Mỗi người 1 tờ: kích thước cần đo theo công đoạn họ làm + cách nhắn Zalo">📐 In mẫu đo từng người</button>
+      <button class="ghost" onclick="measCopyZalo()" title="Copy để ghim lên nhóm Zalo">📋 Copy mẫu đo (Zalo)</button>
       <span class="muted small">Những người đang "Ngừng hiển thị" sẽ không xuất hiện trên lịch nhưng dữ liệu phân công cũ vẫn được giữ.</span>
     </div>
     <div id="staffListWrap" style="max-height:360px;overflow:auto"></div>
@@ -2511,7 +2513,7 @@ function renderStaffList(){
       <td>${s.type==='outsource' ? '<span class="badge-out">OUTSOURCE</span>' : 'Nội bộ'}</td>
       <td class="small">${esc(s.role||'—')}${staffTasks(s).length?`<div style="margin-top:2px;line-height:1.6">${staffTasks(s).map(k=>`<span style="display:inline-block;font-size:10px;background:#eef2ff;color:#3730a3;border-radius:4px;padding:0 5px;margin:0 3px 0 0">${esc(staffTaskLabel(k))}</span>`).join('')}${Array.isArray(s.tasks)?'':' <span class="muted" style="font-size:10px">(mặc định theo vai trò)</span>'}</div>`:''}</td>
       <td>${s.active!==false ? '<span class="pill" style="background:var(--st-done)">Đang hiện</span>' : '<span class="pill" style="background:var(--st-new)">Đã ẩn</span>'}</td>
-      <td class="actions"><a onclick="openStaffEdit('${s.id}')">Sửa</a><a onclick="deleteStaff('${s.id}')" style="color:var(--st-late)">Xóa</a></td>
+      <td class="actions">${s.type!=='outsource'&&!isAiStaff(s)?`<a onclick="printMeasTemplates('${s.id}')" title="In mẫu đo của người này">📐 Mẫu đo</a>`:''}<a onclick="openStaffEdit('${s.id}')">Sửa</a><a onclick="deleteStaff('${s.id}')" style="color:var(--st-late)">Xóa</a></td>
     </tr>`).join('')}
   </tbody></table>`;
 }
@@ -3080,6 +3082,7 @@ function stageChecksHtml(s,i){
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
       <span style="font-size:10.5px;font-weight:800;color:${stageDimOk(s)?'#0EA5E9':'#b91c1c'}">📐 KÍCH THƯỚC CẦN KIỂM${ck.length?' ('+ck.length+')':''}${stageDimOk(s)?'':' ⚠ BẮT BUỘC'}${!stageNeedsDim(s)?' <span style="font-weight:600;color:#64748b">(công đoạn hỗ trợ — tùy chọn)</span>':''}</span>
       <a onclick="addStageCheck(${i})" style="cursor:pointer;color:var(--brand);font-weight:700;font-size:11px">＋ Thêm kích thước</a>
+      ${measTpl(s.code)?`<a onclick="addMeasTpl(${i})" style="cursor:pointer;color:#0369a1;font-weight:700;font-size:11px" title="Nạp các kích thước chuẩn của công đoạn — đúng thứ tự thợ nhắn Zalo 'đo …'">📐 Nạp mẫu đo ${esc(paCodeKey(s.code))}</a>`:''}
       <a onclick="addStandardChecklist(${i})" style="cursor:pointer;color:#0EA5E9;font-weight:700;font-size:11px" title="Nạp 6 mục QC lõi (Đạt/Không) — sạch·GO/NO-GO·then·runout·momen·kích thước tới hạn">✓ Nạp checklist QC chuẩn</a>
       ${!stageNeedsDim(s)?'<span class="small muted">công đoạn hỗ trợ (mua phôi/vận chuyển/QC…) — không bắt buộc kích thước</span>':(stageHasFullDim(s)?'<span class="small muted">đo L2 = kiểm chéo người thứ 2 (mẫu đầu)</span>':'<span class="small" style="color:#b91c1c">phải điền Thông số + Yêu cầu/dung sai mới cho Xong &amp; in</span>')}
     </div>
@@ -4020,7 +4023,9 @@ function allOrderChecks(o){
 function stageSheetHtml(o, s, itName){
   const ref=o.requestedDate||o.dueDate;
   const _ox=_outInfoOf(o,s);   // công đoạn làm ngoài → phiếu KIỂM NHẬN khi NCC giao lại (yêu cầu theo loại)
-  const ck=outSheetChecks(o,s,_ox);
+  const _ck0=outSheetChecks(o,s,_ox);
+  const ck=_ck0.length?_ck0:(!_ox?measTplChecks(s.code):[]);   // chưa khai kích thước → in theo mẫu đo của công đoạn
+  const _mt=!_ox&&measTpl(s.code);
   const rows = (ck.length?ck:[{},{},{},{}]).map((c,i)=>`<tr>
     <td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.tool||'')}</td>
     <td>${esc(c.a1||c.actual1||'')}</td><td>${esc(c.a2||c.actual2||'')}</td>
@@ -4032,6 +4037,7 @@ function stageSheetHtml(o, s, itName){
     ${outSheetWhoRows(o,s,_ox,ref)}</table>
     <h2>${_ox?'Kích thước / yêu cầu kiểm nhận khi NCC giao lại':'Kích thước cần kiểm — thợ tự đo & ghi'}</h2>
     <table><thead><tr><th style="width:28px">TT</th><th>Thông số / kích thước</th><th style="width:110px">Yêu cầu + dung sai</th><th style="width:90px">Dụng cụ đo</th><th style="width:90px">Đo L1<br>(${_ox?'kiểm nhận':'người làm'})</th><th style="width:90px">Đo L2<br>(kiểm chéo)</th><th style="width:70px">Đạt/Không</th></tr></thead><tbody>${rows}</tbody></table>
+    ${_mt?`<div style="font-size:12px;margin:1mm 0">📣 Nhắn Zalo khi xong: <b style="font-family:monospace;background:#eef2ff;padding:1px 6px">#${esc(ordReportKey(o))} ${esc(_mt.w)} xong &lt;đạt&gt;/&lt;tổng&gt; đo ${measNumItems(ck).map((c,k)=>'&lt;'+(k+1)+'&gt;').join(' ')}</b> — số đo theo đúng thứ tự TT các dòng có số.</div>`:''}
     <p class="muted" style="font-size:11px">* Kích thước trọng yếu phải có ĐO L2 do người thứ 2 đo độc lập (kiểm chéo mẫu đầu). Lệch → dừng, lập NCR.</p>
     <div class="sign"><div><b>${_ox?'Người kiểm nhận (QC)':'Người gia công'}</b><div class="line">(Ký)</div></div><div><b>Người kiểm chéo</b><div class="line">(Ký)</div></div><div><b>Tổ trưởng/Điều phối</b><div class="line">(Ký)</div></div></div>`;
 }
@@ -5289,6 +5295,115 @@ function coordPanelHtml(){
         <td>${x.staffId?`<button class="ghost sm" onclick="coordAdd(${i})">➕ Lịch</button>`:''}</td></tr>`; }).join('')}
     </tbody></table>`;
 }
+/* ==========================================================================================
+   📐 MẪU ĐO THEO CÔNG ĐOẠN — IN CHO TỪNG NGƯỜI (thêm 14-12-2026 theo yêu cầu Kiet)
+   Mỗi công đoạn có bộ kích thước đo CỐ ĐỊNH, thứ tự cố định → thợ nhắn Zalo
+   "#295 tiện xong 2/2 đo 40.01 63.50 120.0 0.02" là app đổ đúng số vào từng kích thước.
+   kind 'ok' = kiểm Đạt/Không (calip ren GO/NO-GO…) → KHÔNG ghi số, không đạt thì nhắn "lỗi …".
+   Dung sai (spec) để TRỐNG — lấy theo bản vẽ, nên công đoạn vẫn bắt khai dung sai như cũ.
+   ========================================================================================== */
+const MEAS_TPL = {
+  A:{w:'tiện', items:[
+    {param:'Ø lỗ trục (bore)', tool:'Panme', how:'đo 2 hướng vuông góc, ghi số lớn hơn', ex:'40.01'},
+    {param:'Ø ngoài (OD)', tool:'Panme', how:'đo giữa và 2 đầu', ex:'63.50'},
+    {param:'Chiều dài tổng L', tool:'Thước cặp', how:'', ex:'120.0'},
+    {param:'Độ đảo lỗ ↔ OD (TIR)', tool:'Đồng hồ so', how:'kẹp theo lỗ, xoay 1 vòng, ghi biên độ kim', ex:'0.02'}]},
+  B:{w:'phay', items:[
+    {param:'Rộng rãnh / bậc phay', tool:'Thước cặp', how:'', ex:'14.02'},
+    {param:'Sâu rãnh / chiều cao bậc', tool:'Thước cặp', how:'', ex:'5.5'},
+    {param:'Lệch đối xứng so với tâm', tool:'Đồng hồ so', how:'', ex:'0.03'}]},
+  C:{w:'cắt dây', items:[
+    {param:'Rộng rãnh then b', tool:'Dưỡng', how:'căn mẫu / dưỡng then (Js9 hoặc P9 theo bản vẽ)', ex:'12.02'},
+    {param:'d + t2 (đáy then ↔ đối diện lỗ)', tool:'Thước cặp', how:'DIN 6885', ex:'43.3'},
+    {param:'Lệch đối xứng then so với tâm lỗ', tool:'Đồng hồ so', how:'', ex:'0.02'}]},
+  O:{w:'xọc then', items:[
+    {param:'Rộng rãnh then b', tool:'Dưỡng', how:'căn mẫu / dưỡng then', ex:'12.02'},
+    {param:'d + t2 (đáy then ↔ đối diện lỗ)', tool:'Thước cặp', how:'DIN 6885', ex:'43.3'}]},
+  U:{w:'chuốt', items:[
+    {param:'Rộng rãnh then b', tool:'Dưỡng', how:'', ex:'12.02'},
+    {param:'d + t2 (đáy then ↔ đối diện lỗ)', tool:'Thước cặp', how:'', ex:'43.3'}]},
+  P:{w:'khoan taro', items:[
+    {param:'Số lỗ ren', tool:'Mắt thường', how:'đếm', ex:'2'},
+    {param:'Vị trí lỗ (cách mặt đầu / PCD)', tool:'Thước cặp', how:'', ex:'15.0'},
+    {param:'Chiều sâu ren', tool:'Thước cặp', how:'', ex:'12'},
+    {param:'Ren — calip ren GO/NO-GO', tool:'Calip', kind:'ok', how:'GO vặn hết · NO-GO không vào'}]},
+  D:{w:'khoan', items:[
+    {param:'Ø lỗ khoan', tool:'Thước cặp', how:'', ex:'9.0'},
+    {param:'Số lỗ', tool:'Mắt thường', how:'đếm', ex:'6'},
+    {param:'PCD / vị trí lỗ', tool:'Thước cặp', how:'đo tâm–tâm 2 lỗ đối diện', ex:'110.0'}]},
+  Q:{w:'taro', items:[
+    {param:'Số lỗ ren', tool:'Mắt thường', how:'đếm', ex:'4'},
+    {param:'Chiều sâu ren', tool:'Thước cặp', how:'', ex:'15'},
+    {param:'Ren — calip ren GO/NO-GO', tool:'Calip', kind:'ok', how:'GO vặn hết · NO-GO không vào'}]},
+  G:{w:'cnc', items:[
+    {param:'Kích thước tới hạn 1 (theo bản vẽ)', tool:'Thước cặp', how:'kích thước có dung sai nhỏ nhất', ex:'50.02'},
+    {param:'Kích thước tới hạn 2 (theo bản vẽ)', tool:'Thước cặp', how:'', ex:'30.0'}]},
+  F:{w:'mài', items:[
+    {param:'Kích thước sau mài', tool:'Panme', how:'', ex:'39.995'},
+    {param:'Độ đảo sau mài', tool:'Đồng hồ so', how:'', ex:'0.01'}]},
+  J:{w:'lắp ráp', items:[
+    {param:'Khe hở 2 nửa khớp', tool:'Thước lá', how:'đo 4 điểm cách 90°, ghi số lớn nhất', ex:'3.0'},
+    {param:'Lệch tâm 2 nửa', tool:'Đồng hồ so', how:'', ex:'0.05'}]},
+};
+function measTpl(code){ return MEAS_TPL[paCodeKey(code)] || null; }
+function measTplChecks(code){ const t=measTpl(code); return t ? t.items.map(x=>({param:x.param, nom:'', spec:'', tool:x.tool||'', actual1:'', actual2:'', pass:'', kind:x.kind||'num', tpl:1})) : []; }
+function measNumItems(list){ return (list||[]).filter(c=>c && String(c.param||'').trim() && c.kind!=='ok'); }
+function measZaloEx(code, ord){ const t=measTpl(code); if(!t) return ''; const nums=t.items.filter(x=>x.kind!=='ok').map(x=>x.ex); return `#${ord||'295'} ${t.w} xong 2/2${nums.length?' đo '+nums.join(' '):''}`; }
+// thêm các mục mẫu chưa có vào 1 công đoạn (không xoá gì)
+function measMerge(s){ s.checks=s.checks||[]; const have=new Set(s.checks.map(c=>tfNorm(c.param||''))); let n=0; measTplChecks(s.code).forEach(c=>{ if(!have.has(tfNorm(c.param))){ s.checks.push(c); n++; } }); return n; }
+function addMeasTpl(i){ const s=editingStages[i]; if(!s) return; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderStagesEditor(); }
+function addItemMeasTpl(i,si){ const s=editingItems[i]&&editingItems[i].stages[si]; if(!s) return; s._openDim=true; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderItemsEditor(); }
+// Dòng "đo:" in dưới công đoạn trên phiếu giao việc
+function measHintHtml(st){
+  if(!st) return '';
+  const own=measNumItems(st.checks);
+  const L=own.length ? own.map(c=>c.param) : (measTpl(st.code)||{items:[]}).items.filter(x=>x.kind!=='ok').map(x=>x.param);
+  if(!L.length) return '';
+  return `<div style="font-size:9.5px;color:#0369a1;margin-top:2px">📐 đo: ${L.map((p,k)=>'<b>'+(k+1)+'</b> '+esc(truncate(p,26))).join(' · ')}</div>`;
+}
+// Mã công đoạn 1 người hay làm: việc đảm nhận + công đoạn đang/đã được giao
+function measCodesFor(s){
+  const set=new Set();
+  staffTasks(s).forEach(k=>{ if(MEAS_TPL[k]) set.add(k); });
+  (DATA.orders||[]).forEach(o=>{ if(!o) return; orderAllStages(o).forEach(z=>{ if(z.s && z.s.assignee===s.id){ const k=paCodeKey(z.s.code); if(MEAS_TPL[k]) set.add(k); } }); });
+  return Object.keys(MEAS_TPL).filter(k=>set.has(k));
+}
+const MEAS_ZALO_HEAD='📐 MẪU ĐO — ghi số sau chữ "đo", ĐÚNG THỨ TỰ, cách nhau 1 dấu cách (đơn vị mm)\n';
+function measZaloText(codes){
+  codes=codes&&codes.length?codes:Object.keys(MEAS_TPL);
+  return MEAS_ZALO_HEAD+codes.map(k=>{ const t=MEAS_TPL[k]; const num=t.items.filter(x=>x.kind!=='ok'), ok=t.items.filter(x=>x.kind==='ok');
+    return `• ${t.w} (${k}): ${num.map((x,i)=>(i+1)+') '+x.param).join(' ')}${ok.length?' — '+ok.map(x=>x.param).join(', ')+': không ghi số, hỏng thì nhắn "lỗi …"':''}\n   VD: ${measZaloEx(k)}`; }).join('\n')
+    +'\n• Mẫu đầu: người thứ 2 đo kiểm chéo. Số nào không đạt ghi thêm "không đạt".';
+}
+function measCopyZalo(){
+  const T=measZaloText();
+  const go=function(){ alert('✓ Đã copy mẫu đo.\nDán vào nhóm Zalo "BAO CAO CONG VIEC - CK368" và ghim cùng mẫu báo cáo.'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(T).then(go,function(){ prompt('Copy mẫu này:', T); });
+  else prompt('Copy mẫu này:', T);
+}
+// In mẫu đo: 1 tờ cho mỗi người (staffId = chỉ 1 người)
+function printMeasTemplates(staffId){
+  const staff=(DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s) && (!staffId || s.id===staffId));
+  if(!staff.length){ alert('Chưa có nhân sự nội bộ nào.'); return; }
+  let body='';
+  staff.forEach(s=>{
+    let codes=measCodesFor(s); const guess=!codes.length; if(guess) codes=['A','C','P'];
+    body+=docHeader('MẪU ĐO & BÁO CÁO ZALO')+`
+      <h1 style="text-align:center;margin-top:8px">Mẫu đo — ${esc(s.name)}</h1>
+      <table><tr><th style="width:110px">Người làm</th><td><b>${esc(s.name)}</b>${s.badge?' · '+esc(s.badge):''}</td><th style="width:90px">Việc đảm nhận</th><td>${esc(staffTasks(s).map(staffTaskLabel).join(', ')||'—')}</td></tr></table>
+      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b>#số đơn + công đoạn + XONG + SL đạt/tổng + <span class="fail">đo</span> + các số đo theo ĐÚNG THỨ TỰ cột TT</b> (mm, cách nhau 1 dấu cách).
+        Mục <b>"Đạt/Không"</b> không ghi số — hỏng thì nhắn <b>lỗi …</b>. Dung sai xem trên bản vẽ / phiếu công đoạn. Mẫu đầu: người thứ 2 đo kiểm chéo.</div>
+      ${guess?'<p class="muted" style="font-size:11px">* Người này chưa khai việc đảm nhận — in tạm mẫu tiện, cắt dây, khoan taro.</p>':''}
+      ${codes.map(k=>{ const t=MEAS_TPL[k]; const p=STAGE_PRESETS.find(x=>x.c===k); let n=0;
+        return `<h2>${esc(k)} · ${esc(p?p.n:t.w)}</h2>
+        <table class="otbl"><thead><tr><th style="width:34px">TT</th><th>Kích thước cần đo</th><th style="width:100px">Dụng cụ</th><th>Cách đo / lưu ý</th><th style="width:70px">VD số ghi</th></tr></thead><tbody>
+        ${t.items.map(x=>`<tr><td style="text-align:center"><b>${x.kind==='ok'?'—':(++n)}</b></td><td><b>${esc(x.param)}</b></td><td>${esc(x.tool||'')}</td><td>${esc(x.how||'')}</td><td>${x.kind==='ok'?'Đạt / Không':esc(x.ex||'')}</td></tr>`).join('')}
+        </tbody></table>
+        <div style="font-size:12px;margin:1mm 0 3mm">Nhắn: <b style="font-family:monospace;background:#eef2ff;padding:1px 6px">${esc(measZaloEx(k))}</b></div>`; }).join('')}
+      <div class="sign"><div><b>Người làm</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Điều phối</b><div class="line">(Ký)</div></div></div>`;
+  });
+  printDoc('Mau do '+(staffId?staffName(staffId):'tung nguoi'), body);
+}
 function finishBuckets(){
   const today=todayStr(), next=nextWorkDay(today);
   const B={today:[], next:[], stale:[], today_ds:today, next_ds:next};
@@ -5359,6 +5474,7 @@ function finishPanelHtml(){
         <button class="ghost sm" onclick="printDailyJobs('${B.next_ds}')">Ngày mai (${esc(dayLabelVi(B.next_ds))})</button>
         <input type="date" value="${esc(dailyPrintDate)}" onchange="dailyPrintDate=this.value" style="font-size:12px">
         <button class="ghost sm" onclick="printDailyJobs(dailyPrintDate)">In ngày đã chọn</button>
+        <button class="ghost sm" onclick="printMeasTemplates()" title="Mỗi người 1 tờ: kích thước cần đo + cách nhắn Zalo">📐 Mẫu đo từng người</button>
       </div>
       <div class="small muted" style="margin-bottom:8px">Cách tính: mô phỏng xưởng chạy tới với <b>${nInh} thợ nội bộ × 8h/ngày</b> (trừ nghỉ phép, Chủ nhật), đơn <b>hạn KH gần làm trước</b>, công đoạn nối tiếp theo thứ tự khai; gia công ngoài theo ngày đã khai.
         Hệ số thực tế/định mức <b>×${F.cal.f.toFixed(2)}</b> ${F.cal.n>=5?`(từ ${F.cal.n} công đoạn đã xong)`:`(mới có ${F.cal.n} công đoạn đủ ngày BĐ + XONG — cần ≥5, tạm dùng ×1)`} — thợ báo BĐ/XONG đúng ngày càng nhiều, dự báo càng sát.
@@ -5418,7 +5534,7 @@ function printDailyJobs(ds){
     const jobRows=p.rows.map((r,i)=>{
       if(r.other) return `<tr class="grp"><td>${i+1}</td><td colspan="4">${esc(r.other)}${r.a.note?' — '+esc(r.a.note):''}</td><td>${r.h?r.h+'h':''}</td><td></td><td></td><td></td></tr>`;
       const o=r.o, st=r.st;
-      const stTxt=st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||'');
+      const stTxt=(st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||''))+measHintHtml(st);
       const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
       return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b>${o&&o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o&&o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}${o?'<br><b class="fail" style="font-size:11px">Zalo #'+esc(ordReportKey(o))+'</b>':''}</td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
         <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.h}h</td><td></td><td></td><td></td></tr>`;
@@ -6541,7 +6657,8 @@ function rmItemStageCheck(i,si,ci){
 function toggleItemStageDim(i,si){
   const s=editingItems[i]&&editingItems[i].stages[si]; if(!s) return;
   s._openDim=!s._openDim;
-  if(s._openDim && !(s.checks||[]).length) addItemStageCheck(i,si); else renderItemsEditor();
+  if(s._openDim && !(s.checks||[]).length){ if(measTpl(s.code)) measMerge(s); else { addItemStageCheck(i,si); return; } }
+  renderItemsEditor();
 }
 const QC_TOOLS=['Thước cặp / Caliper','Panme ngoài / Micrometer','Panme lỗ / Bore gauge','Đồng hồ so / Dial indicator',
   'Thước lá / Feeler','Dưỡng ren / Thread gauge','Dưỡng rãnh / Profile gauge','Máy đo độ cứng / Hardness tester','CMM','Mắt thường / Visual'];
@@ -6571,7 +6688,8 @@ function itemStageDimHtml(it,i,si){
   return head+'<div style="width:100%;margin-top:4px;padding:6px 8px;background:#fffdf5;border:1px dashed #fde68a;border-radius:6px">'
     +'<div style="font-size:9.5px;font-weight:800;color:#B45309;margin-bottom:4px">📐 KÍCH THƯỚC CẦN KIỂM — số đo này đổ thẳng vào phiếu IS của COC</div>'
     +rows
-    +'<a onclick="addItemStageCheck('+i+','+si+')" style="cursor:pointer;color:var(--brand);font-weight:700;font-size:11px">＋ Thêm kích thước</a></div>';
+    +'<a onclick="addItemStageCheck('+i+','+si+')" style="cursor:pointer;color:var(--brand);font-weight:700;font-size:11px">＋ Thêm kích thước</a>'
+    +(measTpl(s.code)?' &nbsp; <a onclick="addItemMeasTpl('+i+','+si+')" style="cursor:pointer;color:#0369a1;font-weight:700;font-size:11px">📐 Nạp mẫu đo '+esc(paCodeKey(s.code))+'</a>':'')+'</div>';
 }
 // Đếm mềm: bao nhiêu công đoạn chi tiết con chưa có kích thước / chưa có số đo
 function itemDimStats(){
@@ -11190,7 +11308,7 @@ const ZI_MAU='📌 MẪU BÁO CÁO ZALO (bắt buộc từ 14/12/2026) — mỗi
   +'#290 cắt dây chờ phôi\n'
   +'• Số đơn = ô vàng "Báo cáo Zalo ghi #…" trên phiếu (3 số cuối mã đơn). Đơn có chi tiết con: #295.2 = chi tiết số 2.\n'
   +'• Công đoạn: tiện (A), phay (B), cắt dây (C), khoan taro (P), xọc then, cân bằng (V), QC (K)…\n'
-  +'• SL ghi dạng đạt/tổng (2/5). Số đo ghi đúng thứ tự trên phiếu đo; kích thước không đạt ghi thêm "không đạt".\n'
+  +'• SL ghi dạng đạt/tổng (2/5). Số đo ghi đúng thứ tự MẪU ĐO của công đoạn (tiện: Ø lỗ, Ø ngoài, dài L, đảo…); kích thước không đạt ghi thêm "không đạt".\n'
   +'• Không có # + số đơn thì app không nhận được tin.';
 let ZI=null;
 const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish)( |$|[.,!])/;
@@ -11203,7 +11321,13 @@ function ziAddDays(s,n){ const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+
 function ziFindOrder(tok){
   const t=String(tok||'').replace(/[.,;:!?)]+$/,'');
   const by=function(x){ const nx=tfNorm(x), nd=nx.replace(/^0+/,'');
-    return (DATA.orders||[]).find(function(o){ return o && (tfNorm(o.code)===nx || (/^\d+$/.test(nx) && String(o.code||'').replace(/^0+/,'')===nd)); }); };
+    const ex=(DATA.orders||[]).find(function(o){ return o && (tfNorm(o.code)===nx || (/^\d+$/.test(nx) && String(o.code||'').replace(/^0+/,'')===nd)); });
+    if(ex || !/^\d+$/.test(nx)) return ex;
+    // "#802" = 3 số cuối mã đơn (ô "Zalo #…" trên phiếu) — vd BGDHP2026.03802, CK368-802.
+    // Trùng nhiều đơn → ưu tiên đơn chưa giao, rồi đơn nhận gần nhất.
+    const L=(DATA.orders||[]).filter(function(o){ const m=o && String(o.code||'').match(/(\d+)\D*$/); return m && m[1].replace(/^0+/,'').slice(-nd.length)===nd && m[1].length>=nd.length; });
+    L.sort(function(a,b){ return ((a.status==='delivered')-(b.status==='delivered')) || String(b.receivedDate||b.createdAt||'').localeCompare(String(a.receivedDate||a.createdAt||'')); });
+    return L[0]; };
   let o=by(t), item=null;
   if(!o){ const m=t.match(/^(.+?)\.(\d{1,2})$/); if(m){ o=by(m[1]); if(o) item=+m[2]; } }
   return {o:o, item:item, tok:t};
@@ -11271,7 +11395,11 @@ function ziParseSeg(seg, raw, date, sender){
   if(ps.note) r.notes.push(r.x ? ps.note : ps.note+' — NCR tạo không kèm công đoạn');
   const s=r.x&&r.x.s;
   if(s && nums.length){
-    const ci=[]; (s.checks||[]).forEach(function(c,i){ if(c&&String(c.param||'').trim()) ci.push(i); });
+    const ci=[]; (s.checks||[]).forEach(function(c,i){ if(c&&String(c.param||'').trim()&&c.kind!=='ok') ci.push(i); });   // mục Đạt/Không (GO/NO-GO) không nhận số
+    if(!ci.length && !(s.checks||[]).some(function(c){ return c&&String(c.param||'').trim(); }) && measTpl(s.code)){
+      r.tplFill=true; measTplChecks(s.code).forEach(function(c,i){ if(c.kind!=='ok') ci.push(i); });
+      r.notes.push('Công đoạn chưa khai kích thước — app tạo theo mẫu đo '+paCodeKey(s.code)+' (dung sai lấy theo bản vẽ)');
+    }
     if(!ci.length) r.notes.push('Công đoạn chưa khai kích thước — số đo chỉ lưu vào nhật ký');
     nums.slice(0,ci.length).forEach(function(v,k){ r.meas.push({ci:ci[k], val:v}); });
     if(nums.length>ci.length && ci.length) r.notes.push('Thừa '+(nums.length-ci.length)+' số đo so với '+ci.length+' kích thước trên phiếu');
@@ -11281,7 +11409,7 @@ function ziParseSeg(seg, raw, date, sender){
     if(stageState(s)==='done') r.notes.push('Đã báo xong từ trước'+(s.doneDate?' ('+fmtDate(s.doneDate)+')':''));
     if(f.o.importCritical){
       const filled={}; r.meas.forEach(function(m){ filled[m.ci]=1; });
-      const miss=(s.checks||[]).filter(function(c,i){ return c&&String(c.param||'').trim() && !filled[i] && !String(c.actual1||'').trim(); }).length;
+      const miss=(s.checks||[]).filter(function(c,i){ return c&&String(c.param||'').trim() && c.kind!=='ok' && !filled[i] && !String(c.actual1||'').trim(); }).length;
       if(miss){ r.err='🛃 Hàng nhập — còn '+miss+' kích thước chưa có số đo, chưa cho báo xong'; r.on=false; }
     }
   }
@@ -11356,7 +11484,7 @@ function ziRender(keepText){
   }
   el.innerHTML='<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px">'
     +'<div><div class="row2" style="gap:8px"><div class="field" style="margin:0"><label>Ngày của tin <span class="muted small">(dòng "Hôm qua", "12/10" trong tin copy sẽ tự đổi ngày)</span></label><input type="date" id="zi_date" value="'+esc(ZI.date)+'"></div>'
-    +'<div class="field" style="margin:0;display:flex;align-items:flex-end;gap:6px"><button class="ghost sm" onclick="ziCopyMau()" title="Copy mẫu để ghim lên nhóm Zalo">📋 Copy mẫu báo cáo (ghim nhóm Zalo)</button></div></div>'
+    +'<div class="field" style="margin:0;display:flex;align-items:flex-end;gap:6px"><button class="ghost sm" onclick="ziCopyMau()" title="Copy mẫu để ghim lên nhóm Zalo">📋 Copy mẫu báo cáo (ghim nhóm Zalo)</button><button class="ghost sm" onclick="measCopyZalo()" title="Thứ tự số đo của từng công đoạn">📐 Copy mẫu đo</button></div></div>'
     +'<textarea id="zi_text" rows="9" style="width:100%;margin-top:8px;font-size:12.5px" placeholder="Dán tin nhắn copy từ nhóm Zalo vào đây, vd:\n#195 tiện xong đo 42.01 12.02\n#183 cắt dây bắt đầu\n#190 phay lỗi rãnh then lệch 0.2">'+esc(ZI.text||'')+'</textarea>'
     +'<div class="toolbar" style="margin-top:6px"><button onclick="ziRead()">🔍 Đọc tin</button>'
     +'<button id="zi_apply" onclick="ziApply()" '+(rows.length?'':'disabled')+' style="background:#16a34a;border-color:#16a34a">✓ Áp dụng <span id="zi_apply_n">'+okN+'</span> dòng đã chọn</button>'
@@ -11377,6 +11505,7 @@ function ziApply(){
     (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(r.sender?' — '+r.sender:''));
     const s=r.x&&r.x.s;
     if(s){
+      if(r.tplFill && !(s.checks||[]).some(function(c){ return c&&String(c.param||'').trim(); })) s.checks=measTplChecks(s.code);   // tạo kích thước theo mẫu đo
       r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=r.pass; n.meas++; } });
       if(r.act==='done' && stageState(s)!=='done'){ s.status='done'; s.doneDate=r.date; if(!s.startDate) s.startDate=r.date; n.done++; }
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }

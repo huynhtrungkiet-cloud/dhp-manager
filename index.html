@@ -2622,6 +2622,21 @@ function orderNeedsRef(o){ return !!o && (o.orderType||'Gia công') !== 'Nội b
 function orderHasRef(o){ return !!o && !!(String(o.quoteNo||'').trim() || String(o.poNo||'').trim()); }
 function orderMissingRef(o){ return orderNeedsRef(o) && !orderHasRef(o); }
 // Chuỗi " · BG: … · PO: …" để chèn cạnh mã đơn trên phiếu in
+// Số đơn thợ ghi khi nhắn báo cáo Zalo (quy định 9/12/2026: 3 số cuối của mã đơn + công đoạn + SL)
+function ordReportKey(o){ const c=String((o&&o.code)||'').trim(); const m=c.match(/(\d+)\D*$/); return m ? m[1].slice(-3) : c; }
+// Ô MÃ ĐƠN / MÃ BÁO GIÁ / PO in to, rõ trên mọi phiếu (14-12-2026) — người làm biết đúng mã để báo cáo.
+// opt.noReport: phiếu gửi khách (chứng nhận) thì bỏ ô "báo cáo Zalo".
+function ordIdBand(o, opt){
+  if(!o) return ''; opt=opt||{};
+  const q=String(o.quoteNo||'').trim(), p=String(o.poNo||'').trim(), need=orderNeedsRef(o);
+  const miss=need?'<i class="miss">chưa có — hỏi điều phối</i>':'<i>— (đơn nội bộ)</i>';
+  return `<div class="idband${opt.noReport?' nr':''}">
+    <div><span>Mã đơn</span><b>${esc(o.code||'—')}</b></div>
+    <div><span>Mã báo giá</span><b>${q?esc(q):miss}</b></div>
+    <div><span>Mã đơn hàng KH / PO</span><b>${p?esc(p):miss}</b></div>
+    ${opt.noReport?'':`<div class="rk"><span>Báo cáo Zalo ghi</span><b>#${esc(ordReportKey(o))}</b><small>+ công đoạn + số lượng</small></div>`}
+  </div>`;
+}
 function ordRefTxt(o){ const b=[]; if(o&&o.quoteNo) b.push('BG: '+o.quoteNo); if(o&&o.poNo) b.push('PO: '+o.poNo); return b.length ? ' · '+esc(b.join(' · ')) : ''; }
 // Ô "Mã báo giá / PO" trong bảng đơn
 function quoteCellHtml(o){
@@ -3850,6 +3865,15 @@ function printDoc(title, bodyHtml, win){
       .oimgs img{max-height:58mm;max-width:100%;display:block;margin:0 auto}
       .oimgs figcaption{font-size:9.5px;color:#5A6675;text-align:center;margin-top:2px}
       .oimgs .miss{font-size:11px;color:#b45309;padding:8px 10px;border-style:dashed}
+      .idband{display:grid;grid-template-columns:1fr 1.35fr 1.35fr 1.15fr;border:2px solid #173E7C;border-radius:3px;margin:2mm 0 3mm;break-inside:avoid}
+      .idband.nr{grid-template-columns:1fr 1.4fr 1.4fr}
+      .idband>div{padding:1.6mm 3mm;border-right:1px solid #173E7C;display:flex;flex-direction:column;justify-content:center;min-width:0}
+      .idband>div:last-child{border-right:0}
+      .idband span{font-size:8.6px;color:#5A6675;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+      .idband b{font-size:16px;color:#111;letter-spacing:.3px;word-break:break-all;line-height:1.25}
+      .idband i{font-size:11px;font-weight:400;color:#5A6675} .idband i.miss{color:#b91c1c;font-weight:700}
+      .idband .rk{background:#FFF7CC} .idband .rk b{color:#b91c1c;font-size:20px}
+      .idband small{font-size:9px;color:#5A6675}
       .big{font-size:22px;text-align:center;font-weight:800;margin:18px 0;letter-spacing:1px}
       .pass{color:#15803D} .fail{color:#b91c1c}
       .noprint{text-align:center;margin:10px 0 28px;font:12px Arial;color:#fff}
@@ -3883,7 +3907,7 @@ function printIntakeSheet(id){
   const ck=(on,label)=>`<tr><td style="width:30px;text-align:center;font-size:15px">${on?'☑':'☐'}</td><td>${label}</td></tr>`;
   const blank=Array.from({length:6}).map((_,i)=>`<tr><td>${i+1}</td><td></td><td></td><td></td></tr>`).join('');
   const body=`${docHeader('PHIẾU KIỂM TRA ĐẦU VÀO (CỔNG G0)')}
-    <h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra đầu vào</h1>
+    <h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra đầu vào</h1>${ordIdBand(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:110px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Hạn giao</th><td>${ref?fmtDate(ref):''}</td></tr>
@@ -3912,7 +3936,7 @@ function printQcSheet(id){
   const nPass=rowsArr.filter(r=>r.pass==='pass').length, nFail=rowsArr.filter(r=>r.pass==='fail').length;
   const res=o.qcResult==='pass'?'<span class="pass">✓ ĐẠT</span>':o.qcResult==='fail'?'<span class="fail">✕ KHÔNG ĐẠT</span>':'— Chưa kết luận —';
   const body=`${docHeader('PHIẾU KIỂM TRA CHẤT LƯỢNG CUỐI (FINAL INSPECTION REPORT)')}
-    <h1 style="text-align:center;margin-top:10px">Phiếu kiểm tra chất lượng cuối</h1>
+    <h1 style="text-align:center;margin-top:10px">Phiếu kiểm tra chất lượng cuối</h1>${ordIdBand(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:120px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Hạn KH</th><td>${ref?fmtDate(ref):''}</td></tr>
@@ -3942,7 +3966,7 @@ function printWorkOrder(id){
     ? (o.measures||[]).filter(Boolean).map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.param||'')}</td><td>${esc(m.spec||'')}</td><td></td><td></td></tr>`).join('')
     : Array.from({length:6}).map((_,i)=>`<tr><td>${i+1}</td><td></td><td></td><td></td><td></td></tr>`).join('');
   const body=`${docHeader('PHIẾU GIA CÔNG & ĐO ĐẠC')}
-    <h1 style="text-align:center;margin-top:10px">Phiếu gia công</h1>${impBannerHtml(o)}
+    <h1 style="text-align:center;margin-top:10px">Phiếu gia công</h1>${ordIdBand(o)}${impBannerHtml(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:120px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Hạn giao</th><td>${ref?fmtDate(ref):''}</td></tr></table>
@@ -3973,7 +3997,7 @@ function stageSheetHtml(o, s, itName){
     <td>${esc(c.a1||c.actual1||'')}</td><td>${esc(c.a2||c.actual2||'')}</td>
     <td class="${c.pass==='pass'?'pass':c.pass==='fail'?'fail':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':''}</td></tr>`).join('');
   return `${docHeader('PHIẾU ĐO ĐẠC CÔNG ĐOẠN')}
-    <h1 style="text-align:center;margin-top:8px">Phiếu đo đạc — Công đoạn ${esc(s.code||'')} ${esc(s.name||'')}</h1>${impBannerHtml(o)}
+    <h1 style="text-align:center;margin-top:8px">Phiếu đo đạc — Công đoạn ${esc(s.code||'')} ${esc(s.name||'')}</h1>${ordIdBand(o)}${impBannerHtml(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:110px">Khách</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${itName?' — chi tiết: '+esc(itName):''}</td></tr>
     ${outSheetWhoRows(o,s,_ox,ref)}</table>
@@ -4015,7 +4039,7 @@ function printCertificate(id){
   const o=(DATA.orders||[]).find(x=>x.id===id); if(!o) return;
   if(o.qcResult!=='pass'){ alert('Chỉ cấp chứng nhận khi QC = ĐẠT. Hãy cập nhật kết luận QC trong đơn.'); return; }
   const body=`${docHeader('CHỨNG NHẬN XUẤT XƯỞNG')}
-    <h1 style="text-align:center;margin-top:16px">Giấy chứng nhận xuất xưởng</h1>
+    <h1 style="text-align:center;margin-top:16px">Giấy chứng nhận xuất xưởng</h1>${ordIdBand(o,{noReport:true})}
     <div class="big pass">✓ ĐẠT YÊU CẦU — ĐƯỢC PHÉP XUẤT XƯỞNG</div>
     <table><tr><th style="width:140px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:140px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên sản phẩm</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
@@ -5022,7 +5046,7 @@ function printDailyJobs(ds){
     ${people.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.s.name)}</b></td><td>${p.rows.filter(r=>!r.other).length}</td><td>${p.h}h${p.h>HOURS_PER_DAY?' ⚠':''}</td><td>${p.off?'Nghỉ / vắng':(p.h<HOURS_PER_DAY?'<span class="fail">Còn trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h</span>':'')}</td></tr>`).join('')}
     </tbody></table>
     <h2>Đơn phải XONG trong ngày (${fin.length})</h2>
-    ${fin.length?`<table><thead><tr><th style="width:90px">Mã đơn</th><th>Tên hàng</th><th style="width:150px">Khách hàng</th><th style="width:80px">Hạn KH</th></tr></thead><tbody>${fin.map(o=>`<tr><td><b>${esc(o.code||'')}</b></td><td>${esc(truncate(o.name||'',80))}</td><td>${esc(o.company||'')}</td><td>${fmtDate(o.requestedDate||o.dueDate)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Không có đơn nào dự kiến xong trong ngày này.</p>'}
+    ${fin.length?`<table><thead><tr><th style="width:120px">Mã đơn · BG · PO</th><th>Tên hàng</th><th style="width:150px">Khách hàng</th><th style="width:80px">Hạn KH</th></tr></thead><tbody>${fin.map(o=>`<tr><td><b>${esc(o.code||'')}</b>${o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}</td><td>${esc(truncate(o.name||'',80))}</td><td>${esc(o.company||'')}</td><td>${fmtDate(o.requestedDate||o.dueDate)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Không có đơn nào dự kiến xong trong ngày này.</p>'}
     ${outJobs.length?`<h2>Gia công ngoài trong ngày (${outJobs.length})</h2><table><thead><tr><th style="width:150px">Đối tác</th><th style="width:90px">Mã đơn</th><th>Việc</th></tr></thead><tbody>${outJobs.map(a=>{ const f=findStageForAssign(a)||{}; const o=f.order; return `<tr><td>${esc(staffName(a.staffId))}</td><td><b>${esc(o?o.code:'?')}</b></td><td>${esc((f.stage?(f.stage.code||'')+' '+(f.stage.name||''):(a.stage||'')))}${o?' — '+esc(truncate(o.name||'',50)):''}</td></tr>`; }).join('')}</tbody></table>`:''}
     <div class="sign"><div><b>Điều phối</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Tổ trưởng xưởng</b><div class="line">(Ký)</div></div></div>`;
   // ---- mỗi người 1 tờ ----
@@ -5032,15 +5056,16 @@ function printDailyJobs(ds){
       const o=r.o, st=r.st;
       const stTxt=st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||'');
       const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
-      return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b></td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
+      return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b>${o&&o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o&&o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}${o?'<br><b class="fail" style="font-size:11px">Zalo #'+esc(ordReportKey(o))+'</b>':''}</td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
         <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.h}h</td><td></td><td></td><td></td></tr>`;
     }).join('');
     body+=docHeader('PHIẾU GIAO VIỆC HẰNG NGÀY')+`
       <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
       <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
+      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn báo cáo Zalo ghi đúng: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + số lượng</b>. Ví dụ: <b>#295 tiện xong 2 bộ</b>.</div>
       <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
-      <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:70px">Mã đơn</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
+      <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:118px">Mã đơn · BG · PO</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
       <tbody>${jobRows||'<tr><td colspan="9" class="muted">Chưa được giao việc nào trong ngày này — điều phối gán việc trên lịch.</td></tr>'}
       ${Array.from({length:Math.max(2,6-p.rows.length)}).map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}</tbody></table>
       <p class="muted" style="font-size:11px">* Dòng trống: việc phát sinh trong ngày. Cuối ngày nộp phiếu (hoặc chụp gửi nhóm Zalo kèm <b>số đơn + công đoạn + SL</b>) để điều phối cập nhật app.</p>
@@ -11950,7 +11975,7 @@ function outsourceSheetHtml(o, g, imgMap){
     <h1 style="text-align:center;margin-top:8px;margin-bottom:0">Phiếu gia công ngoài</h1>
     <div style="text-align:center;margin-bottom:1mm;font-size:11px;color:#8A93A0;font-style:italic;letter-spacing:.3px">Outsource work order — ${esc(tnames)}</div>
     <div style="text-align:center;margin-bottom:3mm;font-size:12px;color:#5A6675">Số phiếu: <b style="color:#173E7C">${esc(no)}</b> &nbsp;·&nbsp; Ngày lập: ${fmtDate(todayStr())}</div>
-    ${impBannerHtml(o)}
+    ${ordIdBand(o)}${impBannerHtml(o)}
     <table>
       <tr><th style="width:118px">Nhà cung cấp</th><td colspan="3">${supCell}</td></tr>
       <tr><th>Mã đơn DHP</th><td>${esc(o.code || '')}</td><th style="width:118px">Số lượng</th><td>${qty}</td></tr>
@@ -13557,7 +13582,7 @@ function printStkMove(id){
   const rows = (m.lines||[]).filter(Boolean).map(function(l, i){ const it = stkItemById(l.itemId); const lo = l.orderId ? stkOrderById(l.orderId) : null;
     return '<tr><td>' + (i+1) + '</td><td>' + esc(it ? it.code : '') + '</td><td>' + esc(it ? it.name : (l.name||'')) + '</td><td>' + esc(l.grade||'') + '</td><td>' + esc(l.spec||'') + '</td><td style="text-align:right"><b>' + esc(String(l.qty==null ? '' : l.qty)) + '</b></td><td>' + esc(l.unit||(it&&it.unit)||'') + '</td><td style="text-align:right">' + esc(String(l.kg||'')) + '</td><td>' + esc(l.heatNo||'') + '</td><td>' + esc(lo ? lo.code : '') + '</td></tr>'; }).join('');
   const body = docHeader(title)
-    + '<h1 style="text-align:center;margin-top:8px">' + title + '</h1>'
+    + '<h1 style="text-align:center;margin-top:8px">' + title + '</h1>' + (o ? ordIdBand(o) : '')
     + '<table><tr><th style="width:110px">Số phiếu</th><td><b>' + esc(m.no||'') + '</b></td><th style="width:90px">Ngày</th><td>' + fmtDate(m.date) + '</td></tr>'
     + '<tr><th>Lý do</th><td colspan="3">' + esc(p.label) + '</td></tr>'
     + '<tr><th>Đơn hàng</th><td colspan="3">' + (o ? '<b>' + esc(o.code||'') + '</b>' + ordRefTxt(o) + ' — ' + esc(o.name||'') + (o.company ? ' · ' + esc(o.company) : '') : '—') + '</td></tr>'
@@ -13578,7 +13603,7 @@ function printStkCheck(id){
   const mism = stkCodeMismatch(c.labelCode, c.partCode);
   const res = c.result==='pass' ? '<span class="pass">✓ ĐẠT — CHO GIA CÔNG</span>' : (c.result==='fail' ? '<span class="fail">✕ KHÔNG ĐẠT — GIỮ LẠI, KHÔNG GIA CÔNG</span>' : '☐ ĐẠT &nbsp;&nbsp; ☐ KHÔNG ĐẠT');
   const body = docHeader('PHIẾU KIỂM TRA HÀNG XUẤT KHO TRƯỚC GIA CÔNG')
-    + '<h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra hàng xuất kho trước gia công</h1>'
+    + '<h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra hàng xuất kho trước gia công</h1>' + (o.id ? ordIdBand(o) : '')
     + '<table><tr><th style="width:110px">Số phiếu</th><td><b>' + esc(c.no||'') + '</b></td><th style="width:100px">Ngày kiểm</th><td>' + fmtDate(c.date) + '</td></tr>'
     + '<tr><th>Mã đơn</th><td>' + esc(o.code||'') + ordRefTxt(o) + '</td><th>Khách hàng</th><td>' + esc(o.company||'') + '</td></tr>'
     + '<tr><th>Tên hàng (đơn)</th><td colspan="3">' + esc(o.name||'') + (o.productSku ? ' · <b>Mã SP:</b> ' + esc(o.productSku) : '') + '</td></tr>'

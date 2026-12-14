@@ -3035,10 +3035,14 @@ function stageHasFullDim(s){ return (s.checks||[]).some(c=>(c.param||'').trim() 
 // Công đoạn HỖ TRỢ (L Mua phôi · N Vận chuyển · K QC · I Sơn · H Nhiệt luyện · E Hàn ·
 // J Lắp ráp · V Cân bằng · M Thủ tục · X Khác) KHÔNG có kích thước để đo → miễn.
 const DIM_REQUIRED_CODES = new Set(['A','B','C','D','P','Q','O','U','S','R','T','W','F','G']);
+// 14-12-2026 (Kiet): "giờ làm đơn giản — bỏ in phiếu từng công đoạn và khúc đo, sau này có người hãy làm".
+// false = kích thước & in phiếu công đoạn là TÙY CHỌN: không chặn báo Xong, không chặn mở QC.
+// Khi có nhân sự QC/đo: đổi thành true là bật lại toàn bộ cổng như cũ.
+const STRICT_STAGE_DOCS = false;
 function stageNeedsDim(s){ const base=String((s&&s.code)||'').replace(/\d+$/,'').toUpperCase(); return DIM_REQUIRED_CODES.has(base); }
 // Đủ kích thước NẾU công đoạn cần đo; công đoạn hỗ trợ luôn coi là đủ.
-function stageDimOk(s){ return !stageNeedsDim(s) || stageHasFullDim(s); }
-function stagesMissingDim(){ return editingStages.filter(s=>stageNeedsDim(s) && !stageHasFullDim(s)); }
+function stageDimOk(s){ return !STRICT_STAGE_DOCS || !stageNeedsDim(s) || stageHasFullDim(s); }
+function stagesMissingDim(){ return STRICT_STAGE_DOCS ? editingStages.filter(s=>stageNeedsDim(s) && !stageHasFullDim(s)) : []; }
 /* ===== G1.5 ↔ G2: HAI CẤP, KHÔNG PHẢI HAI BẢN SAO (sửa 09-09-2026) =====
    Công đoạn của CHI TIẾT (tiện hub, cắt dây...) nằm ở G1.5.
    Công đoạn CHUNG của cả đơn (lắp ráp, cân bằng, QC tổng, đóng gói, xuất xưởng) nằm ở G2.
@@ -3085,7 +3089,7 @@ function stageChecksHtml(s,i){
       <a onclick="addStageCheck(${i})" style="cursor:pointer;color:var(--brand);font-weight:700;font-size:11px">＋ Thêm kích thước</a>
       ${measTpl(s.code)?`<a onclick="addMeasTpl(${i})" style="cursor:pointer;color:#0369a1;font-weight:700;font-size:11px" title="Nạp các kích thước chuẩn của công đoạn — đúng thứ tự thợ nhắn Zalo 'đo …'">📐 Nạp mẫu đo ${esc(paCodeKey(s.code))}</a>`:''}
       <a onclick="addStandardChecklist(${i})" style="cursor:pointer;color:#0EA5E9;font-weight:700;font-size:11px" title="Nạp 6 mục QC lõi (Đạt/Không) — sạch·GO/NO-GO·then·runout·momen·kích thước tới hạn">✓ Nạp checklist QC chuẩn</a>
-      ${!stageNeedsDim(s)?'<span class="small muted">công đoạn hỗ trợ (mua phôi/vận chuyển/QC…) — không bắt buộc kích thước</span>':(stageHasFullDim(s)?'<span class="small muted">đo L2 = kiểm chéo người thứ 2 (mẫu đầu)</span>':'<span class="small" style="color:#b91c1c">phải điền Thông số + Yêu cầu/dung sai mới cho Xong &amp; in</span>')}
+      ${!stageNeedsDim(s)?'<span class="small muted">công đoạn hỗ trợ (mua phôi/vận chuyển/QC…) — không bắt buộc kích thước</span>':(stageHasFullDim(s)?'<span class="small muted">đo L2 = kiểm chéo người thứ 2 (mẫu đầu)</span>':(STRICT_STAGE_DOCS?'<span class="small" style="color:#b91c1c">phải điền Thông số + Yêu cầu/dung sai mới cho Xong &amp; in</span>':'<span class="small muted">tạm để tùy chọn (14/12/2026)</span>'))}
     </div>
     ${rows}
   </div>`;
@@ -3199,7 +3203,7 @@ function addStagesFromList(){
 function updStage(i,k,v){
   if(!editingStages[i]) return;
   // CHẶN: không cho đánh "Xong" nếu công đoạn chưa có kích thước (Thông số + dung sai) — TRỪ đơn nội bộ/thương mại (không QC kích thước)
-  if(k==='status' && v==='done' && stageNeedsDim(editingStages[i]) && !stageHasFullDim(editingStages[i]) && !isNonMfgOrder()){
+  if(STRICT_STAGE_DOCS && k==='status' && v==='done' && stageNeedsDim(editingStages[i]) && !stageHasFullDim(editingStages[i]) && !isNonMfgOrder()){
     alert('⛔ Công đoạn "'+(editingStages[i].code||'')+' '+(editingStages[i].name||'')+'" chưa thể đánh XONG.\n\nPhải nhập ÍT NHẤT 1 KÍCH THƯỚC đủ "Thông số gia công" + "Yêu cầu/dung sai"\n(vd: Phay rãnh then = 12P9; Tiện Ø ngoài = Ø80→Ø50 ±0.05).\n\nBấm "📐 + Thêm kích thước" trong công đoạn này.');
     renderStagesEditor(); return;
   }
@@ -3431,7 +3435,7 @@ function qcLockGuard(){
   const dim=has && editingStages.every(stageDimOk);
   if(!done){ alert('🔒 Chưa mở QC: phải hoàn tất TẤT CẢ công đoạn (trạng thái Xong).'); return false; }
   if(!dim){ alert('🔒 Chưa mở QC: mỗi công đoạn GIA CÔNG phải có ÍT NHẤT 1 kích thước ĐỦ Thông số + Yêu cầu/dung sai.'); return false; }
-  if(!_stageSheetPrinted){ alert('🔒 Chưa mở QC: phải bấm "🖨 In phiếu gia công" trước.'); return false; }
+  if(STRICT_STAGE_DOCS && !_stageSheetPrinted){ alert('🔒 Chưa mở QC: phải bấm "🖨 In phiếu gia công" trước.'); return false; }
   return true;
 }
 function addMeasure(){ if(!qcLockGuard()) return; editingMeasures.push({param:'',spec:'',actual:'',pass:''}); renderMeasuresEditor(); }
@@ -4038,7 +4042,7 @@ function stageSheetHtml(o, s, itName){
     ${outSheetWhoRows(o,s,_ox,ref)}</table>
     <h2>${_ox?'Kích thước / yêu cầu kiểm nhận khi NCC giao lại':'Kích thước cần kiểm — thợ tự đo & ghi'}</h2>
     <table><thead><tr><th style="width:28px">TT</th><th>Thông số / kích thước</th><th style="width:110px">Yêu cầu + dung sai</th><th style="width:90px">Dụng cụ đo</th><th style="width:90px">Đo L1<br>(${_ox?'kiểm nhận':'người làm'})</th><th style="width:90px">Đo L2<br>(kiểm chéo)</th><th style="width:70px">Đạt/Không</th></tr></thead><tbody>${rows}</tbody></table>
-    ${_mt?`<div style="font-size:12px;margin:1mm 0">📣 Nhắn Zalo khi xong: <b style="font-family:monospace;background:#eef2ff;padding:1px 6px">#${esc(ordReportKey(o))} ${esc(_mt.w)} xong &lt;đạt&gt;/&lt;tổng&gt; đo ${measNumItems(ck).map((c,k)=>'&lt;'+(k+1)+'&gt;').join(' ')}</b> — số đo theo đúng thứ tự TT các dòng có số.</div>`:''}
+    ${_mt&&STRICT_STAGE_DOCS?`<div style="font-size:12px;margin:1mm 0">📣 Nhắn Zalo khi xong: <b style="font-family:monospace;background:#eef2ff;padding:1px 6px">#${esc(ordReportKey(o))} ${esc(_mt.w)} xong &lt;đạt&gt;/&lt;tổng&gt; đo ${measNumItems(ck).map((c,k)=>'&lt;'+(k+1)+'&gt;').join(' ')}</b> — số đo theo đúng thứ tự TT các dòng có số.</div>`:''}
     <p class="muted" style="font-size:11px">* Kích thước trọng yếu phải có ĐO L2 do người thứ 2 đo độc lập (kiểm chéo mẫu đầu). Lệch → dừng, lập NCR.</p>
     <div class="sign"><div><b>${_ox?'Người kiểm nhận (QC)':'Người gia công'}</b><div class="line">(Ký)</div></div><div><b>Người kiểm chéo</b><div class="line">(Ký)</div></div><div><b>Tổ trưởng/Điều phối</b><div class="line">(Ký)</div></div></div>`;
 }
@@ -4211,10 +4215,11 @@ function updateFormGates(){
   const stagesDone = hasStages && _allSt.every(x=>String(x.s.status)==='done');
   // Ô kích thước chỉ có ở công đoạn cấp đơn (chi tiết con chưa có giao diện nhập) → chỉ soát cấp đó
   const everyHasDim = hasStages && editingStages.every(stageDimOk);
-  const printed = !!_stageSheetPrinted;
+  const printed = !STRICT_STAGE_DOCS || !!_stageSheetPrinted;
   const qcReady = stagesDone && everyHasDim && printed;
   const qc=document.getElementById('qcLock');
-  if(qc){ qc.style.display=qcReady?'none':'block';
+  if(qc && !STRICT_STAGE_DOCS){ qc.style.display=qcReady?'none':'block'; qc.innerHTML='🔒 Mở QC khi mọi công đoạn = <b>Xong</b> (kích thước &amp; in phiếu công đoạn đang để tùy chọn).'; }
+  else if(qc){ qc.style.display=qcReady?'none':'block';
     qc.innerHTML='🔒 Mở QC khi ĐỦ 3 điều kiện:<br>'+
       (stagesDone?'✅':'⬜')+' Mọi công đoạn = <b>Xong</b> &nbsp;&nbsp; '+
       (everyHasDim?'✅':'⬜')+' Mọi công đoạn có <b>kích thước đủ Thông số + dung sai</b> &nbsp;&nbsp; '+
@@ -5248,8 +5253,8 @@ function coordSuggestions(from, to){
         }
       });
     });
-    // in / gửi bản vẽ khi đơn bắt đầu gia công trong xưởng (chưa công đoạn nào chạy)
-    if(!all.some(z=>z.s.status==='doing' || stageState(z.s)==='done')){
+    // in / gửi bản vẽ khi đơn bắt đầu gia công trong xưởng — TẮT 14-12-2026 (Kiet: bỏ, sau này có người hãy làm)
+    if(STRICT_STAGE_DOCS && !all.some(z=>z.s.status==='doing' || stageState(z.s)==='done')){
       const first=all.map(z=>z.s).filter(s=>!stageIsOut(s, outSet) && normDate(s.startDate)).sort((a,b)=>normDate(a.startDate).localeCompare(normDate(b.startDate)))[0];
       if(first) push('drawsend', o, null, normDate(first.startDate), 0.25, `In bản vẽ + phiếu đơn, giao ${first.assignee?staffName(first.assignee):'thợ'} (${(first.code||'')+' '+(first.name||'')})`);
     }
@@ -5269,6 +5274,13 @@ function coordAdd(i){
   DATA.assignments=DATA.assignments||[]; DATA.assignments.push(coordToAssign(x));
   save(); renderGrid();
 }
+// Xuất luôn phiếu gia công ngoài (PGCN) cho đối tác của dòng gợi ý
+function coordOutDoc(i){
+  const x=_coordLast[i]; if(!x) return;
+  const o=(DATA.orders||[]).find(z=>z.id===x.orderId); if(!o) return;
+  const st=orderAllStages(o).map(z=>z.s).find(s=>s && s.id===x.stageRef);
+  exportOutsourceDoc(o.id, st||null);
+}
 function coordAddAll(){
   if(!requireEdit()) return;
   const L=_coordLast.filter(x=>x.staffId); if(!L.length) return;
@@ -5281,19 +5293,19 @@ function coordPanelHtml(){
   const owners=[...new Set(L.map(x=>x.staffId).filter(Boolean))].map(staffName);
   const noOwner=L.filter(x=>!x.staffId).length;
   const head=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 6px">
-      <b style="font-size:13px">🧭 Việc điều phối 1 tuần tới — app gợi ý${owners.length?' cho '+esc(owners.join(', ')):''}</b>
-      <span class="small muted">gửi hàng + bản vẽ cho gia công ngoài, nhận hàng về, in bản vẽ khi đơn bắt đầu</span>
+      <b style="font-size:13px">🧭 Gửi / nhận gia công ngoài 1 tuần tới — app gợi ý${owners.length?' cho '+esc(owners.join(', ')):''}</b>
+      <span class="small muted">gửi hàng cho gia công ngoài (📤 ra phiếu cho đối tác) · nhận hàng về</span>
       ${L.some(x=>x.staffId)?`<button class="ghost sm" onclick="coordAddAll()">➕ Đưa tất cả lên lịch (${L.filter(x=>x.staffId).length})</button>`:''}
     </div>`;
-  if(!L.length) return head+`<div class="small muted">Không có việc gửi / nhận gia công ngoài hay in bản vẽ nào sắp tới (hoặc đã có trên lịch).</div>`;
+  if(!L.length) return head+`<div class="small muted">Không có việc gửi / nhận gia công ngoài nào sắp tới (hoặc đã có trên lịch).</div>`;
   return head+`${noOwner?`<div class="small" style="color:#B45309;margin-bottom:4px">⚠ ${noOwner} việc chưa có người đảm nhận — vào 👥 Quản lý nhân sự, tick “việc đảm nhận” cho người điều phối.</div>`:''}
-    <table class="st-tb" data-tf="off" data-tc="off" style="width:100%;font-size:12px"><thead><tr><th style="width:110px">Ngày</th><th style="width:90px">Việc</th><th style="width:150px">Đơn</th><th>Nội dung</th><th style="width:130px">Người</th><th style="width:44px">Giờ</th><th style="width:70px"></th></tr></thead><tbody>
+    <table class="st-tb" data-tf="off" data-tc="off" style="width:100%;font-size:12px"><thead><tr><th style="width:110px">Ngày</th><th style="width:90px">Việc</th><th style="width:150px">Đơn</th><th>Nội dung</th><th style="width:130px">Người</th><th style="width:44px">Giờ</th><th style="width:150px"></th></tr></thead><tbody>
     ${L.map((x,i)=>{ const o=(DATA.orders||[]).find(z=>z.id===x.orderId)||{}; const k=ASSIGN_KINDS[x.kind];
       return `<tr><td>${esc(dayLabelVi(x.date))}${x.late?' <b style="color:var(--st-late)" title="Lẽ ra phải làm trước hôm nay">⚠ trễ</b>':''}</td>
         <td><span class="jobchip" style="background:${k.color};display:inline-block">${esc(k.code)}</span></td>
         <td><a onclick="openOrderView('${o.id}')" style="cursor:pointer;font-weight:700">${esc(o.code||'?')}</a><div class="muted" style="font-size:10.5px">${esc(truncate(o.name||'',30))}</div></td>
         <td>${esc(x.note)}</td><td>${x.staffId?esc(staffName(x.staffId)):'<span style="color:#B45309">chưa có</span>'}</td><td>${x.hours}h</td>
-        <td>${x.staffId?`<button class="ghost sm" onclick="coordAdd(${i})">➕ Lịch</button>`:''}</td></tr>`; }).join('')}
+        <td style="white-space:nowrap">${x.kind==='ossend'?`<button class="ghost sm" onclick="coordOutDoc(${i})" title="Xuất phiếu gia công ngoài cho đối tác (PGCN)" style="border-color:#0e7490;color:#0e7490">📤 Phiếu</button> `:''}${x.staffId?`<button class="ghost sm" onclick="coordAdd(${i})">➕ Lịch</button>`:''}</td></tr>`; }).join('')}
     </tbody></table>`;
 }
 /* ==========================================================================================
@@ -5475,7 +5487,6 @@ function finishPanelHtml(){
         <button class="ghost sm" onclick="printDailyJobs('${B.next_ds}')">Ngày mai (${esc(dayLabelVi(B.next_ds))})</button>
         <input type="date" value="${esc(dailyPrintDate)}" onchange="dailyPrintDate=this.value" style="font-size:12px">
         <button class="ghost sm" onclick="printDailyJobs(dailyPrintDate)">In ngày đã chọn</button>
-        <button class="ghost sm" onclick="printMeasTemplates()" title="Mỗi người 1 tờ: kích thước cần đo + cách nhắn Zalo">📐 Mẫu đo từng người</button>
       </div>
       <div class="small muted" style="margin-bottom:8px">Cách tính: mô phỏng xưởng chạy tới với <b>${nInh} thợ nội bộ × 8h/ngày</b> (trừ nghỉ phép, Chủ nhật), đơn <b>hạn KH gần làm trước</b>, công đoạn nối tiếp theo thứ tự khai; gia công ngoài theo ngày đã khai.
         Hệ số thực tế/định mức <b>×${F.cal.f.toFixed(2)}</b> ${F.cal.n>=5?`(từ ${F.cal.n} công đoạn đã xong)`:`(mới có ${F.cal.n} công đoạn đủ ngày BĐ + XONG — cần ≥5, tạm dùng ×1)`} — thợ báo BĐ/XONG đúng ngày càng nhiều, dự báo càng sát.
@@ -5535,7 +5546,7 @@ function printDailyJobs(ds){
     const jobRows=p.rows.map((r,i)=>{
       if(r.other) return `<tr class="grp"><td>${i+1}</td><td colspan="4">${esc(r.other)}${r.a.note?' — '+esc(r.a.note):''}</td><td>${r.h?r.h+'h':''}</td><td></td><td></td><td></td></tr>`;
       const o=r.o, st=r.st;
-      const stTxt=(st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||''))+measHintHtml(st);
+      const stTxt=(st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||''))+(STRICT_STAGE_DOCS?measHintHtml(st):'');
       const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
       return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b>${o&&o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o&&o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}${o?'<br><b class="fail" style="font-size:11px">Zalo #'+esc(ordReportKey(o))+'</b>':''}</td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
         <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.h}h</td><td></td><td></td><td></td></tr>`;
@@ -5544,7 +5555,7 @@ function printDailyJobs(ds){
       <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
       <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
-      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn báo cáo Zalo ghi đúng: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + số lượng</b>. Ví dụ: <b>#295 tiện xong 2 bộ</b>.</div>
+      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + BĐ / xong + SL</b>. Ví dụ: <b>#295 tiện BĐ</b> · <b>#295 tiện xong 2/2</b>.</div>
       <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
       <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:118px">Mã đơn · BG · PO</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
       <tbody>${jobRows||'<tr><td colspan="9" class="muted">Chưa được giao việc nào trong ngày này — điều phối gán việc trên lịch.</td></tr>'}
@@ -11311,31 +11322,22 @@ function ncrPickStage(i){
    Không đoán bừa: đơn không tìm thấy, công đoạn không rõ, hàng nhập thiếu số đo → để nguyên, đánh dấu cho người xem. */
 const ZI_MAU='📌 MẪU BÁO CÁO CÔNG VIỆC (bắt buộc) — mỗi việc 1 dòng, có #số đơn\n'
   +'Số đơn = ô vàng "Zalo #…" trên phiếu (3 số cuối mã đơn). Chi tiết con: #295.2\n\n'
-  +'1️⃣ BẮT ĐẦU (nhận phiếu, lên máy):\n'
+  +'1️⃣ BẮT ĐẦU làm:\n'
   +'#295 tiện BĐ\n'
   +'#295 cắt dây BĐ\n\n'
-  +'2️⃣ XONG công đoạn — SL đạt/tổng + "đo" các số theo ĐÚNG THỨ TỰ (mm):\n'
-  +'• Tiện: đo <Ø lỗ> <Ø ngoài> <dài L> <độ đảo>\n'
-  +'  #295 tiện xong 2/2 đo 40.01 63.50 120.0 0.02\n'
-  +'• Cắt dây rãnh then: đo <rộng then b> <d+t2> <lệch đối xứng>\n'
-  +'  #295 cắt dây xong 2/2 đo 12.02 43.3 0.02\n'
-  +'• Khoan taro: đo <số lỗ> <vị trí lỗ> <sâu ren> (ren thử calip GO/NO-GO)\n'
-  +'  #295 khoan taro xong 2/2 đo 2 15.0 12\n'
-  +'• Phay: đo <rộng rãnh> <sâu> <lệch đối xứng>\n'
-  +'  #295 phay xong 4/4 đo 14.02 5.5 0.03\n'
-  +'• Làm chưa hết: #294 khoan taro xong 3/5\n\n'
-  +'3️⃣ HÀNG GIA CÔNG NGOÀI VỀ — đo kiểm nhận như trên + gửi ảnh:\n'
-  +'#295 phay nhận về 4/4 đo 14.02 5.5 0.03\n\n'
-  +'4️⃣ LẮP RÁP + ĐO CUỐI — gửi ảnh bộ hoàn chỉnh:\n'
-  +'#295 lắp ráp xong 2/2 đo <khe hở> <lệch tâm>   VD: đo 3.0 0.05\n'
-  +'#295 xong đơn 2/2   (+ ảnh hàng đã đóng gói)\n\n'
+  +'2️⃣ XONG công đoạn (SL đạt/tổng):\n'
+  +'#295 tiện xong 2/2\n'
+  +'#295 cắt dây xong 2/2\n'
+  +'#295 khoan taro xong 2/2\n'
+  +'Làm chưa hết: #294 khoan taro xong 3/5\n\n'
+  +'3️⃣ HÀNG GIA CÔNG NGOÀI VỀ (+ ảnh):\n'
+  +'#295 phay nhận về 4/4\n\n'
+  +'4️⃣ LẮP RÁP + XONG ĐƠN (+ ảnh bộ hoàn chỉnh):\n'
+  +'#295 lắp ráp xong 2/2\n'
+  +'#295 xong đơn 2/2\n\n'
   +'5️⃣ CHỜ / LỖI:\n'
   +'#290 cắt dây chờ phôi\n'
   +'#281 phay lỗi 1/4 rãnh then lệch 0.2\n\n'
-  +'• Nhiều cái: ghi số của cái đo đầu tiên; cái hỏng nhắn riêng "lỗi …"\n'
-  +'• Số không đạt: thêm "không đạt" cuối tin\n'
-  +'• Mục cuối không đo được thì bỏ, KHÔNG đảo thứ tự\n'
-  +'• Đơn có phiếu đo riêng: ghi theo thứ tự TT trên phiếu\n'
   +'• Không có # + số đơn thì app không nhận được tin.';
 let ZI=null;
 const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish|nhan ve|da nhan ve|nhan hang ve)( |$|[.,!])/;   // "nhận về" = hàng gia công ngoài đã về
@@ -11653,7 +11655,7 @@ function _outMat1(o){ const m = _outMats(o); return m.length === 1 ? m[0] : ''; 
 const _BOX = '<span class="box"></span>';
 const OUT_TYPES = [
   { k:'mach', n:'Gia công cơ khí', ic:'🔧', miss:'kích thước / yêu cầu gia công',
-    ok: function(s){ return stageHasFullDim(s); },
+    ok: function(s){ return !STRICT_STAGE_DOCS || stageHasFullDim(s); },   // 14-12-2026: kích thước tạm tùy chọn — phiếu ghi "theo bản vẽ"
     other: _BOX + 'Độ nhám: ________ &nbsp;&nbsp; ' + _BOX + 'Độ cứng / nhiệt luyện: ________ &nbsp;&nbsp; ' + _BOX + 'Xử lý bề mặt: ________<br>' + _BOX + 'Bảo vệ lỗ lắp, rãnh then, mặt lắp ghép khi vận chuyển &nbsp;&nbsp; ' + _BOX + 'Gửi kèm kết quả đo' },
   { k:'heat', n:'Nhiệt luyện', ic:'🔥', miss:'yêu cầu nhiệt luyện (quy trình + độ cứng)',
     cols: [['zone', 'Vùng / khúc cần nhiệt luyện', 'VD: cổ trục Ø50 dài 40 từ mặt A · vùng răng · toàn bộ', ''],

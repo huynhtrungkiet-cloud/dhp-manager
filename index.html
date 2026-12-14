@@ -11298,20 +11298,37 @@ function ncrPickStage(i){
    Thợ báo trong nhóm Zalo theo mẫu:  #<mã đơn> <công đoạn> <xong | bắt đầu | lỗi …> [đo <số đo theo thứ tự trên phiếu>]
    Điều phối (hoặc trợ lý tự động) copy tin trong nhóm → dán vào đây → app đọc ra từng việc → xem lại → Áp dụng.
    Không đoán bừa: đơn không tìm thấy, công đoạn không rõ, hàng nhập thiếu số đo → để nguyên, đánh dấu cho người xem. */
-const ZI_MAU='📌 MẪU BÁO CÁO ZALO (bắt buộc từ 14/12/2026) — mỗi việc 1 dòng, ảnh gửi ngay sau tin\n'
-  +'#<số đơn> <công đoạn> <BĐ | XONG | LỖI | CHỜ> <SL đạt/tổng> [đo <số đo>] [ghi chú]\n'
-  +'Ví dụ:\n'
+const ZI_MAU='📌 MẪU BÁO CÁO CÔNG VIỆC (bắt buộc) — mỗi việc 1 dòng, có #số đơn\n'
+  +'Số đơn = ô vàng "Zalo #…" trên phiếu (3 số cuối mã đơn). Chi tiết con: #295.2\n\n'
+  +'1️⃣ BẮT ĐẦU (nhận phiếu, lên máy):\n'
   +'#295 tiện BĐ\n'
-  +'#295 tiện xong 2/2 đo 40.01 39.99\n'
-  +'#294 khoan taro xong 3/5   (xong một phần — app giữ công đoạn đang làm)\n'
-  +'#281 phay lỗi 1/4 rãnh then lệch 0.2\n'
+  +'#295 cắt dây BĐ\n\n'
+  +'2️⃣ XONG công đoạn — SL đạt/tổng + "đo" các số theo ĐÚNG THỨ TỰ (mm):\n'
+  +'• Tiện: đo <Ø lỗ> <Ø ngoài> <dài L> <độ đảo>\n'
+  +'  #295 tiện xong 2/2 đo 40.01 63.50 120.0 0.02\n'
+  +'• Cắt dây rãnh then: đo <rộng then b> <d+t2> <lệch đối xứng>\n'
+  +'  #295 cắt dây xong 2/2 đo 12.02 43.3 0.02\n'
+  +'• Khoan taro: đo <số lỗ> <vị trí lỗ> <sâu ren> (ren thử calip GO/NO-GO)\n'
+  +'  #295 khoan taro xong 2/2 đo 2 15.0 12\n'
+  +'• Phay: đo <rộng rãnh> <sâu> <lệch đối xứng>\n'
+  +'  #295 phay xong 4/4 đo 14.02 5.5 0.03\n'
+  +'• Làm chưa hết: #294 khoan taro xong 3/5\n\n'
+  +'3️⃣ HÀNG GIA CÔNG NGOÀI VỀ — đo kiểm nhận như trên + gửi ảnh:\n'
+  +'#295 phay nhận về 4/4 đo 14.02 5.5 0.03\n\n'
+  +'4️⃣ LẮP RÁP + ĐO CUỐI — gửi ảnh bộ hoàn chỉnh:\n'
+  +'#295 lắp ráp xong 2/2 đo <khe hở> <lệch tâm>   VD: đo 3.0 0.05\n'
+  +'#295 xong đơn 2/2   (+ ảnh hàng đã đóng gói)\n\n'
+  +'5️⃣ CHỜ / LỖI:\n'
   +'#290 cắt dây chờ phôi\n'
-  +'• Số đơn = ô vàng "Báo cáo Zalo ghi #…" trên phiếu (3 số cuối mã đơn). Đơn có chi tiết con: #295.2 = chi tiết số 2.\n'
-  +'• Công đoạn: tiện (A), phay (B), cắt dây (C), khoan taro (P), xọc then, cân bằng (V), QC (K)…\n'
-  +'• SL ghi dạng đạt/tổng (2/5). Số đo ghi đúng thứ tự MẪU ĐO của công đoạn (tiện: Ø lỗ, Ø ngoài, dài L, đảo…); kích thước không đạt ghi thêm "không đạt".\n'
+  +'#281 phay lỗi 1/4 rãnh then lệch 0.2\n\n'
+  +'• Nhiều cái: ghi số của cái đo đầu tiên; cái hỏng nhắn riêng "lỗi …"\n'
+  +'• Số không đạt: thêm "không đạt" cuối tin\n'
+  +'• Mục cuối không đo được thì bỏ, KHÔNG đảo thứ tự\n'
+  +'• Đơn có phiếu đo riêng: ghi theo thứ tự TT trên phiếu\n'
   +'• Không có # + số đơn thì app không nhận được tin.';
 let ZI=null;
-const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish)( |$|[.,!])/;
+const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish|nhan ve|da nhan ve|nhan hang ve)( |$|[.,!])/;   // "nhận về" = hàng gia công ngoài đã về
+const ZI_ORDER_DONE=/(^| )(xong don|hoan thanh don|don xong|don hoan thanh|xong ca don)( |$|[.,!])/;   // cả đơn xong → Hoàn thành — chờ giao
 const ZI_START=/(^| )(bat dau|bd|dang lam|dang chay|dang gia cong|start)( |$|[.,!])/;
 const ZI_BAD=/(^| )(loi|hu|hong|ncr|sai|qua cot|khong dat|ko dat|k dat|phe)( |$|[.,!])/;
 const ZI_FAIL=/(khong dat|ko dat|k dat)/;
@@ -11322,7 +11339,7 @@ function ziFindOrder(tok){
   const t=String(tok||'').replace(/[.,;:!?)]+$/,'');
   const by=function(x){ const nx=tfNorm(x), nd=nx.replace(/^0+/,'');
     const ex=(DATA.orders||[]).find(function(o){ return o && (tfNorm(o.code)===nx || (/^\d+$/.test(nx) && String(o.code||'').replace(/^0+/,'')===nd)); });
-    if(ex || !/^\d+$/.test(nx)) return ex;
+    if(ex || !/^\d{3,}$/.test(nx)) return ex;   // tìm theo số cuối chỉ khi có ≥3 chữ số
     // "#802" = 3 số cuối mã đơn (ô "Zalo #…" trên phiếu) — vd BGDHP2026.03802, CK368-802.
     // Trùng nhiều đơn → ưu tiên đơn chưa giao, rồi đơn nhận gần nhất.
     const L=(DATA.orders||[]).filter(function(o){ const m=o && String(o.code||'').match(/(\d+)\D*$/); return m && m[1].replace(/^0+/,'').slice(-nd.length)===nd && m[1].length>=nd.length; });
@@ -11368,8 +11385,10 @@ function ziPickStage(o, item, n, act){
 }
 function ziSegments(line){
   const re=/(?:#\s*([A-Za-z0-9][A-Za-z0-9.\-_]*)|(?:^|[\s,;(])(?:đơn|don|dh|đh)\s*(?:số\s*|so\s*)?#?\s*(\d[A-Za-z0-9.\-_]*))/gi;
-  const ms=[]; let m;
-  while((m=re.exec(line))){ ms.push({tok:m[1]||m[2], start:m.index, end:re.lastIndex}); }
+  let ms=[]; let m;
+  while((m=re.exec(line))){ ms.push({tok:m[1]||m[2], hash:!!m[1], start:m.index, end:re.lastIndex}); }
+  // Dòng đã có "#số đơn" thì "đơn 2/2" trong "xong đơn 2/2" KHÔNG phải mã đơn
+  if(ms.some(function(x){ return x.hash; })) ms=ms.filter(function(x){ return x.hash; });
   return ms.map(function(x,i){ return {tok:x.tok, rest:line.slice(x.end, i+1<ms.length?ms[i+1].start:line.length).trim()}; });
 }
 function ziParseSeg(seg, raw, date, sender){
@@ -11385,6 +11404,14 @@ function ziParseSeg(seg, raw, date, sender){
   const qm=(dm ? n.slice(0, dm.index) : n).match(/(?:^| )(?:sl\s*)?(\d+)\s*\/\s*(\d+)(?= |$|[.,;])/);
   if(qm){ r.qty={ok:+qm[1], total:+qm[2]}; }
   const wait=!done && !bad && ZI_WAIT.test(n);
+  if(!bad && ZI_ORDER_DONE.test(n)){   // "#295 xong đơn 2/2" — chuyển cả đơn sang Hoàn thành — chờ giao
+    r.act='orderdone';
+    if(r.qty) r.notes.push('SL '+r.qty.ok+'/'+r.qty.total);
+    if(f.o.status==='done_waiting'||f.o.status==='delivered'){ r.notes.push('Đơn đã ở trạng thái '+_olv('status',f.o.status)); r.on=false; r.dup=true; return r; }
+    const open=orderAllStages(f.o).filter(function(z){ return stageState(z.s)!=='done'; });
+    r.notes.push(open.length ? 'Lúc đọc còn '+open.length+' công đoạn chưa xong ('+open.map(function(z){ return z.s.code||'?'; }).join(', ')+') — chỉ chuyển nếu các dòng trên báo xong hết' : 'Mọi công đoạn đã xong → Hoàn thành — chờ giao');
+    return r;
+  }
   r.act = bad ? 'ncr' : (done ? 'done' : (start ? 'start' : (wait ? 'wait' : (nums.length ? 'meas' : ''))));
   if(!r.act){ r.err='Không rõ việc — tin cần có "BĐ", "xong", "lỗi…", "chờ…" hoặc "đo …"'; r.on=false; return r; }
   if(r.act==='done' && r.qty && r.qty.total>0 && r.qty.ok<r.qty.total){ r.act='start'; r.notes.push('Xong một phần '+r.qty.ok+'/'+r.qty.total+' — công đoạn vẫn để ĐANG LÀM'); }
@@ -11463,7 +11490,7 @@ function ziRead(){
   ZI.rows=ziParse(ZI.text, ZI.date); ziRender();
 }
 function ziToggle(i,on){ if(ZI&&ZI.rows&&ZI.rows[i]) ZI.rows[i].on=on; ziRender(true); }
-const ZI_ACT={done:['✓ Báo xong','#16a34a'], start:['▶ Bắt đầu','#d97706'], ncr:['⚠ Tạo NCR','#b91c1c'], meas:['📐 Ghi số đo','#0369a1'], wait:['⏸ Đang chờ','#64748b']};
+const ZI_ACT={orderdone:['🏁 Xong đơn','#15803d'], done:['✓ Báo xong','#16a34a'], start:['▶ Bắt đầu','#d97706'], ncr:['⚠ Tạo NCR','#b91c1c'], meas:['📐 Ghi số đo','#0369a1'], wait:['⏸ Đang chờ','#64748b']};
 function ziRender(keepText){
   const el=document.getElementById('ziBody'); if(!el||!ZI) return;
   const rows=ZI.rows||[], okN=rows.filter(function(r){ return r.on&&!r.err; }).length;
@@ -11513,6 +11540,15 @@ function ziApply(){
       if(r.act==='wait') n.wait=(n.wait||0)+1;
       s.reports=(s.reports||[]).concat([{date:r.date, by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', act:r.act, qty:r.qty||null, at:new Date().toISOString()}]).slice(-12);
     }
+    if(r.act==='orderdone'){
+      const open=orderAllStages(r.o).filter(function(z){ return stageState(z.s)!=='done'; });
+      if(open.length){ n.odSkip=(n.odSkip||[]).concat([(r.o.code||'')+' (còn '+open.map(function(z){ return z.s.code||'?'; }).join(', ')+')']); zlog[r.o.id].pop(); return; }
+      if(r.o.status!=='done_waiting' && r.o.status!=='delivered'){
+        zlog[r.o.id].push('Trạng thái: '+_olv('status',r.o.status)+' → '+_olv('status','done_waiting'));
+        r.o.statusHistory=(r.o.statusHistory||[]).concat([{status:'done_waiting', date:r.date, note:'Zalo: '+r.raw.slice(0,120)}]);
+        r.o.status='done_waiting'; if(!r.o.completedDate) r.o.completedDate=r.date; n.odone=(n.odone||0)+1;
+      }
+    }
     if(r.act==='ncr'){
       DATA.ncrRecords=DATA.ncrRecords||[];
       DATA.ncrRecords.push({id:uid('NCR','ncr'), orderId:r.o.id, date:r.date, stage:'Gia công', severity:r.o.importCritical?'1':'2', recover:'usable',
@@ -11522,11 +11558,11 @@ function ziApply(){
     }
     r.o.updatedAt=new Date().toISOString(); touched[r.o.id]=1;
   });
-  Object.keys(zlog).forEach(function(id){ const o=(DATA.orders||[]).find(function(x){ return x&&x.id===id; }); logOrderChange(o, zlog[id], 'Zalo'); });
+  Object.keys(zlog).forEach(function(id){ if(!zlog[id].length) return; const o=(DATA.orders||[]).find(function(x){ return x&&x.id===id; }); logOrderChange(o, zlog[id], 'Zalo'); });
   save();
   ZI.rows=null; ZI.text='';
   ziRender();
-  alert('✓ Đã cập nhật '+Object.keys(touched).length+' đơn:\n• '+n.done+' công đoạn báo xong\n• '+n.start+' công đoạn bắt đầu\n• '+n.meas+' số đo\n• '+n.ncr+' NCR đang mở (vào tab NCR bổ sung nguyên nhân, người chịu trách nhiệm)');
+  alert('✓ Đã cập nhật '+Object.keys(touched).length+' đơn:\n• '+n.done+' công đoạn báo xong\n• '+n.start+' công đoạn bắt đầu\n• '+n.meas+' số đo\n• '+n.ncr+' NCR đang mở (vào tab NCR bổ sung nguyên nhân, người chịu trách nhiệm)'+(n.odone?'\n• '+n.odone+' đơn chuyển Hoàn thành — chờ giao':'')+((n.odSkip||[]).length?'\n⚠ Chưa chuyển "xong đơn" vì còn công đoạn chưa xong: '+n.odSkip.join('; '):''));
   try{ renderAll(); }catch(e){}
 }
 

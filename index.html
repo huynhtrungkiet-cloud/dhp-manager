@@ -60,6 +60,9 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
   th.sortable{cursor:pointer;user-select:none;white-space:nowrap;}
   th.sortable:hover{color:var(--brand);background:#eef2ff;}
   th.sortable.sorted{color:var(--brand);}
+  th input.ocf{display:block;width:100%;min-width:60px;box-sizing:border-box;margin-top:4px;padding:2px 6px;font-size:11px;font-weight:400;border:1px solid var(--line);border-radius:6px;background:#fff;text-transform:none;letter-spacing:0;color:var(--ink)}
+  th input.ocf.on{border-color:var(--brand);background:#eef2ff}
+  @media print{ th input.ocf{display:none} }
   tr:hover td{background:#fafcff;}
   .pill{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;color:#fff;white-space:nowrap;}
   .bar-row{display:flex;align-items:center;gap:10px;margin:8px 0;}
@@ -2307,33 +2310,6 @@ function renderGrid(){
     </tr>`;
   }
 
-  // Chú giải: liệt kê các đơn hàng đang xuất hiện trên lịch tháng này + tổng giờ công đã phân
-  const monthAssigns = DATA.assignments.filter(a=>a.date && a.date.slice(0,7)===gridMonth);
-  const orderHours = {};
-  monthAssigns.forEach(a=>{
-    if(a.kind==='order' && a.orderId){
-      orderHours[a.orderId] = (orderHours[a.orderId]||0) + (parseFloat(a.hours)||8);
-    }
-  });
-  const legendAll = Object.keys(orderHours).map(oid=>{
-    const ord = DATA.orders.find(o=>o.id===oid);
-    return ord ? {ord, hours: orderHours[oid]} : null;
-  }).filter(Boolean);
-  // CHỈ hiện đơn CÒN SỐNG (chưa giao, chưa đóng). Đơn đã giao gom lại 1 dòng, bấm mới xổ ra.
-  const legendClosed = legendAll.filter(x=> x.ord.status==='delivered');
-  const legendOrders = legendAll.filter(x=> x.ord.status!=='delivered')
-    .sort((a,b)=>{
-      const da=(expectedFinishDate(a.ord)||a.ord.dueDate||'9999-99-99');
-      const db=(expectedFinishDate(b.ord)||b.ord.dueDate||'9999-99-99');
-      return da<db?-1:(da>db?1:b.hours-a.hours);
-    });
-  const kindCounts = {};
-  monthAssigns.forEach(a=>{ if(a.kind!=='order') kindCounts[a.kind]=(kindCounts[a.kind]||0)+1; });
-  // Tổng hợp theo công đoạn — để anh em xưởng nắm khối lượng từng khâu trong tháng
-  const stageCounts = {};
-  monthAssigns.forEach(a=>{ if(a.kind==='order' && a.stage){ stageCounts[a.stage] = (stageCounts[a.stage]||0) + (parseFloat(a.hours)||8); } });
-  const stageEntries = Object.entries(stageCounts).sort((a,b)=>b[1]-a[1]);
-
   el.innerHTML = `
     <div class="grid grid-4">
       ${kpiCard('Tổng số đơn hàng đang theo dõi', total, 'đơn', '')}
@@ -2366,24 +2342,7 @@ function renderGrid(){
 
     ${workloadChartHtml(internalStaff)}
 
-    <h2 class="sec"><span class="bar"></span>Chú giải — đơn hàng &amp; loại công việc xuất hiện trong tháng</h2>
-    <div class="card">
-      ${ legendAll.length===0 && !Object.keys(kindCounts).length ? '<div class="empty">Chưa có phân công nào trong tháng này. Bấm vào một ô trống trên lịch để bắt đầu gán việc.</div>' : `
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <b style="font-size:12px">🔧 ${legendOrders.length} đơn đang chạy trong tháng</b>
-        <span class="muted small">— xếp theo ngày dự kiến giao gần nhất</span>
-        ${legendClosed.length?`<a onclick="legendShowDone=!legendShowDone;renderGrid()" style="cursor:pointer;color:var(--muted);font-size:11px;font-weight:700;margin-left:auto">${legendShowDone?'▼ Ẩn':'▶ Hiện'} ${legendClosed.length} đơn đã giao</a>`:''}
-      </div>
-      ${legendOrders.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px">${legendOrders.map(legendOrderCard).join('')}</div>`
-        :'<div class="small muted">Không còn đơn nào đang chạy trong tháng này — tất cả đã giao xong.</div>'}
-      ${legendShowDone&&legendClosed.length?`<div class="legend" style="margin-top:8px;opacity:.65">${legendClosed.map(x=>`<span class="chip"><i style="background:${colorForOrder(x.ord)}"></i><b>${esc(x.ord.code)}</b> — ${esc(truncate(x.ord.name,28))} · <span class="muted">${x.hours}h</span></span>`).join('')}</div>`:''}
-      <div class="legend" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:8px">
-        ${Object.keys(kindCounts).map(k=>{ const kk=ASSIGN_KINDS[k]||ASSIGN_KINDS.other; return `<span class="chip"><i style="background:${kk.color}"></i>${esc(kk.code)} — ${esc(kk.label)} · <span class="muted">${kindCounts[k]} lượt</span></span>`; }).join('')}
-      </div>
-      <p class="small muted" style="margin-top:8px">Chú giải chỉ liệt kê <b>đơn còn đang chạy</b> — đơn đã giao được gom lại để khỏi rối. Mã hiển thị trên mỗi ô chính là <b>mã đơn hàng</b> (rút gọn) đã có trong tab “Đơn hàng &amp; Tiến độ” — không cần tra cứu chú giải riêng. Một ô có thể chứa <b>nhiều việc trong cùng 1 ngày</b> (xếp chồng) — bấm vào ô để xem/sửa từng việc. Khi cập nhật trạng thái đơn, màu/trạng thái trong chú giải tự đồng bộ theo.</p>`
-      }
-    </div>
-
+    ${finishPanelHtml()}
 
     <h2 class="sec" style="margin-top:30px"><span class="bar"></span>📦 ${t('tab_orders')}</h2>
     ${ordersSectionHtml()}
@@ -2592,7 +2551,46 @@ function deleteStaff(id){
 /* ============================================================
    ORDERS
    ============================================================ */
-let orderFilter = { statuses:[], q:'', assignment:'', missingRef:false, sortKey:'dueDate', sortDir:'desc' };
+let orderFilter = { statuses:[], q:'', assignment:'', missingRef:false, sortKey:'dueDate', sortDir:'desc', cols:{} };
+/* ---- LỌC THEO TỪNG CỘT (thêm 14-12-2026): mỗi tiêu đề cột bảng đơn có 1 ô tìm riêng ----
+   Gõ không dấu cũng được ("khop noi" khớp "Khớp nối"); nhiều chữ = phải chứa đủ các chữ. */
+function ordColText(o, key){
+  switch(key){
+    case 'code': return o.code||'';
+    case 'quoteNo': return (o.quoteNo||'')+' '+(o.poNo?'PO '+o.poNo:'')+(orderMissingRef(o)?' thieu ma':'');
+    case 'name': return (o.orderType||'')+' '+(o.name||'')+' '+(o.productSku||'')+' '+(o.items||[]).filter(Boolean).map(i=>i.name||'').join(' ');
+    case 'company': return o.company||'';
+    case 'dueDate': { const r=o.requestedDate||o.dueDate; return r?fmtDate(r)+' '+r:''; }
+    case 'expFinish': { const e=expectedFinishDate(o); return e?fmtDate(e)+' '+e:''; }
+    case 'status': return stLabel(statusByKey(o.status));
+    case 'pct': { const g=orderProgressInfo(o); return (g.pct!=null?g.pct+'%':'')+' '+orderAllStages(o).map(z=>(z.s.code||'')+' '+(z.s.name||'')+' '+(z.s.assignee?staffName(z.s.assignee):'')+' '+(z.s.location||'')).join(' '); }
+    case 'assignment': return o.assignment==='outsource' ? 'Outsource '+(o.outsourcePartner||'') : (o.assignment==='mixed' ? t('lb_mixed')+' '+(o.outsourcePartner||'') : t('lb_inhouse'));
+    case 'progress': {
+      const r=o.requestedDate||o.dueDate;
+      if(o.status==='hold') return 'hold tam dung '+(o.holdReason||'');
+      if(o.status==='delivered') return (r&&o.deliveredDate&&daysBetween(r,o.deliveredDate)>0)?'tre da giao':'dung han da giao';
+      if(r && r<todayStr()) return 'qua han tre';
+      if(r) return 'con '+daysBetween(todayStr(), r)+' ngay';
+      return '';
+    }
+    default: return '';
+  }
+}
+function ordColActive(){ return Object.keys(orderFilter.cols||{}).filter(k=>String(orderFilter.cols[k]||'').trim()); }
+let ordColTimer = null;
+function onOrderColFilter(key, v){
+  orderFilter.cols = orderFilter.cols||{};
+  if(String(v).trim()) orderFilter.cols[key]=v; else delete orderFilter.cols[key];
+  clearTimeout(ordColTimer);
+  ordColTimer = setTimeout(refreshOrdersTableOnly, 200);
+}
+function clearOrderColFilters(){ orderFilter.cols={}; refreshOrdersTableOnly(); }
+function colFilterInput(key, label){
+  const v=(orderFilter.cols||{})[key]||'';
+  return `<input class="ocf${v?' on':''}" data-ocf="${key}" type="search" value="${esc(v)}" placeholder="🔎 lọc…" title="Lọc cột ${esc(label)} — gõ không dấu cũng được"
+    onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" ondragstart="event.preventDefault();event.stopPropagation()"
+    oninput="onOrderColFilter('${key}',this.value)" onkeydown="event.stopPropagation();if(event.key==='Escape'){this.value='';onOrderColFilter('${key}','');}">`;
+}
 /* ===================================================================================
    MÃ BÁO GIÁ / MÃ ĐƠN HÀNG (PO) — thêm 20-11-2026
    • quoteNo : mã báo giá DHP, chuẩn BGDHP<năm>.<5 số>  (vd BGDHP2026.03553)
@@ -2695,7 +2693,7 @@ function sortOrdersBy(key){
 function sortHeader(key, label){
   const active = orderFilter.sortKey === key;
   const arrow = active ? (orderFilter.sortDir==='asc' ? ' ▲' : ' ▼') : ' ⇅';
-  return `<th class="sortable${active?' sorted':''}" onclick="sortOrdersBy('${key}')" title="Bấm để sắp xếp theo ${esc(label)} (bấm lại để đảo chiều tăng/giảm)">${esc(label)}<span class="muted" style="font-weight:400">${arrow}</span></th>`;
+  return `<th class="sortable${active?' sorted':''}" onclick="sortOrdersBy('${key}')" title="Bấm để sắp xếp theo ${esc(label)} (bấm lại để đảo chiều tăng/giảm)">${esc(label)}<span class="muted" style="font-weight:400">${arrow}</span>${colFilterInput(key,label)}</th>`;
 }
 // Re-render bảng đơn vào đúng view đang mở (Lịch phân công nhúng / hoặc tab Đơn hàng riêng)
 function refreshOrders(){
@@ -2722,7 +2720,11 @@ function refreshOrdersTableOnly(){
   const root = document.querySelector('.view.active') || document;
   const wrap = root.querySelector('[data-ord-table]');
   if(!wrap){ refreshOrders(); return; }        // chưa render kiểu mới → quay về cách cũ cho chắc
+  // đang gõ trong ô lọc cột (nằm TRONG bảng) → vẽ lại xong đặt con trỏ về đúng ô đó
+  const ae=document.activeElement, fk=(ae&&ae.dataset&&ae.dataset.ocf)||'', pos=fk?ae.selectionStart:0;
   wrap.innerHTML = ordersTableOrEmptyHtml();
+  if(fk){ const refocus=()=>{ const el=wrap.querySelector('[data-ocf="'+fk+'"]'); if(el && document.activeElement!==el){ el.focus(); try{ el.setSelectionRange(pos,pos); }catch(e){} } };
+    refocus(); setTimeout(refocus, 120); }   // lần 2: sau khi bộ kéo-giãn cột gắn lại tiêu đề
   const cnt = root.querySelector('[data-ord-count]');
   if(cnt) cnt.textContent = `${filteredOrders().length} / ${DATA.orders.length} ${t('lb_orders')}`;
 }
@@ -2735,6 +2737,7 @@ function ordersSectionHtml(){
       ${canEdit()?`<button class="ghost sm" onclick="openBulkItems()" style="border-color:#4338ca;color:#4338ca;font-weight:700" title="Dựng chi tiết con + công đoạn cho hàng loạt đơn cũ, đọc từ danh sách trong Tên hàng">⚙ Dựng hàng loạt</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="paOpen()" style="border-color:#b45309;color:#b45309;font-weight:700" title="Rải người + ngày cho các công đoạn đang thiếu — thợ phải có đủ hai thứ này mới thấy việc">⚡ Gán người &amp; ngày${(function(){try{const n=(DATA.orders||[]).filter(o=>o&&o.status!=='delivered'&&((o.stages||[]).concat(...(o.items||[]).map(i=>i.stages||[]))).some(st=>st&&st.status!=='done'&&st.status!=='doing'&&!st.doneDate&&(!st.assignee||!st.startDate))).length;return n?` <span style="background:#b45309;color:#fff;border-radius:99px;padding:0 5px;font-size:10px">${n}</span>`:'';}catch(e){return '';}})()}</button>`:''}
       <button class="ghost sm" onclick="openCocPicker()" style="border-color:#4338ca;color:#4338ca;font-weight:700" title="Chọn đơn → xuất giấy chứng nhận xuất xưởng / phiếu đo (Word)">📜 Chứng nhận / Phiếu đo</button>
+      <button class="ghost sm" onclick="printStatusReport()" style="border-color:#173E7C;color:#173E7C;font-weight:700" title="In / lưu PDF danh sách đơn CHƯA GIAO gom theo trạng thái (mới nhận, đã phân công, đang gia công, chờ QC, chờ giao…) — theo bộ lọc đang chọn">🖨 Báo cáo theo trạng thái</button>
       ${canAdmin()?`<button class="ghost sm" onclick="openRptMonth()" style="border-color:#6366F1;color:#6366F1;font-weight:700" title="Báo cáo tháng (Word + soạn mail) · Sai phạm theo quý">📊 Báo cáo</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="openZaloImport()" style="border-color:#0068ff;color:#0068ff;font-weight:700" title="Dán tin báo cáo của nhóm Zalo (#mã-đơn công-đoạn xong/bắt đầu/lỗi) → app cập nhật công đoạn, số đo, NCR">📥 Nhập từ Zalo</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="openRefBulk()" style="border-color:#0f766e;color:#0f766e;font-weight:700" title="Gắn Mã báo giá / Mã đơn hàng cho nhiều đơn một lúc — dán danh sách 'mã đơn  BGDHP…  PO'">🏷 Mã báo giá hàng loạt</button>`:''}
@@ -2765,11 +2768,18 @@ function renderOrders(){
 }
 function filteredOrders(){
   const q = orderFilter.q.trim().toLowerCase();
+  const colKeys = ordColActive();
   return DATA.orders.filter(o=>{
     if(orderFilter.statuses && orderFilter.statuses.length && !orderFilter.statuses.includes(o.status)) return false;
     if(orderFilter.assignment && (o.assignment||'inhouse')!==orderFilter.assignment) return false;
     if(orderFilter.missingRef && !orderMissingRef(o)) return false;
     if(q && !((o.code||'')+' '+(o.quoteNo||'')+' '+(o.poNo||'')+' '+(o.name||'')+' '+(o.company||'')).toLowerCase().includes(q)) return false;
+    for(const k of colKeys){
+      const words=tfNorm(orderFilter.cols[k]).split(' ').filter(Boolean);
+      if(!words.length) continue;
+      let hay=''; try{ hay=tfNorm(ordColText(o,k)); }catch(e){}
+      if(!words.every(w=>hay.indexOf(w)>=0)) return false;
+    }
     return true;
   }).sort((a,b)=>{
     const key = orderFilter.sortKey||'dueDate', dir = orderFilter.sortDir||'desc';
@@ -2782,11 +2792,12 @@ function filteredOrders(){
 }
 function ordersTable(){
   const rows = filteredOrders();
-  if(!rows.length) return '<div class="empty">Không có đơn nào khớp bộ lọc.</div>';
+  const nCol = ordColActive().length;
   const statusOpts = ORDER_STATUSES.map(s=>`<option value="${s.k}">${s.label.replace(/^\d+\.\s*/,'')}</option>`).join('');
   return `<table><thead><tr>
-    ${sortHeader('code',t('th_code'))}${sortHeader('quoteNo',t('th_quote'))}${sortHeader('name',t('th_name'))}${sortHeader('company',t('th_customer'))}${sortHeader('dueDate',t('th_due'))}${sortHeader('expFinish',t('th_expFinish'))}${sortHeader('status',t('th_status'))}<th>${t('th_pct')}</th>${sortHeader('assignment',t('th_assign'))}${sortHeader('progress',t('th_progress'))}<th></th>
+    ${sortHeader('code',t('th_code'))}${sortHeader('quoteNo',t('th_quote'))}${sortHeader('name',t('th_name'))}${sortHeader('company',t('th_customer'))}${sortHeader('dueDate',t('th_due'))}${sortHeader('expFinish',t('th_expFinish'))}${sortHeader('status',t('th_status'))}<th>${t('th_pct')}${colFilterInput('pct',t('th_pct'))}</th>${sortHeader('assignment',t('th_assign'))}${sortHeader('progress',t('th_progress'))}<th>${nCol?`<a onclick="clearOrderColFilters()" style="cursor:pointer;color:#b91c1c;font-size:11px;font-weight:700;white-space:nowrap" title="Xóa hết ô lọc cột">✕ Bỏ lọc cột</a>`:''}</th>
   </tr></thead><tbody>
+  ${rows.length?'':`<tr><td colspan="11"><div class="empty">Không có đơn nào khớp bộ lọc.${nCol?' <a onclick="clearOrderColFilters()" style="cursor:pointer;color:var(--brand);font-weight:700">Bỏ lọc cột</a>':''}</div></td></tr>`}
   ${rows.map(o=>{ try{
     const dueRef = o.requestedDate || o.dueDate;
     const onHold = o.status==='hold';
@@ -4919,6 +4930,182 @@ function legendOrderCard(x){
       <span class="muted" style="margin-left:auto">${x.hours}h/tháng</span>
     </div>
   </div>`;
+}
+/* ==========================================================================================
+   📌 HÔM NAY & NGÀY MAI + 🖨 PHIẾU GIAO VIỆC HẰNG NGÀY — thêm 14-12-2026 (thay khối "Chú giải")
+   • Sau khi xếp lịch, khối này cho thấy ngay ĐƠN NÀO XONG HÔM NAY / NGÀY LÀM VIỆC KẾ TIẾP
+     (theo ngày dự kiến xong mà app tính từ công đoạn — cùng số với cột "Dự kiến HT").
+   • In phiếu giao việc cho xưởng: mỗi người 1 tờ, lấy từ lịch phân công (ô người × ngày).
+   ========================================================================================== */
+function nextWorkDay(ds){ let d=addDaysStr(ds,1); if(new Date(d+'T00:00:00').getDay()===0) d=addDaysStr(d,1); return d; }
+function dayLabelVi(ds){ const d=new Date(ds+'T00:00:00'); return DOW_VI[d.getDay()]+' '+fmtDate(ds); }
+let dailyPrintDate = '';
+function finishBuckets(){
+  const today=todayStr(), next=nextWorkDay(today);
+  const B={today:[], next:[], stale:[], today_ds:today, next_ds:next};
+  (DATA.orders||[]).forEach(o=>{
+    if(!o || o.status==='delivered' || o.status==='hold') return;
+    const ef=expectedFinishInfo(o); if(!ef) return;
+    if(ef.kind==='stale'){ B.stale.push({o,ef}); return; }   // lịch đã trôi — app tạm tính, không tin được
+    if(ef.date===today) B.today.push({o,ef});
+    else if(ef.date===next) B.next.push({o,ef});
+  });
+  const byCode=(a,b)=>String(a.o.code||'').localeCompare(String(b.o.code||''),'vi',{numeric:true});
+  B.today.sort(byCode); B.next.sort(byCode); B.stale.sort(byCode);
+  return B;
+}
+function finishCardHtml(x){
+  const o=x.o, ef=x.ef, ref=o.requestedDate||o.dueDate, late=ref&&ef.date>ref;
+  // các công đoạn CÒN LẠI (chưa xong) — để biết hôm nay ai phải làm gì cho đơn này xong
+  const rest=orderAllStages(o).filter(z=>stageState(z.s)!=='done');
+  const restTxt=rest.length ? rest.slice(0,4).map(z=>(z.s.code||'?')+(z.s.assignee?' · '+staffName(z.s.assignee):(z.s.location?' @'+z.s.location:''))).join(' → ')+(rest.length>4?' …':'')
+                            : 'xong hết công đoạn — chờ QC / giao';
+  const mark={auto:'~', manual:' (tay)', est:'?'}[ef.kind]||'';
+  return `<div onclick="openOrderView('${o.id}')" style="cursor:pointer;border:1px solid var(--line);border-left:4px solid ${colorForOrder(o)};border-radius:8px;padding:6px 9px;background:#fff;margin-bottom:5px">
+    <div style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(o.code)}</b> — ${esc(truncate(o.name,48))}</div>
+    <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.company||'')}${ref?' · hạn KH '+fmtDate(ref):''}${late?' <b style="color:var(--st-late)">⚠ trễ KH</b>':''}${mark?' · <span title="Ngày tự tính (chưa khai đủ ngày công đoạn)">'+esc(mark)+'</span>':''}</div>
+    <div style="font-size:10.5px;margin-top:2px;color:#475569">▶ ${esc(restTxt)}</div>
+  </div>`;
+}
+function finishPanelHtml(){
+  const B=finishBuckets();
+  if(!dailyPrintDate) dailyPrintDate=B.today_ds;
+  const col=(title,color,list,empty)=>`<div style="min-width:0">
+      <div style="font-weight:800;font-size:12.5px;color:${color};margin-bottom:6px">${title} <span class="muted" style="font-weight:600">(${list.length})</span></div>
+      ${list.length?list.map(finishCardHtml).join(''):`<div class="small muted">${empty}</div>`}
+    </div>`;
+  return `
+    <h2 class="sec"><span class="bar"></span>📌 Đơn dự kiến xong — hôm nay &amp; ngày mai</h2>
+    <div class="card">
+      <div class="small" style="margin:0 0 8px;padding:5px 9px;background:#eef2ff;border-radius:7px;color:#3730a3">🤖 <b>Từ 14/12/2026:</b> tiến độ trong app do AI (Claude) cập nhật từ báo cáo nhóm Zalo &amp; mail đơn hàng — <b>HT Kiệt chỉ duyệt và chỉnh sửa</b>.</div>
+      <div class="toolbar" style="margin:0 0 10px;align-items:center">
+        <b class="small">🖨 Phiếu giao việc cho xưởng:</b>
+        <button class="ghost sm" onclick="printDailyJobs('${B.today_ds}')">Hôm nay (${esc(fmtDate(B.today_ds))})</button>
+        <button class="ghost sm" onclick="printDailyJobs('${B.next_ds}')">Ngày mai (${esc(dayLabelVi(B.next_ds))})</button>
+        <input type="date" value="${esc(dailyPrintDate)}" onchange="dailyPrintDate=this.value" style="font-size:12px">
+        <button class="ghost sm" onclick="printDailyJobs(dailyPrintDate)">In ngày đã chọn</button>
+        <span class="muted small" style="margin-left:auto">Mỗi người 1 tờ, lấy từ lịch phân công ở trên — thợ ghi giờ xong &amp; số lượng rồi nộp lại.</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
+        ${col('✅ Xong hôm nay — '+esc(dayLabelVi(B.today_ds)),'#15803D',B.today,'Không có đơn nào dự kiến xong hôm nay.')}
+        ${col('⏭ Xong ngày mai — '+esc(dayLabelVi(B.next_ds)),'#1D4ED8',B.next,'Không có đơn nào dự kiến xong ngày làm việc kế tiếp.')}
+      </div>
+      ${B.stale.length?`<div class="small" style="margin-top:8px;color:#B45309">⟳ <b>${B.stale.length} đơn có lịch công đoạn đã trôi qua</b> mà chưa xong nên app không biết ngày xong thật: ${B.stale.slice(0,12).map(x=>`<a onclick="openOrderModal('${x.o.id}')" style="cursor:pointer;color:#B45309;font-weight:700">${esc(x.o.code)}</a>`).join(', ')}${B.stale.length>12?' …':''} — mở đơn, khai lại ngày công đoạn.</div>`:''}
+    </div>`;
+}
+// Phiếu giao việc 1 ngày: tờ đầu tổng hợp, sau đó mỗi người (nội bộ) 1 tờ
+function printDailyJobs(ds){
+  ds=normDate(ds)||todayStr();
+  const staff=(DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource');
+  const isOff=k=>!!WL_OFF_KINDS[k];
+  const people=staff.map(s=>{
+    const jobs=assignmentsForCell(s.id, ds);
+    const rows=jobs.map(a=>{
+      if(a.kind==='order'){
+        const f=findStageForAssign(a)||{}; const o=f.order, st=f.stage, it=(f.host&&f.host!==o)?f.host:null;
+        const last = st && stageEndDate(st)===ds;
+        return {o, st, it, a, h:(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):HOURS_PER_DAY, last};
+      }
+      const k=ASSIGN_KINDS[a.kind]||ASSIGN_KINDS.other;
+      return {other:k.label, a, h:(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):0, off:isOff(a.kind)};
+    });
+    const h=rows.filter(r=>!r.off).reduce((t,r)=>t+r.h,0);
+    return {s, rows, h:Math.round(h*10)/10, off:rows.some(r=>r.off)};
+  });
+  const fin=(DATA.orders||[]).filter(o=>o && o.status!=='delivered' && o.status!=='hold').filter(o=>{ const ef=expectedFinishInfo(o); return ef && ef.kind!=='stale' && ef.date===ds; });
+  const outJobs=(DATA.assignments||[]).filter(a=>a && a.date===ds && isOutsourceStaff(a.staffId) && a.kind==='order');
+  // ---- tờ 1: tổng hợp ----
+  let body=docHeader('PHIẾU GIAO VIỆC HẰNG NGÀY')+`
+    <h1 style="text-align:center;margin-top:8px">Phiếu giao việc — ${esc(dayLabelVi(ds))}</h1>
+    <h2>Tổng hợp theo người</h2>
+    <table><thead><tr><th style="width:28px">TT</th><th>Người</th><th style="width:70px">Số việc</th><th style="width:80px">Giờ giao</th><th>Ghi chú</th></tr></thead><tbody>
+    ${people.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.s.name)}</b></td><td>${p.rows.filter(r=>!r.other).length}</td><td>${p.h}h${p.h>HOURS_PER_DAY?' ⚠':''}</td><td>${p.off?'Nghỉ / vắng':(p.h<HOURS_PER_DAY?'<span class="fail">Còn trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h</span>':'')}</td></tr>`).join('')}
+    </tbody></table>
+    <h2>Đơn phải XONG trong ngày (${fin.length})</h2>
+    ${fin.length?`<table><thead><tr><th style="width:90px">Mã đơn</th><th>Tên hàng</th><th style="width:150px">Khách hàng</th><th style="width:80px">Hạn KH</th></tr></thead><tbody>${fin.map(o=>`<tr><td><b>${esc(o.code||'')}</b></td><td>${esc(truncate(o.name||'',80))}</td><td>${esc(o.company||'')}</td><td>${fmtDate(o.requestedDate||o.dueDate)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Không có đơn nào dự kiến xong trong ngày này.</p>'}
+    ${outJobs.length?`<h2>Gia công ngoài trong ngày (${outJobs.length})</h2><table><thead><tr><th style="width:150px">Đối tác</th><th style="width:90px">Mã đơn</th><th>Việc</th></tr></thead><tbody>${outJobs.map(a=>{ const f=findStageForAssign(a)||{}; const o=f.order; return `<tr><td>${esc(staffName(a.staffId))}</td><td><b>${esc(o?o.code:'?')}</b></td><td>${esc((f.stage?(f.stage.code||'')+' '+(f.stage.name||''):(a.stage||'')))}${o?' — '+esc(truncate(o.name||'',50)):''}</td></tr>`; }).join('')}</tbody></table>`:''}
+    <div class="sign"><div><b>Điều phối</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Tổ trưởng xưởng</b><div class="line">(Ký)</div></div></div>`;
+  // ---- mỗi người 1 tờ ----
+  people.forEach(p=>{
+    const jobRows=p.rows.map((r,i)=>{
+      if(r.other) return `<tr class="grp"><td>${i+1}</td><td colspan="4">${esc(r.other)}${r.a.note?' — '+esc(r.a.note):''}</td><td>${r.h?r.h+'h':''}</td><td></td><td></td><td></td></tr>`;
+      const o=r.o, st=r.st;
+      const stTxt=st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||'');
+      const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
+      return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b></td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
+        <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.h}h</td><td></td><td></td><td></td></tr>`;
+    }).join('');
+    body+=docHeader('PHIẾU GIAO VIỆC HẰNG NGÀY')+`
+      <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
+      <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
+      <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
+      <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
+      <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:70px">Mã đơn</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
+      <tbody>${jobRows||'<tr><td colspan="9" class="muted">Chưa được giao việc nào trong ngày này — điều phối gán việc trên lịch.</td></tr>'}
+      ${Array.from({length:Math.max(2,6-p.rows.length)}).map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}</tbody></table>
+      <p class="muted" style="font-size:11px">* Dòng trống: việc phát sinh trong ngày. Cuối ngày nộp phiếu (hoặc chụp gửi nhóm Zalo kèm <b>số đơn + công đoạn + SL</b>) để điều phối cập nhật app.</p>
+      <div class="sign"><div><b>Người làm</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Điều phối</b><div class="line">(Ký)</div></div></div>`;
+  });
+  printDoc('Phieu giao viec '+ds, body);
+}
+/* ==========================================================================================
+   🖨 BÁO CÁO ĐƠN THEO TRẠNG THÁI (PDF) — thêm 14-12-2026
+   Gom các đơn CHƯA GIAO theo từng mức: mới nhận → đã phân công → chờ phôi → … → chờ giao, HOLD.
+   Dùng đúng bộ lọc đang chọn ở bảng (ô tìm, lọc cột, Nội bộ/Outsource, chọn trạng thái).
+   Đơn "Đã giao" chỉ in khi chọn chip "8. Đã giao" trong lọc trạng thái.
+   In → chọn máy in "Lưu dưới dạng PDF / Save as PDF" để ra file PDF.
+   ========================================================================================== */
+function cssColor(c){
+  const m=String(c||'').match(/^var\((--[\w-]+)\)$/); if(!m) return c||'#64748B';
+  try{ return getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim()||'#64748B'; }catch(e){ return '#64748B'; }
+}
+function printStatusReport(){
+  const T=todayStr();
+  const wantDelivered=(orderFilter.statuses||[]).includes('delivered');
+  const list=filteredOrders().filter(o=>o && (wantDelivered || o.status!=='delivered'));
+  if(!list.length){ alert('Không có đơn nào để in với bộ lọc hiện tại.'); return; }
+  const groups=ORDER_STATUSES.map(st=>({st, rows:list.filter(o=>(o.status||'new')===st.k)})).filter(g=>g.rows.length);
+  const other=list.filter(o=>!ORDER_STATUSES.some(st=>st.k===(o.status||'new')));
+  if(other.length) groups.push({st:{k:'?',label:'Khác',color:'#64748B'}, rows:other});
+  const filt=[];
+  if(orderFilter.q) filt.push('tìm "'+orderFilter.q+'"');
+  if(orderFilter.assignment) filt.push(orderFilter.assignment==='outsource'?'Outsource':'Nội bộ');
+  if((orderFilter.statuses||[]).length) filt.push('trạng thái: '+orderFilter.statuses.map(k=>stLabel(statusByKey(k)).replace(/^\d+\.\s*/,'')).join(', '));
+  ordColActive().forEach(k=>filt.push('cột '+k+' chứa "'+orderFilter.cols[k]+'"'));
+  const late=o=>{ const r=o.requestedDate||o.dueDate; return o.status!=='delivered'&&o.status!=='hold'&&r&&r<T; };
+  const progTxt=o=>{
+    const r=o.requestedDate||o.dueDate;
+    if(o.status==='hold') return 'HOLD'+(o.holdReason?': '+o.holdReason:'');
+    if(o.status==='delivered') return o.deliveredDate?'Giao '+fmtDate(o.deliveredDate):'Đã giao';
+    if(!r) return '';
+    const d=daysBetween(T,r); return d<0?'Quá hạn '+(-d)+' ngày':(d===0?'Hạn hôm nay':'Còn '+d+' ngày');
+  };
+  const curTxt=o=>{
+    const g=orderProgressInfo(o);
+    if(!g.total) return 'Chưa khai công đoạn';
+    if(!g.current) return 'Xong hết CĐ';
+    const c=g.current; const who=c.assignee?staffName(c.assignee):(c.location||'');
+    return (c.code||'')+' '+(c.name||'')+(g.currentItem?' ('+truncate(g.currentItem,20)+')':'')+(who?' · '+who:'');
+  };
+  const summary=`<table class="otbl"><thead><tr><th>Trạng thái</th><th style="width:70px">Số đơn</th><th style="width:90px">Quá hạn KH</th></tr></thead><tbody>
+    ${groups.map(g=>`<tr><td><span class="box" style="background:${cssColor(g.st.color)};border-color:${cssColor(g.st.color)}"></span><b>${esc(stLabel(g.st))}</b></td><td>${g.rows.length}</td><td class="${g.rows.filter(late).length?'fail':''}">${g.rows.filter(late).length||''}</td></tr>`).join('')}
+    <tr class="grp"><td>Tổng</td><td>${list.length}</td><td>${list.filter(late).length||''}</td></tr></tbody></table>`;
+  const grpHtml=groups.map(g=>{
+    const rows=g.rows.slice().sort((a,b)=>String(a.requestedDate||a.dueDate||'9999').localeCompare(String(b.requestedDate||b.dueDate||'9999')));
+    return `<h2 style="border-left-color:${cssColor(g.st.color)}">${esc(stLabel(g.st))} — ${rows.length} đơn</h2>
+    <table class="otbl"><thead><tr><th style="width:22px">TT</th><th style="width:58px">Mã đơn</th><th style="width:100px">BG / PO</th><th>Tên hàng</th><th style="width:120px">Khách hàng</th><th style="width:64px">Hạn KH</th><th style="width:64px">Dự kiến HT</th><th style="width:60px">% · CĐ</th><th style="width:150px">Công đoạn hiện tại</th><th style="width:80px">Tiến độ</th></tr></thead><tbody>
+    ${rows.map((o,i)=>{ const g2=orderProgressInfo(o); const ef=expectedFinishDate(o); const r=o.requestedDate||o.dueDate;
+      return `<tr><td>${i+1}</td><td><b>${esc(o.code||'')}</b>${o.assignment==='outsource'?'<br><span class="muted">OUT '+esc(o.outsourcePartner||'')+'</span>':''}</td>
+      <td>${esc(o.quoteNo||'')}${o.poNo?'<br>PO '+esc(o.poNo):''}</td><td>${esc(truncate(o.name||'',110))}</td><td>${esc(o.company||'')}</td>
+      <td>${r?fmtDate(r):''}</td><td class="${ef&&r&&ef>r&&o.status!=='delivered'?'fail':''}">${ef?fmtDate(ef):''}</td>
+      <td>${g2.pct}%${g2.total?'<br>'+g2.done+'/'+g2.total+' CĐ':''}</td><td>${esc(curTxt(o))}</td><td class="${late(o)?'fail':''}">${esc(progTxt(o))}</td></tr>`; }).join('')}
+    </tbody></table>`;
+  }).join('');
+  const body=docHeader('BÁO CÁO TIẾN ĐỘ ĐƠN HÀNG THEO TRẠNG THÁI')+`<!--LAND-->
+    <h1 style="text-align:center;margin-top:6px">Báo cáo đơn hàng theo trạng thái — ${esc(dayLabelVi(T))}</h1>
+    <p class="muted" style="margin:0 0 4px">${wantDelivered?'Gồm cả đơn đã giao (theo lọc).':'Chỉ đơn CHƯA GIAO.'}${filt.length?' Bộ lọc: '+esc(filt.join(' · '))+'.':''} Trong mỗi nhóm xếp theo hạn KH gần nhất.</p>
+    ${summary}${grpHtml}`;
+  printDoc('Bao cao don theo trang thai '+T, body);
 }
 /* ==========================================================================================
    ⚡ TẠO ĐƠN NHANH (quick intake) — thêm 06-09-2026

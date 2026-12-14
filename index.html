@@ -712,12 +712,17 @@ function gateCheck(){
         <input id="ord_g0_note" placeholder="Ghi chú / feedback phòng ban (nếu thiếu)">
       </div>
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-        <input id="ord_g0_ref" placeholder="🔗 Tham chiếu catalogue (link Drive / ảnh snip)" style="flex:1;min-width:200px">
+        <input id="ord_g0_ref" oninput="renderG0Refs()" placeholder="🔗 Tham chiếu: link bản vẽ / mail đơn / trang catalogue (nhiều link cách nhau dấu cách)" style="flex:1;min-width:200px">
         <button type="button" class="ghost sm" onclick="g0FeedbackOk()" id="g0OkBtn" style="border-color:#16A34A;color:#15803D" title="Thông tin đã đủ — KHÔNG cần gửi mail. Mở cho chia công đoạn (G2).">✅ Thông tin đã OK (cho gia công)</button>
         <button type="button" class="ghost sm" onclick="g0SendFeedbackMail()" style="border-color:#0EA5E9;color:#0369a1" title="Thông tin CHƯA rõ — gửi mail Sale/KT xin bổ sung. KHÔNG mở G2 cho tới khi OK.">✉ Chưa rõ — gửi mail Sale/KT</button>
         <button type="button" class="ghost sm" onclick="printIntakeSheet(document.getElementById('ord_id').value)" title="In phiếu kiểm đầu vào để ký + chụp đính lại app">🖨 In phiếu G1</button>
         <a class="small" style="color:#64748b;cursor:pointer" onclick="setFeedbackEmails()" title="Cấu hình email người nhận feedback">⚙ email nhận</a>
         <span id="g0OkBadge" class="small" style="font-weight:700"></span>
+      </div>
+      <div id="ord_g0_ref_links"></div>
+      <div class="small" style="margin-top:8px;background:#fff;border:1px solid #fde68a;border-radius:8px;padding:6px 9px;max-height:180px;overflow:auto">
+        <div style="display:flex;justify-content:space-between;gap:8px"><b>📝 Nhật ký thay đổi — ai sửa (🤖 AI / 👤 người), lúc nào</b><a onclick="setActorName()" style="cursor:pointer;color:#64748b" title="Đặt tên hiển thị của bạn trong nhật ký">✎ Tên tôi</a></div>
+        <div id="ord_g0_log"></div>
       </div>
     </div>
     <div class="field" id="itemsField" style="border:1px solid #c7d2fe;border-radius:10px;padding:12px;background:#f5f7ff">
@@ -3746,6 +3751,7 @@ function openOrderView(id){
       ${row('Hạn KH', ref?fmtDate(ref):'')}
       ${row('Dự kiến HT', ef? (fmtDate(ef)+(o.status!=='delivered'&&ref&&ef>ref?' <span style="color:var(--st-late);font-weight:700">⚠ trễ</span>':'')) : '')}
       ${row('Ngày giao', fmtDate(o.deliveredDate))}
+      ${row('Nhật ký thay đổi', '<div class="small" style="max-height:160px;overflow:auto">'+changeLogHtml(o,6)+'</div>')}
       ${row('Thực hiện', exec)}
       ${row('Mục tiêu', o.target?('🎯 '+esc(o.target)):'')}
       ${row('Ghi chú', o.note?esc(o.note):'')}
@@ -4052,6 +4058,70 @@ function printCertificate(id){
       <div><b>Giám đốc</b><div class="line">(Ký, đóng dấu)</div></div></div>`;
   printDoc('Chung nhan '+(o.code||''), body);
 }
+/* ===== AI HAY NGƯỜI — NHẬT KÝ THAY ĐỔI ĐƠN (thêm 14-12-2026) =====
+   Từ 14/12/2026 app do AI (Claude) cập nhật, HT Kiệt duyệt & sửa. Mọi lần lưu đơn / đổi trạng thái / nhập Zalo
+   ghi lại: AI hay người, lúc nào, đổi gì. Tab trình duyệt của AI tự đặt sessionStorage dhp_actor='AI'
+   (chỉ tab đó) — tab của người dùng không bị ảnh hưởng. */
+function isAiActor(){ try{ return sessionStorage.getItem('dhp_actor')==='AI'; }catch(e){ return false; } }
+function currentActor(){
+  if(isAiActor()) return 'AI';
+  let n=''; try{ n=localStorage.getItem('dhp_actor_name')||''; }catch(e){}
+  return n || ((ROLE_INFO[getRole()]||{}).name || 'Người dùng');
+}
+function setActorName(){
+  const n=prompt('Tên của bạn trong nhật ký thay đổi (vd: HT Kiệt):', (function(){ try{ return localStorage.getItem('dhp_actor_name')||''; }catch(e){ return ''; } })());
+  if(n===null) return; try{ localStorage.setItem('dhp_actor_name', n.trim()); }catch(e){} renderG0Log();
+}
+const OLOG_FIELDS = {code:'Mã đơn', quoteNo:'Mã báo giá', poNo:'PO', name:'Tên hàng', company:'Khách hàng', qty:'Số lượng', unit:'ĐVT', receivedDate:'Ngày nhận', requestedDate:'Hạn KH', dueDate:'Hạn giao', status:'Trạng thái', assignment:'Phân công', forecastDate:'Dự kiến giao', qcResult:'QC'};
+const OLOG_G0 = {drawing:'Có bản vẽ', dims:'Kích thước rõ', tol:'Dung sai', mat:'Vật liệu', qty:'SL xác nhận', checker:'Người kiểm G1', date:'Ngày kiểm G1', note:'Ghi chú G1', ref:'Tham chiếu catalogue', feedbackOk:'G1 OK'};
+function _olv(k,v){
+  if(v===true) return '✓'; if(v===false||v==null||v==='') return '—';
+  if(k==='status') return stLabel(statusByKey(v)).replace(/^\d+\.\s*/,'');
+  if(k==='assignment') return {inhouse:'Nội bộ', outsource:'Outsource', mixed:'Hỗn hợp'}[v]||v;
+  if(k==='ref'){ const n=(String(v).match(/https?:\/\//g)||[]).length; return n ? n+' link' : truncate(String(v),40); }
+  if(/Date$|^date$/.test(k)) return fmtDate(v);
+  return truncate(String(v),60);
+}
+function _ols(v){ return (v==null||v===false)?'':String(v); }
+// so đơn cũ (a) với đơn mới (b) → danh sách thay đổi dễ đọc
+function orderDiff(a, b){
+  const out=[]; a=a||{}; b=b||{};
+  Object.keys(OLOG_FIELDS).forEach(k=>{ if(k==='assignment' && (a[k]||'inhouse')===(b[k]||'inhouse')) return; if(_ols(a[k])!==_ols(b[k])) out.push(OLOG_FIELDS[k]+': '+_olv(k,a[k])+' → '+_olv(k,b[k])); });
+  const ia=a.intake||{}, ib=b.intake||{};
+  Object.keys(OLOG_G0).forEach(k=>{ if(_ols(ia[k])!==_ols(ib[k])) out.push(OLOG_G0[k]+': '+_olv(k,ia[k])+' → '+_olv(k,ib[k])); });
+  const sa={}; orderAllStages(a).forEach(z=>{ if(z.s&&z.s.id) sa[z.s.id]=z.s; });
+  orderAllStages(b).forEach(z=>{
+    const s=z.s; if(!s) return; const nm=((s.code||'')+' '+(s.name||'')).trim(); const o=s.id&&sa[s.id];
+    if(!o){ out.push('Thêm công đoạn '+nm); return; }
+    [['status','trạng thái'],['assignee','người làm'],['startDate','bắt đầu'],['endDate','kết thúc'],['hours','giờ']].forEach(([f,l])=>{
+      if(_ols(o[f])!==_ols(s[f])) out.push(nm+' — '+l+': '+(f==='assignee'?(o[f]?staffName(o[f]):'—'):_olv(f,o[f]))+' → '+(f==='assignee'?(s[f]?staffName(s[f]):'—'):_olv(f,s[f])));
+    });
+    delete sa[s.id];
+  });
+  Object.values(sa).forEach(s=>out.push('Bỏ công đoạn '+((s.code||'')+' '+(s.name||'')).trim()));
+  return out;
+}
+function logOrderChange(o, what, via){
+  if(!o || !what || !what.length) return;
+  o.changeLog=(o.changeLog||[]).concat([{at:new Date().toISOString(), by:currentActor(), ai:isAiActor(), via:via||'', what:what.slice(0,25)}]).slice(-60);
+}
+function changeLogHtml(o, n){
+  const L=((o&&o.changeLog)||[]).slice(-(n||8)).reverse();
+  if(!L.length) return '<span class="muted">Chưa có thay đổi nào được ghi (bắt đầu ghi từ 14/12/2026).</span>';
+  return L.map(e=>`<div style="padding:3px 0;border-bottom:1px dashed #fde68a"><b style="color:${e.ai?'#6d28d9':'#0f766e'}">${e.ai?'🤖 AI':'👤 '+esc(e.by||'')}</b> <span class="muted">${esc(new Date(e.at).toLocaleString('vi-VN'))}${e.via?' · '+esc(e.via):''}</span><div>${(e.what||[]).map(esc).join(' · ')}</div></div>`).join('');
+}
+function renderG0Log(){
+  const el=document.getElementById('ord_g0_log'); if(!el) return;
+  const idEl=document.getElementById('ord_id'); const id=idEl?idEl.value:'';
+  el.innerHTML=changeLogHtml((DATA.orders||[]).find(x=>x&&x.id===id), 8);
+}
+// ô "Tham chiếu catalogue": nhiều link (cách nhau dấu cách / xuống dòng / ;) → hiện thành link bấm được
+function renderG0Refs(){
+  const inp=document.getElementById('ord_g0_ref'), box=document.getElementById('ord_g0_ref_links'); if(!inp||!box) return;
+  const urls=(inp.value.match(/https?:\/\/[^\s;,]+/g)||[]);
+  box.innerHTML = urls.map((u,i)=>{ let lb=u; try{ const x=new URL(u); lb=x.hostname.replace(/^www\./,'')+(x.pathname.length>1?' …'+decodeURIComponent(x.pathname).slice(-28):''); }catch(e){}
+    return `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;margin:3px 8px 0 0;font-size:11.5px;color:#0369a1;font-weight:700">🔗 ${i+1}. ${esc(lb)}</a>`; }).join('');
+}
 // ---- Cổng G0 (kiểm tra đầu vào) ----
 const G0_KEYS = ['drawing','dims','tol','mat','qty'];
 let _g0Feedback = null;   // {ok, by, at} của lần mở form hiện tại
@@ -4062,7 +4132,7 @@ function setG0Fields(intake){
   document.getElementById('ord_g0_note').value = intake.note||'';
   document.getElementById('ord_g0_ref').value = intake.ref||'';
   _g0Feedback = intake.feedbackOk ? {ok:true, by:intake.feedbackBy||'', at:intake.feedbackAt||''} : null;
-  renderG0Badge();
+  renderG0Badge(); renderG0Refs(); renderG0Log();
 }
 function renderG0Badge(){
   const b=document.getElementById('g0OkBadge'); if(!b) return;
@@ -4283,7 +4353,7 @@ function openOrderModal(id){
   document.getElementById('ord_id').value = id||'';
   fillProdDatalist(); refreshCatalogFromCloud();  // dựng ngay từ local + kéo mã mới nhất từ cloud
   (function(){ const insp=document.getElementById('ord_inspector'); if(insp) insp.innerHTML='<option value="">— 👤 Người đo / QC —</option>'+(DATA.staff||[]).filter(s=>s&&s.active!==false).map(s=>'<option>'+esc(s.name)+'</option>').join('');
-    const chk=document.getElementById('ord_g0_checker'); if(chk) chk.innerHTML='<option value="">— 👤 Người kiểm đầu vào —</option>'+(DATA.staff||[]).filter(s=>s&&s.active!==false&&s.type!=='outsource').map(s=>'<option>'+esc(s.name)+'</option>').join(''); })();
+    const chk=document.getElementById('ord_g0_checker'); if(chk) chk.innerHTML='<option value="">— 👤 Người kiểm đầu vào —</option><option value="AI (Claude)">🤖 AI (Claude) — tự kiểm</option>'+(DATA.staff||[]).filter(s=>s&&s.active!==false&&s.type!=='outsource').map(s=>'<option>'+esc(s.name)+'</option>').join(''); })();
   const sSel = document.getElementById('ord_status');
   sSel.innerHTML = ORDER_STATUSES.map(s=>`<option value="${s.k}">${esc(s.label)}</option>`).join('');
   fillSelect(document.getElementById('ord_partner'), DATA.partners, 'name', 'name', '— Chọn đối tác —');
@@ -4477,11 +4547,14 @@ function saveOrder(){
     rec.statusHistory = DATA.orders[idx].statusHistory||[];
     if(DATA.orders[idx].status !== rec.status) rec.statusHistory.push({status:rec.status, date: todayStr()});
     rec.createdAt = DATA.orders[idx].createdAt;
+    let _before=null; try{ _before=JSON.parse(JSON.stringify(DATA.orders[idx])); }catch(e){}
     // GỘP với bản hiện tại: lúc form đang mở, máy khác có thể vừa cập nhật đơn này (vd thợ tick công đoạn)
     DATA.orders[idx] = syncMergeForm(_ordFormBase, Object.assign({}, DATA.orders[idx], rec), DATA.orders[idx]);
+    try{ logOrderChange(DATA.orders[idx], orderDiff(_before, DATA.orders[idx]), 'Sửa đơn'); }catch(e){ console.error('changeLog', e); }
   } else {
     rec.createdAt = new Date().toISOString();
     rec.statusHistory = [{status:rec.status, date: todayStr()}];
+    logOrderChange(rec, ['Tạo đơn'], 'Sửa đơn');
     DATA.orders.push(rec);
   }
   ensureCustomersFromOrders();
@@ -6750,6 +6823,7 @@ function quickStatusChange(id, newStatus){
   }
   o.statusHistory = o.statusHistory||[];
   o.statusHistory.push({status:newStatus, date:todayStr(), note:o.holdReason||''});
+  logOrderChange(o, ['Trạng thái: '+_olv('status',o.status)+' → '+_olv('status',newStatus)+(newStatus==='hold'&&o.holdReason?' ('+o.holdReason+')':'')], 'Bảng đơn');
   o.status = newStatus;
   o.updatedAt = new Date().toISOString();
   // Đóng mốc ngày: xưởng xong (done_waiting/delivered) → completedDate; đã giao → deliveredDate
@@ -8422,6 +8496,7 @@ function workerSetStage(assignId, newStatus){
   if(!f || !f.stage){ alert('Không tìm thấy công đoạn (đơn có thể đã đổi). Báo quản đốc.'); return; }
   const st = f.stage;
   if(!impStageGate(f.order, st, newStatus, (f.host && f.host!==f.order) ? f.host.id : null)){ renderToday(); return; }
+  logOrderChange(f.order, [((st.code||'')+' '+(st.name||'')).trim()+' — trạng thái: '+({pending:'chưa làm',doing:'đang làm',done:'xong'}[st.status||'pending']||st.status)+' → '+({pending:'chưa làm',doing:'đang làm',done:'xong'}[newStatus]||newStatus)], 'Việc hôm nay · '+staffName(a.staffId));
   st.status = newStatus;
   const today = todayStr();
   if(newStatus==='doing' && !st.startDate) st.startDate = today;
@@ -11005,8 +11080,9 @@ function ziApply(){
   if(!requireEdit()||!ZI||!ZI.rows) return;
   const rows=ZI.rows.filter(function(r){ return r.on&&!r.err; });
   if(!rows.length){ alert('Chưa có dòng nào hợp lệ được chọn.'); return; }
-  const n={done:0,start:0,ncr:0,meas:0}; const touched={};
+  const n={done:0,start:0,ncr:0,meas:0}; const touched={}; const zlog={};
   rows.forEach(function(r){
+    (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(r.sender?' — '+r.sender:''));
     const s=r.x&&r.x.s;
     if(s){
       r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=r.pass; n.meas++; } });
@@ -11025,6 +11101,7 @@ function ziApply(){
     }
     r.o.updatedAt=new Date().toISOString(); touched[r.o.id]=1;
   });
+  Object.keys(zlog).forEach(function(id){ const o=(DATA.orders||[]).find(function(x){ return x&&x.id===id; }); logOrderChange(o, zlog[id], 'Zalo'); });
   save();
   ZI.rows=null; ZI.text='';
   ziRender();

@@ -10813,20 +10813,24 @@ function ncrPickStage(i){
    Thợ báo trong nhóm Zalo theo mẫu:  #<mã đơn> <công đoạn> <xong | bắt đầu | lỗi …> [đo <số đo theo thứ tự trên phiếu>]
    Điều phối (hoặc trợ lý tự động) copy tin trong nhóm → dán vào đây → app đọc ra từng việc → xem lại → Áp dụng.
    Không đoán bừa: đơn không tìm thấy, công đoạn không rõ, hàng nhập thiếu số đo → để nguyên, đánh dấu cho người xem. */
-const ZI_MAU='📌 MẪU BÁO CÁO CÔNG ĐOẠN — mỗi công đoạn 1 tin, gửi ảnh ngay sau tin\n'
-  +'#<mã đơn> <công đoạn> <xong | bắt đầu | lỗi …> [đo <các số đo theo thứ tự trên phiếu>]\n'
+const ZI_MAU='📌 MẪU BÁO CÁO ZALO (bắt buộc từ 14/12/2026) — mỗi việc 1 dòng, ảnh gửi ngay sau tin\n'
+  +'#<số đơn> <công đoạn> <BĐ | XONG | LỖI | CHỜ> <SL đạt/tổng> [đo <số đo>] [ghi chú]\n'
   +'Ví dụ:\n'
-  +'#195 tiện xong đo 42.01 12.02\n'
-  +'#183 cắt dây bắt đầu\n'
-  +'#190 phay lỗi rãnh then lệch 0.2\n'
-  +'• Mã đơn = số in trên phiếu gia công (vd 195). Công đoạn ghi chữ cái (A, B, C…) hoặc tên (tiện, phay, cắt dây, xọc then…).\n'
-  +'• Số đo ghi đúng thứ tự kích thước trên phiếu đo. Kích thước không đạt thì ghi thêm "không đạt".\n'
-  +'• Không có # và mã đơn thì app không nhận được tin.';
+  +'#295 tiện BĐ\n'
+  +'#295 tiện xong 2/2 đo 40.01 39.99\n'
+  +'#294 khoan taro xong 3/5   (xong một phần — app giữ công đoạn đang làm)\n'
+  +'#281 phay lỗi 1/4 rãnh then lệch 0.2\n'
+  +'#290 cắt dây chờ phôi\n'
+  +'• Số đơn = ô vàng "Báo cáo Zalo ghi #…" trên phiếu (3 số cuối mã đơn). Đơn có chi tiết con: #295.2 = chi tiết số 2.\n'
+  +'• Công đoạn: tiện (A), phay (B), cắt dây (C), khoan taro (P), xọc then, cân bằng (V), QC (K)…\n'
+  +'• SL ghi dạng đạt/tổng (2/5). Số đo ghi đúng thứ tự trên phiếu đo; kích thước không đạt ghi thêm "không đạt".\n'
+  +'• Không có # + số đơn thì app không nhận được tin.';
 let ZI=null;
 const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish)( |$|[.,!])/;
 const ZI_START=/(^| )(bat dau|bd|dang lam|dang chay|dang gia cong|start)( |$|[.,!])/;
 const ZI_BAD=/(^| )(loi|hu|hong|ncr|sai|qua cot|khong dat|ko dat|k dat|phe)( |$|[.,!])/;
 const ZI_FAIL=/(khong dat|ko dat|k dat)/;
+const ZI_WAIT=/(^| )(cho|tam dung|dung may|hu may|thieu phoi|het phoi)( |$|[.,!])/;   // "chờ phôi / chờ bản vẽ / dừng máy…" → ghi nhật ký, không đổi trạng thái
 function ziPad(n){ return String(n).padStart(2,'0'); }
 function ziAddDays(s,n){ const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return ymdLocal(d); }
 function ziFindOrder(tok){
@@ -10886,8 +10890,14 @@ function ziParseSeg(seg, raw, date, sender){
   const bad=ZI_BAD.test(n2), done=ZI_DONE.test(n) && !/chua (xong|hoan thanh|hoan tat)/.test(n), start=ZI_START.test(n);
   const dm=n.match(/(?:^| )(?:do|kq|ket qua|so do)(?: |:)+(.*)$/);
   const nums=dm ? (dm[1].match(/\d+(?:[.,]\d+)?/g)||[]).map(function(v){ return v.replace(',','.'); }) : [];
-  r.act = bad ? 'ncr' : (done ? 'done' : (start ? 'start' : (nums.length ? 'meas' : '')));
-  if(!r.act){ r.err='Không rõ việc — tin cần có "xong", "bắt đầu", "lỗi…" hoặc "đo …"'; r.on=false; return r; }
+  // SL đạt/tổng (vd "xong 3/5") — chỉ tìm phần TRƯỚC chữ "đo"
+  const qm=(dm ? n.slice(0, dm.index) : n).match(/(?:^| )(?:sl\s*)?(\d+)\s*\/\s*(\d+)(?= |$|[.,;])/);
+  if(qm){ r.qty={ok:+qm[1], total:+qm[2]}; }
+  const wait=!done && !bad && ZI_WAIT.test(n);
+  r.act = bad ? 'ncr' : (done ? 'done' : (start ? 'start' : (wait ? 'wait' : (nums.length ? 'meas' : ''))));
+  if(!r.act){ r.err='Không rõ việc — tin cần có "BĐ", "xong", "lỗi…", "chờ…" hoặc "đo …"'; r.on=false; return r; }
+  if(r.act==='done' && r.qty && r.qty.total>0 && r.qty.ok<r.qty.total){ r.act='start'; r.notes.push('Xong một phần '+r.qty.ok+'/'+r.qty.total+' — công đoạn vẫn để ĐANG LÀM'); }
+  if(r.qty) r.notes.push('SL '+r.qty.ok+'/'+r.qty.total);
   if(ZI_FAIL.test(n)) r.pass='fail';
   const ps=ziPickStage(f.o, f.item, n, r.act); r.x=ps.x;
   if(!r.x && r.act!=='ncr'){ r.err=ps.note; r.on=false; return r; }
@@ -10958,7 +10968,7 @@ function ziRead(){
   ZI.rows=ziParse(ZI.text, ZI.date); ziRender();
 }
 function ziToggle(i,on){ if(ZI&&ZI.rows&&ZI.rows[i]) ZI.rows[i].on=on; ziRender(true); }
-const ZI_ACT={done:['✓ Báo xong','#16a34a'], start:['▶ Bắt đầu','#d97706'], ncr:['⚠ Tạo NCR','#b91c1c'], meas:['📐 Ghi số đo','#0369a1']};
+const ZI_ACT={done:['✓ Báo xong','#16a34a'], start:['▶ Bắt đầu','#d97706'], ncr:['⚠ Tạo NCR','#b91c1c'], meas:['📐 Ghi số đo','#0369a1'], wait:['⏸ Đang chờ','#64748b']};
 function ziRender(keepText){
   const el=document.getElementById('ziBody'); if(!el||!ZI) return;
   const rows=ZI.rows||[], okN=rows.filter(function(r){ return r.on&&!r.err; }).length;
@@ -11002,7 +11012,9 @@ function ziApply(){
       r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=r.pass; n.meas++; } });
       if(r.act==='done' && stageState(s)!=='done'){ s.status='done'; s.doneDate=r.date; if(!s.startDate) s.startDate=r.date; n.done++; }
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
-      s.reports=(s.reports||[]).concat([{date:r.date, by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', at:new Date().toISOString()}]).slice(-12);
+      if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;
+      if(r.act==='wait') n.wait=(n.wait||0)+1;
+      s.reports=(s.reports||[]).concat([{date:r.date, by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', act:r.act, qty:r.qty||null, at:new Date().toISOString()}]).slice(-12);
     }
     if(r.act==='ncr'){
       DATA.ncrRecords=DATA.ncrRecords||[];

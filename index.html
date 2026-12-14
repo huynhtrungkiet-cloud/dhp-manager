@@ -461,6 +461,12 @@ function gateCheck(){
           <option value="cncprog">Lập trình phay CNC</option>
           <option value="wireprog">Lập trình máy cắt dây</option>
         </optgroup>
+        <optgroup label="Điều phối / gia công ngoài (chọn đơn bên dưới nếu có)">
+          <option value="drawsend">In / gửi bản vẽ & thông tin đơn cho thợ</option>
+          <option value="ossend">Gửi hàng + bản vẽ / thông tin cho gia công ngoài</option>
+          <option value="osrecv">Nhận hàng gia công ngoài về + kiểm</option>
+          <option value="dispatch">Điều phối — phát việc, cập nhật tiến độ app</option>
+        </optgroup>
         <optgroup label="Phụ trợ">
           <option value="warehouse">Phụ trợ kho — tư vấn mã / tên theo mã cũ</option>
           <option value="other">Khác (tự ghi chú)</option>
@@ -526,7 +532,7 @@ function gateCheck(){
     </div>
     <div class="row2">
       <div class="field"><label>Loại</label>
-        <select id="st_type">
+        <select id="st_type" onchange="renderStaffTasksField(null, true)">
           <option value="internal">Nhân sự nội bộ (xưởng)</option>
           <option value="outsource">Đối tác outsource</option>
         </select>
@@ -537,6 +543,7 @@ function gateCheck(){
       </div>
     </div>
     <div class="field"><label>Ghi chú / tổ (tùy chọn)</label><input id="st_role" placeholder="VD: Tổ tiện · phụ trách máy CNC..."></div>
+    <div class="field" id="st_tasks_field"><label>🛠 Việc đảm nhận <span class="muted small">(app dùng để tự gán việc, dự báo và gợi ý việc điều phối — tick những việc người này làm)</span></label><div id="st_tasks" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px"></div></div>
     <div class="field"><label><input type="checkbox" id="st_active" style="width:auto;display:inline-block;margin-right:6px" checked> Hiển thị trên lịch phân công</label></div>
     <div class="toolbar" style="justify-content:flex-end">
       <button class="ghost" onclick="closeModal('modalStaffEdit')">Hủy</button>
@@ -1383,6 +1390,10 @@ const ASSIGN_KINDS = {
   fives:     {code:'5S',    label:'Vệ sinh 5S — ngăn nắp máy/khu vực', color:'#22C55E'},
   toolcal:   {code:'DCĐ',   label:'Kiểm / hiệu chuẩn dụng cụ đo',      color:'#F59E0B'},
   maint:     {code:'BT',    label:'Bảo trì / bảo dưỡng máy',           color:'#F97316'},
+  drawsend:  {code:'GỬI-BV', label:'In / gửi bản vẽ & thông tin đơn cho thợ', color:'#8B5CF6'},
+  ossend:    {code:'GỬI-GCN',label:'Gửi hàng + bản vẽ / thông tin cho gia công ngoài', color:'#EA580C'},
+  osrecv:    {code:'NHẬN-GCN',label:'Nhận hàng gia công ngoài về + kiểm', color:'#0D9488'},
+  dispatch:  {code:'ĐP',    label:'Điều phối — phát việc, cập nhật tiến độ app', color:'#475569'},
   available: {code:'A',     label:'Có mặt — chờ việc',  color:'#9CA3AF'},
   leave:     {code:'AL',    label:'Nghỉ phép',          color:'#93C5FD'},
   training:  {code:'TRAIN', label:'Đào tạo',            color:'#FB923C'},
@@ -1876,11 +1887,12 @@ function jobInfo(a){
     };
   }
   const k = ASSIGN_KINDS[a.kind] || ASSIGN_KINDS.other;
+  const ko = a.orderId ? (DATA.orders||[]).find(o=>o.id===a.orderId) : null;   // việc điều phối gắn đơn
   return {
     shortCode: k.code, color: k.color,
-    label: k.label,
-    sub: `${a.hours||8}h${a.note?' · '+a.note:''}`,
-    title: `${k.label}${a.note?' — '+a.note:''}`,
+    label: k.label + (ko?' — '+ko.code:''),
+    sub: `${a.hours||8}h${ko?' · '+truncate(ko.name||'',40):''}${a.note?' · '+a.note:''}`,
+    title: `${k.label}${ko?'\nĐơn: '+ko.code+' — '+(ko.name||''):''}${a.note?'\n'+a.note:''}`,
   };
 }
 // HTML danh sách rút gọn xếp chồng trong 1 ô lịch — mỗi việc 1 dòng nhỏ màu riêng
@@ -2439,8 +2451,8 @@ function openAssignModal(staffId, dateStr, assignId){
   openModal('modalAssign');
 }
 function toggleAssignOrderField(){
-  const isOrder = document.getElementById('as_kind').value==='order';
-  document.getElementById('as_order_field').style.display = isOrder ? 'block' : 'none';
+  const kd = document.getElementById('as_kind').value, isOrder = kd==='order';
+  document.getElementById('as_order_field').style.display = (isOrder || (COORD_KINDS[kd] && kd!=='dispatch')) ? 'block' : 'none';
   document.getElementById('as_stage_field').style.display = isOrder ? 'block' : 'none';
 }
 function saveAssign(){
@@ -2451,19 +2463,21 @@ function saveAssign(){
   if(kind==='order'){
     orderId = document.getElementById('as_order').value;
     if(!orderId){ alert('Vui lòng chọn đơn hàng cho việc này (hoặc chọn loại công việc khác như Nghỉ phép / Đào tạo...).'); return; }
+  } else if(COORD_KINDS[kind] && kind!=='dispatch'){
+    orderId = document.getElementById('as_order').value || '';   // việc điều phối: gắn đơn nếu có
   }
   const id = document.getElementById('as_id').value;
   const rec = {
     id: id || uid('PC','assign'),
     staffId, date, kind,
-    orderId: kind==='order' ? orderId : '',
+    orderId: orderId,
     stage: kind==='order' ? document.getElementById('as_stage').value : '',
     hours: parseFloat(document.getElementById('as_hours').value) || 8,
     note: document.getElementById('as_note').value.trim(),
     updatedAt: new Date().toISOString(),
   };
   const idx = DATA.assignments.findIndex(x=>x.id===rec.id);
-  if(idx>=0){ rec.createdAt = DATA.assignments[idx].createdAt; DATA.assignments[idx] = rec; }
+  if(idx>=0){ rec.createdAt = DATA.assignments[idx].createdAt; if(DATA.assignments[idx].stageRef && DATA.assignments[idx].kind===kind && DATA.assignments[idx].orderId===orderId) rec.stageRef=DATA.assignments[idx].stageRef; DATA.assignments[idx] = rec; }
   else { rec.createdAt = new Date().toISOString(); DATA.assignments.push(rec); }
   save();
   closeModal('modalAssign');
@@ -2495,14 +2509,15 @@ function renderStaffList(){
       <td>${esc(s.badge||'—')}</td>
       <td><b>${esc(s.name)}</b></td>
       <td>${s.type==='outsource' ? '<span class="badge-out">OUTSOURCE</span>' : 'Nội bộ'}</td>
-      <td class="small">${esc(s.role||'—')}</td>
+      <td class="small">${esc(s.role||'—')}${staffTasks(s).length?`<div style="margin-top:2px;line-height:1.6">${staffTasks(s).map(k=>`<span style="display:inline-block;font-size:10px;background:#eef2ff;color:#3730a3;border-radius:4px;padding:0 5px;margin:0 3px 0 0">${esc(staffTaskLabel(k))}</span>`).join('')}${Array.isArray(s.tasks)?'':' <span class="muted" style="font-size:10px">(mặc định theo vai trò)</span>'}</div>`:''}</td>
       <td>${s.active!==false ? '<span class="pill" style="background:var(--st-done)">Đang hiện</span>' : '<span class="pill" style="background:var(--st-new)">Đã ẩn</span>'}</td>
       <td class="actions"><a onclick="openStaffEdit('${s.id}')">Sửa</a><a onclick="deleteStaff('${s.id}')" style="color:var(--st-late)">Xóa</a></td>
     </tr>`).join('')}
   </tbody></table>`;
 }
 function onOrgRolePick(){ const k=document.getElementById('st_orgrole').value; const r=ORG_ROLES.find(x=>x.k===k); const d=document.getElementById('st_orgdesc'); if(d) d.textContent=r?r.desc:'';
-  if(k==='outsource') document.getElementById('st_type').value='outsource'; else if(k) { const tp=document.getElementById('st_type'); if(tp.value==='outsource') tp.value='internal'; } }
+  if(k==='outsource') document.getElementById('st_type').value='outsource'; else if(k) { const tp=document.getElementById('st_type'); if(tp.value==='outsource') tp.value='internal'; }
+  if(document.getElementById('st_tasks') && document.getElementById('st_tasks').children.length) renderStaffTasksField(null, true); }
 function openStaffEdit(id){
   document.getElementById('st_id').value = id||'';
   const sel=document.getElementById('st_orgrole'); sel.innerHTML='<option value="">— Chọn vai trò —</option>'+ORG_ROLES.map(r=>`<option value="${r.k}">${esc(r.n)}</option>`).join('');
@@ -2525,6 +2540,7 @@ function openStaffEdit(id){
     document.getElementById('st_active').checked = true;
   }
   onOrgRolePick();
+  renderStaffTasksField(id ? DATA.staff.find(x=>x.id===id) : null);
   openModal('modalStaffEdit');
 }
 function saveStaff(){
@@ -2541,8 +2557,10 @@ function saveStaff(){
     role: document.getElementById('st_role').value.trim() || orgRoleName(document.getElementById('st_orgrole').value),
     active: document.getElementById('st_active').checked,
   };
+  if(rec.type!=='outsource') rec.tasks = readStaffTasksField();
   const idx = DATA.staff.findIndex(x=>x.id===rec.id);
-  if(idx>=0) DATA.staff[idx]=rec; else DATA.staff.push(rec);
+  if(idx>=0) DATA.staff[idx]=Object.assign({}, DATA.staff[idx], rec); else DATA.staff.push(rec);   // giữ các trường khác (isAI…)
+  if(rec.type==='outsource' && idx>=0) delete DATA.staff[idx].tasks;
   closeModal('modalStaffEdit');
   save();
   renderStaffList();
@@ -5075,12 +5093,17 @@ function shopForecast(){
   // tay nghề: công đoạn (mã) → thợ nội bộ hay làm
   const skill={};
   (DATA.orders||[]).forEach(o=>{ if(!o) return; orderAllStages(o).forEach(z=>{ const s=z.s; if(s&&s.code&&inhSet[s.assignee]){ const m=skill[s.code]=skill[s.code]||{}; m[s.assignee]=(m[s.assignee]||0)+1; } }); });
-  const skilled=code=>{ const m=skill[code]; const L=m?Object.keys(m).sort((a,b)=>m[b]-m[a]):[]; return L.length?L:inh.map(s=>s.id); };
+  const skilled=code=>{ const m=skill[code]; const L=m?Object.keys(m).sort((a,b)=>m[b]-m[a]):[];
+    inh.forEach(s=>{ if(staffTasks(s).includes(paCodeKey(code)) && !L.includes(s.id)) L.push(s.id); });   // + người khai "việc đảm nhận"
+    return L.length?L:inh.map(s=>s.id); };
+  // giờ việc điều phối app gợi ý (chưa lên lịch) cũng chiếm giờ của người điều phối
+  const coordH={}; try{ coordSuggestions(T, addDaysStr(T,10)).forEach(x=>{ if(x.staffId){ const k=x.staffId+'|'+x.date; coordH[k]=(coordH[k]||0)+x.hours; } }); }catch(e){}
   // sức chứa từng người từng ngày (trừ nghỉ phép + việc khác không phải đơn)
   const capMemo={};
   const cap=(sid,ds)=>{ const k=sid+'|'+ds; if(capMemo[k]!=null) return capMemo[k];
     let c=0; try{ const L=staffDayLoad(sid, ds); c=L.cap;
       assignmentsForCell(sid, ds).forEach(a=>{ if(a.kind!=='order' && !WL_IDLE_KINDS[a.kind] && !WL_OFF_KINDS[a.kind]) c-=(parseFloat(a.hours)||0); }); }catch(e){ c=new Date(ds+'T00:00:00').getDay()===0?0:HOURS_PER_DAY; }
+    c-=coordH[k]||0;
     return capMemo[k]=Math.max(0,c); };
   const used={}; const free=(sid,ds)=>cap(sid,ds)-(used[sid+'|'+ds]||0);
   const take=(sid,ds,h)=>{ used[sid+'|'+ds]=(used[sid+'|'+ds]||0)+h; };
@@ -5132,6 +5155,140 @@ function shopForecast(){
   return res;
 }
 function aiFinishDate(o){ const r=o&&shopForecast().byOrder[o.id]; return r&&r.date ? r.date : null; }
+/* ==========================================================================================
+   🛠 VIỆC ĐẢM NHẬN + 🧭 VIỆC ĐIỀU PHỐI — thêm 14-12-2026 theo yêu cầu Kiet
+   - Mỗi người nội bộ khai "việc đảm nhận" (s.tasks): mã công đoạn (C cắt dây, P khoan taro…)
+     + việc điều phối (gửi bản vẽ, gửi/nhận hàng gia công ngoài, điều phối).
+     Người vai trò Điều phối chưa khai → mặc định C, P + các việc điều phối (anh Tuấn Kiệt).
+   - App tự GỢI Ý việc điều phối 1 tuần tới từ lịch công đoạn: gửi hàng + bản vẽ cho đối tác
+     ngoài trước ngày bắt đầu, nhận hàng về ở ngày kết thúc, in/gửi bản vẽ khi đơn bắt đầu
+     gia công trong xưởng. Bấm ➕ để đưa lên lịch (kind = drawsend / ossend / osrecv).
+   ========================================================================================== */
+const COORD_KINDS = {drawsend:1, ossend:1, osrecv:1, dispatch:1};
+const COORD_DEFAULT_TASKS = ['C','P','drawsend','ossend','osrecv','dispatch'];
+function staffTaskGroups(){
+  return [
+    {g:'Công đoạn gia công', items: STAGE_PRESETS.filter(p=>!/^[LNX]$/.test(p.c)).map(p=>({k:p.c, n:p.c+' · '+p.n}))},
+    {g:'Kỹ thuật / lập trình', items: ['design','wiredraw','cncprog','wireprog'].map(k=>({k, n:ASSIGN_KINDS[k].label}))},
+    {g:'Điều phối / gia công ngoài', items: Object.keys(COORD_KINDS).map(k=>({k, n:ASSIGN_KINDS[k].label}))},
+  ];
+}
+function staffTasks(s){
+  if(typeof s==='string') s=(DATA.staff||[]).find(x=>x&&x.id===s);
+  if(!s || s.type==='outsource' || isAiStaff(s)) return [];
+  if(Array.isArray(s.tasks)) return s.tasks;
+  return s.orgRole==='coordinator' ? COORD_DEFAULT_TASKS.slice() : [];
+}
+function staffTaskLabel(k){ const p=STAGE_PRESETS.find(x=>x.c===k); if(p) return p.c+' '+p.n; const a=ASSIGN_KINDS[k]; return a?a.code:k; }
+function renderStaffTasksField(s, keep){
+  const box=document.getElementById('st_tasks'); if(!box) return;
+  const byRole=()=>staffTasks({type:document.getElementById('st_type').value, orgRole:document.getElementById('st_orgrole').value});
+  let cur;
+  if(keep && box.children.length){   // đổi loại / vai trò: giữ những gì đã tick; người mới chưa tick gì → lấy mặc định theo vai trò
+    cur=new Set(readStaffTasksField());
+    if(!cur.size && !document.getElementById('st_id').value) cur=new Set(byRole());
+  } else cur=new Set(s ? staffTasks(s) : byRole());
+  box.innerHTML=staffTaskGroups().map(G=>`<div style="margin:2px 0 5px"><div class="muted small" style="font-weight:700">${esc(G.g)}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 10px">${G.items.map(it=>`<label style="font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin:0"><input type="checkbox" class="st_task" value="${esc(it.k)}" ${cur.has(it.k)?'checked':''} style="width:auto;margin:0">${esc(it.n)}</label>`).join('')}</div></div>`).join('');
+  const f=document.getElementById('st_tasks_field'); if(f) f.style.display=(document.getElementById('st_type').value==='outsource' || isAiStaff({name:document.getElementById('st_name').value}))?'none':'block';
+}
+function readStaffTasksField(){ return [...document.querySelectorAll('#st_tasks .st_task')].filter(x=>x.checked).map(x=>x.value); }
+
+// Người đảm nhận 1 loại việc điều phối: người nội bộ (không phải AI) có khai việc đó
+function coordOwner(kind){
+  return (DATA.staff||[]).find(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s) && staffTasks(s).includes(kind)) || null;
+}
+function stageIsOut(s, outSet){
+  if(!s) return false;
+  if(s.assignee) return !!outSet[s.assignee];
+  return !!(s.location && !/ck\s*368|n[oộ]i\s*b[oộ]/i.test(s.location));
+}
+// Gợi ý việc điều phối trong khoảng [from, to] (chưa có trên lịch)
+let _coordLast = [];
+function coordSuggestions(from, to){
+  const T=todayStr(); from=from||T; to=to||addDaysStr(T,8);
+  const outSet={}; (DATA.staff||[]).forEach(s=>{ if(s && s.type==='outsource') outSet[s.id]=1; });
+  const res=[];
+  const onCal=(kind, oid, sid)=>(DATA.assignments||[]).some(a=>a && a.kind===kind && a.orderId===oid && (!a.stageRef || !sid || a.stageRef===sid));
+  const fixDay=d=>new Date(d+'T00:00:00').getDay()===0 ? nextWorkDay(d) : d;
+  const push=(kind, o, s, d, hours, note)=>{
+    let late=false; if(d<T){ d=T; late=true; } d=fixDay(d);
+    if(d<from || d>to) return;
+    if(onCal(kind, o.id, s&&s.id)) return;
+    const who=coordOwner(kind);
+    res.push({kind, orderId:o.id, stageRef:s?s.id:'', date:d, hours, note, staffId:who?who.id:'', late});
+  };
+  (DATA.orders||[]).forEach(o=>{
+    if(!o || o.status==='delivered' || o.status==='hold') return;
+    const all=orderAllStages(o);
+    if(!all.length) return;
+    // nhóm theo chi tiết để biết công đoạn trước đã xong chưa
+    const hosts={}; all.forEach(z=>{ (hosts[z.it]=hosts[z.it]||[]).push(z.s); });
+    Object.keys(hosts).forEach(hk=>{
+      const L=hosts[hk];
+      L.forEach((s,i)=>{
+        if(stageState(s)==='done') return;
+        if(!stageIsOut(s, outSet)) return;
+        const partner=s.assignee?staffName(s.assignee):(s.location||'đối tác ngoài');
+        const what=(s.code||'')+' '+(s.name||'')+(hk?' · '+truncate(hk,30):'');
+        if(s.status==='doing'){
+          const end=normDate(s.endDate)||stageEndDate(s);
+          if(end) push('osrecv', o, s, end, 0.5, `Nhận ${what} từ ${partner} — kiểm SL, kích thước, báo Zalo`);
+        } else {
+          const prevDone=L.slice(0,i).every(x=>stageState(x)==='done');
+          const d=normDate(s.startDate) || (prevDone ? T : '');
+          if(d) push('ossend', o, s, d, 0.5, `Gửi ${what} → ${partner}: hàng/phôi + bản vẽ + SL, vật liệu, yêu cầu, ngày cần`);
+        }
+      });
+    });
+    // in / gửi bản vẽ khi đơn bắt đầu gia công trong xưởng (chưa công đoạn nào chạy)
+    if(!all.some(z=>z.s.status==='doing' || stageState(z.s)==='done')){
+      const first=all.map(z=>z.s).filter(s=>!stageIsOut(s, outSet) && normDate(s.startDate)).sort((a,b)=>normDate(a.startDate).localeCompare(normDate(b.startDate)))[0];
+      if(first) push('drawsend', o, null, normDate(first.startDate), 0.25, `In bản vẽ + phiếu đơn, giao ${first.assignee?staffName(first.assignee):'thợ'} (${(first.code||'')+' '+(first.name||'')})`);
+    }
+  });
+  res.sort((a,b)=>a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
+  return res;
+}
+function coordToAssign(x){
+  const now=new Date().toISOString();
+  return {id:uid('PC','assign'), staffId:x.staffId, date:x.date, kind:x.kind, orderId:x.orderId, stage:'', stageRef:x.stageRef||'',
+    hours:x.hours, note:x.note, createdAt:now, updatedAt:now, by:(typeof currentActor==='function'?currentActor():'')};
+}
+function coordAdd(i){
+  if(!requireEdit()) return;
+  const x=_coordLast[i]; if(!x) return;
+  if(!x.staffId){ alert('Chưa có ai khai việc "'+ASSIGN_KINDS[x.kind].label+'" — vào Quản lý nhân sự, tick việc đảm nhận cho người điều phối.'); return; }
+  DATA.assignments=DATA.assignments||[]; DATA.assignments.push(coordToAssign(x));
+  save(); renderGrid();
+}
+function coordAddAll(){
+  if(!requireEdit()) return;
+  const L=_coordLast.filter(x=>x.staffId); if(!L.length) return;
+  DATA.assignments=DATA.assignments||[]; L.forEach(x=>DATA.assignments.push(coordToAssign(x)));
+  save(); renderGrid();
+}
+function coordPanelHtml(){
+  const T=todayStr(); let last=T; for(let i=0;i<5;i++) last=nextWorkDay(last);
+  const L=_coordLast=coordSuggestions(T, last);
+  const owners=[...new Set(L.map(x=>x.staffId).filter(Boolean))].map(staffName);
+  const noOwner=L.filter(x=>!x.staffId).length;
+  const head=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 6px">
+      <b style="font-size:13px">🧭 Việc điều phối 1 tuần tới — app gợi ý${owners.length?' cho '+esc(owners.join(', ')):''}</b>
+      <span class="small muted">gửi hàng + bản vẽ cho gia công ngoài, nhận hàng về, in bản vẽ khi đơn bắt đầu</span>
+      ${L.some(x=>x.staffId)?`<button class="ghost sm" onclick="coordAddAll()">➕ Đưa tất cả lên lịch (${L.filter(x=>x.staffId).length})</button>`:''}
+    </div>`;
+  if(!L.length) return head+`<div class="small muted">Không có việc gửi / nhận gia công ngoài hay in bản vẽ nào sắp tới (hoặc đã có trên lịch).</div>`;
+  return head+`${noOwner?`<div class="small" style="color:#B45309;margin-bottom:4px">⚠ ${noOwner} việc chưa có người đảm nhận — vào 👥 Quản lý nhân sự, tick “việc đảm nhận” cho người điều phối.</div>`:''}
+    <table class="st-tb" data-tf="off" data-tc="off" style="width:100%;font-size:12px"><thead><tr><th style="width:110px">Ngày</th><th style="width:90px">Việc</th><th style="width:150px">Đơn</th><th>Nội dung</th><th style="width:130px">Người</th><th style="width:44px">Giờ</th><th style="width:70px"></th></tr></thead><tbody>
+    ${L.map((x,i)=>{ const o=(DATA.orders||[]).find(z=>z.id===x.orderId)||{}; const k=ASSIGN_KINDS[x.kind];
+      return `<tr><td>${esc(dayLabelVi(x.date))}${x.late?' <b style="color:var(--st-late)" title="Lẽ ra phải làm trước hôm nay">⚠ trễ</b>':''}</td>
+        <td><span class="jobchip" style="background:${k.color};display:inline-block">${esc(k.code)}</span></td>
+        <td><a onclick="openOrderView('${o.id}')" style="cursor:pointer;font-weight:700">${esc(o.code||'?')}</a><div class="muted" style="font-size:10.5px">${esc(truncate(o.name||'',30))}</div></td>
+        <td>${esc(x.note)}</td><td>${x.staffId?esc(staffName(x.staffId)):'<span style="color:#B45309">chưa có</span>'}</td><td>${x.hours}h</td>
+        <td>${x.staffId?`<button class="ghost sm" onclick="coordAdd(${i})">➕ Lịch</button>`:''}</td></tr>`; }).join('')}
+    </tbody></table>`;
+}
 function finishBuckets(){
   const today=todayStr(), next=nextWorkDay(today);
   const B={today:[], next:[], stale:[], today_ds:today, next_ds:next};
@@ -5217,6 +5374,7 @@ function finishPanelHtml(){
         ${none.length?`<span style="color:#B45309">⚠ ${none.length} đơn chưa ước được (chưa khai công đoạn): ${none.slice(0,15).map(x=>`<a onclick="openOrderModal('${x.o.id}')" style="cursor:pointer;color:#B45309;font-weight:700">${esc(x.o.code)}</a>`).join(', ')}${none.length>15?' …':''}</span>`:''}
       </div>
       ${fcShowLater&&later.length?`<div style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px">${later.map(x=>`<div><div class="small" style="font-weight:700;color:#475569">🤖 ${esc(fmtDate(x.d))}</div>${fcCardHtml(x.o,x.d)}</div>`).join('')}</div>`:''}
+      ${coordPanelHtml()}
       ${B.stale.length?`<div class="small" style="margin-top:8px;color:#B45309">⟳ <b>${B.stale.length} đơn có lịch công đoạn đã trôi qua</b> mà chưa xong: ${B.stale.slice(0,12).map(x=>`<a onclick="openOrderModal('${x.o.id}')" style="cursor:pointer;color:#B45309;font-weight:700">${esc(x.o.code)}</a>`).join(', ')}${B.stale.length>12?' …':''} — mở đơn, khai lại ngày công đoạn (dự báo AI ở trên đã tính lại từ hôm nay).</div>`:''}
     </div>`;
 }
@@ -5234,8 +5392,11 @@ function printDailyJobs(ds){
         return {o, st, it, a, h:(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):HOURS_PER_DAY, last};
       }
       const k=ASSIGN_KINDS[a.kind]||ASSIGN_KINDS.other;
-      return {other:k.label, a, h:(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):0, off:isOff(a.kind)};
+      const ko=a.orderId?(DATA.orders||[]).find(o=>o.id===a.orderId):null;
+      return {other:k.label+(ko?' — '+ko.code+' · '+truncate(ko.name||'',40):''), a, h:(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):0, off:isOff(a.kind)};
     });
+    // việc điều phối app gợi ý cho ngày này (chưa đưa lên lịch)
+    coordSuggestions(ds, ds).filter(x=>x.staffId===s.id).forEach(x=>{ const ko=(DATA.orders||[]).find(o=>o.id===x.orderId); rows.push({other:'🧭 '+ASSIGN_KINDS[x.kind].label+(ko?' — '+ko.code:'')+' (app gợi ý)', a:{note:x.note}, h:x.hours}); });
     const h=rows.filter(r=>!r.off).reduce((t,r)=>t+r.h,0);
     return {s, rows, h:Math.round(h*10)/10, off:rows.some(r=>r.off)};
   });
@@ -6066,6 +6227,7 @@ function paOwnerOf(code){
   const t=_paOwnerCache[paCodeKey(code)]||{};
   let best='', n=0;
   Object.keys(t).forEach(function(k){ if(t[k]>n){ n=t[k]; best=k; } });
+  if(!best){ const d=(DATA.staff||[]).find(function(s){ return s && s.active!==false && staffTasks(s).includes(paCodeKey(code)); }); if(d) best=d.id; }   // chưa có lịch sử → người khai việc đảm nhận
   return {id:best, n:n};
 }
 function paStaff(id){ return (DATA.staff||[]).find(function(s){ return s && s.id===id; }) || null; }

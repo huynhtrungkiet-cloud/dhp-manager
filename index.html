@@ -712,12 +712,17 @@ function gateCheck(){
         <input id="ord_g0_note" placeholder="Ghi chú / feedback phòng ban (nếu thiếu)">
       </div>
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-        <input id="ord_g0_ref" placeholder="🔗 Tham chiếu catalogue (link Drive / ảnh snip)" style="flex:1;min-width:200px">
+        <input id="ord_g0_ref" oninput="renderG0Refs()" placeholder="🔗 Tham chiếu: link bản vẽ / mail đơn / trang catalogue (nhiều link cách nhau dấu cách)" style="flex:1;min-width:200px">
         <button type="button" class="ghost sm" onclick="g0FeedbackOk()" id="g0OkBtn" style="border-color:#16A34A;color:#15803D" title="Thông tin đã đủ — KHÔNG cần gửi mail. Mở cho chia công đoạn (G2).">✅ Thông tin đã OK (cho gia công)</button>
         <button type="button" class="ghost sm" onclick="g0SendFeedbackMail()" style="border-color:#0EA5E9;color:#0369a1" title="Thông tin CHƯA rõ — gửi mail Sale/KT xin bổ sung. KHÔNG mở G2 cho tới khi OK.">✉ Chưa rõ — gửi mail Sale/KT</button>
         <button type="button" class="ghost sm" onclick="printIntakeSheet(document.getElementById('ord_id').value)" title="In phiếu kiểm đầu vào để ký + chụp đính lại app">🖨 In phiếu G1</button>
         <a class="small" style="color:#64748b;cursor:pointer" onclick="setFeedbackEmails()" title="Cấu hình email người nhận feedback">⚙ email nhận</a>
         <span id="g0OkBadge" class="small" style="font-weight:700"></span>
+      </div>
+      <div id="ord_g0_ref_links"></div>
+      <div class="small" style="margin-top:8px;background:#fff;border:1px solid #fde68a;border-radius:8px;padding:6px 9px;max-height:180px;overflow:auto">
+        <div style="display:flex;justify-content:space-between;gap:8px"><b>📝 Nhật ký thay đổi — ai sửa (🤖 AI / 👤 người), lúc nào</b><a onclick="setActorName()" style="cursor:pointer;color:#64748b" title="Đặt tên hiển thị của bạn trong nhật ký">✎ Tên tôi</a></div>
+        <div id="ord_g0_log"></div>
       </div>
     </div>
     <div class="field" id="itemsField" style="border:1px solid #c7d2fe;border-radius:10px;padding:12px;background:#f5f7ff">
@@ -2622,6 +2627,21 @@ function orderNeedsRef(o){ return !!o && (o.orderType||'Gia công') !== 'Nội b
 function orderHasRef(o){ return !!o && !!(String(o.quoteNo||'').trim() || String(o.poNo||'').trim()); }
 function orderMissingRef(o){ return orderNeedsRef(o) && !orderHasRef(o); }
 // Chuỗi " · BG: … · PO: …" để chèn cạnh mã đơn trên phiếu in
+// Số đơn thợ ghi khi nhắn báo cáo Zalo (quy định 9/12/2026: 3 số cuối của mã đơn + công đoạn + SL)
+function ordReportKey(o){ const c=String((o&&o.code)||'').trim(); const m=c.match(/(\d+)\D*$/); return m ? m[1].slice(-3) : c; }
+// Ô MÃ ĐƠN / MÃ BÁO GIÁ / PO in to, rõ trên mọi phiếu (14-12-2026) — người làm biết đúng mã để báo cáo.
+// opt.noReport: phiếu gửi khách (chứng nhận) thì bỏ ô "báo cáo Zalo".
+function ordIdBand(o, opt){
+  if(!o) return ''; opt=opt||{};
+  const q=String(o.quoteNo||'').trim(), p=String(o.poNo||'').trim(), need=orderNeedsRef(o);
+  const miss=need?'<i class="miss">chưa có — hỏi điều phối</i>':'<i>— (đơn nội bộ)</i>';
+  return `<div class="idband${opt.noReport?' nr':''}">
+    <div><span>Mã đơn</span><b>${esc(o.code||'—')}</b></div>
+    <div><span>Mã báo giá</span><b>${q?esc(q):miss}</b></div>
+    <div><span>Mã đơn hàng KH / PO</span><b>${p?esc(p):miss}</b></div>
+    ${opt.noReport?'':`<div class="rk"><span>Báo cáo Zalo ghi</span><b>#${esc(ordReportKey(o))}</b><small>+ công đoạn + số lượng</small></div>`}
+  </div>`;
+}
 function ordRefTxt(o){ const b=[]; if(o&&o.quoteNo) b.push('BG: '+o.quoteNo); if(o&&o.poNo) b.push('PO: '+o.poNo); return b.length ? ' · '+esc(b.join(' · ')) : ''; }
 // Ô "Mã báo giá / PO" trong bảng đơn
 function quoteCellHtml(o){
@@ -3731,6 +3751,7 @@ function openOrderView(id){
       ${row('Hạn KH', ref?fmtDate(ref):'')}
       ${row('Dự kiến HT', ef? (fmtDate(ef)+(o.status!=='delivered'&&ref&&ef>ref?' <span style="color:var(--st-late);font-weight:700">⚠ trễ</span>':'')) : '')}
       ${row('Ngày giao', fmtDate(o.deliveredDate))}
+      ${row('Nhật ký thay đổi', '<div class="small" style="max-height:160px;overflow:auto">'+changeLogHtml(o,6)+'</div>')}
       ${row('Thực hiện', exec)}
       ${row('Mục tiêu', o.target?('🎯 '+esc(o.target)):'')}
       ${row('Ghi chú', o.note?esc(o.note):'')}
@@ -3850,6 +3871,15 @@ function printDoc(title, bodyHtml, win){
       .oimgs img{max-height:58mm;max-width:100%;display:block;margin:0 auto}
       .oimgs figcaption{font-size:9.5px;color:#5A6675;text-align:center;margin-top:2px}
       .oimgs .miss{font-size:11px;color:#b45309;padding:8px 10px;border-style:dashed}
+      .idband{display:grid;grid-template-columns:1fr 1.35fr 1.35fr 1.15fr;border:2px solid #173E7C;border-radius:3px;margin:2mm 0 3mm;break-inside:avoid}
+      .idband.nr{grid-template-columns:1fr 1.4fr 1.4fr}
+      .idband>div{padding:1.6mm 3mm;border-right:1px solid #173E7C;display:flex;flex-direction:column;justify-content:center;min-width:0}
+      .idband>div:last-child{border-right:0}
+      .idband span{font-size:8.6px;color:#5A6675;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+      .idband b{font-size:16px;color:#111;letter-spacing:.3px;word-break:break-all;line-height:1.25}
+      .idband i{font-size:11px;font-weight:400;color:#5A6675} .idband i.miss{color:#b91c1c;font-weight:700}
+      .idband .rk{background:#FFF7CC} .idband .rk b{color:#b91c1c;font-size:20px}
+      .idband small{font-size:9px;color:#5A6675}
       .big{font-size:22px;text-align:center;font-weight:800;margin:18px 0;letter-spacing:1px}
       .pass{color:#15803D} .fail{color:#b91c1c}
       .noprint{text-align:center;margin:10px 0 28px;font:12px Arial;color:#fff}
@@ -3883,7 +3913,7 @@ function printIntakeSheet(id){
   const ck=(on,label)=>`<tr><td style="width:30px;text-align:center;font-size:15px">${on?'☑':'☐'}</td><td>${label}</td></tr>`;
   const blank=Array.from({length:6}).map((_,i)=>`<tr><td>${i+1}</td><td></td><td></td><td></td></tr>`).join('');
   const body=`${docHeader('PHIẾU KIỂM TRA ĐẦU VÀO (CỔNG G0)')}
-    <h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra đầu vào</h1>
+    <h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra đầu vào</h1>${ordIdBand(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:110px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Hạn giao</th><td>${ref?fmtDate(ref):''}</td></tr>
@@ -3912,7 +3942,7 @@ function printQcSheet(id){
   const nPass=rowsArr.filter(r=>r.pass==='pass').length, nFail=rowsArr.filter(r=>r.pass==='fail').length;
   const res=o.qcResult==='pass'?'<span class="pass">✓ ĐẠT</span>':o.qcResult==='fail'?'<span class="fail">✕ KHÔNG ĐẠT</span>':'— Chưa kết luận —';
   const body=`${docHeader('PHIẾU KIỂM TRA CHẤT LƯỢNG CUỐI (FINAL INSPECTION REPORT)')}
-    <h1 style="text-align:center;margin-top:10px">Phiếu kiểm tra chất lượng cuối</h1>
+    <h1 style="text-align:center;margin-top:10px">Phiếu kiểm tra chất lượng cuối</h1>${ordIdBand(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:120px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Hạn KH</th><td>${ref?fmtDate(ref):''}</td></tr>
@@ -3942,7 +3972,7 @@ function printWorkOrder(id){
     ? (o.measures||[]).filter(Boolean).map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.param||'')}</td><td>${esc(m.spec||'')}</td><td></td><td></td></tr>`).join('')
     : Array.from({length:6}).map((_,i)=>`<tr><td>${i+1}</td><td></td><td></td><td></td><td></td></tr>`).join('');
   const body=`${docHeader('PHIẾU GIA CÔNG & ĐO ĐẠC')}
-    <h1 style="text-align:center;margin-top:10px">Phiếu gia công</h1>${impBannerHtml(o)}
+    <h1 style="text-align:center;margin-top:10px">Phiếu gia công</h1>${ordIdBand(o)}${impBannerHtml(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:120px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Hạn giao</th><td>${ref?fmtDate(ref):''}</td></tr></table>
@@ -3973,7 +4003,7 @@ function stageSheetHtml(o, s, itName){
     <td>${esc(c.a1||c.actual1||'')}</td><td>${esc(c.a2||c.actual2||'')}</td>
     <td class="${c.pass==='pass'?'pass':c.pass==='fail'?'fail':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':''}</td></tr>`).join('');
   return `${docHeader('PHIẾU ĐO ĐẠC CÔNG ĐOẠN')}
-    <h1 style="text-align:center;margin-top:8px">Phiếu đo đạc — Công đoạn ${esc(s.code||'')} ${esc(s.name||'')}</h1>${impBannerHtml(o)}
+    <h1 style="text-align:center;margin-top:8px">Phiếu đo đạc — Công đoạn ${esc(s.code||'')} ${esc(s.name||'')}</h1>${ordIdBand(o)}${impBannerHtml(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:110px">Khách</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${itName?' — chi tiết: '+esc(itName):''}</td></tr>
     ${outSheetWhoRows(o,s,_ox,ref)}</table>
@@ -4015,7 +4045,7 @@ function printCertificate(id){
   const o=(DATA.orders||[]).find(x=>x.id===id); if(!o) return;
   if(o.qcResult!=='pass'){ alert('Chỉ cấp chứng nhận khi QC = ĐẠT. Hãy cập nhật kết luận QC trong đơn.'); return; }
   const body=`${docHeader('CHỨNG NHẬN XUẤT XƯỞNG')}
-    <h1 style="text-align:center;margin-top:16px">Giấy chứng nhận xuất xưởng</h1>
+    <h1 style="text-align:center;margin-top:16px">Giấy chứng nhận xuất xưởng</h1>${ordIdBand(o,{noReport:true})}
     <div class="big pass">✓ ĐẠT YÊU CẦU — ĐƯỢC PHÉP XUẤT XƯỞNG</div>
     <table><tr><th style="width:140px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:140px">Khách hàng</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên sản phẩm</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
@@ -4028,6 +4058,70 @@ function printCertificate(id){
       <div><b>Giám đốc</b><div class="line">(Ký, đóng dấu)</div></div></div>`;
   printDoc('Chung nhan '+(o.code||''), body);
 }
+/* ===== AI HAY NGƯỜI — NHẬT KÝ THAY ĐỔI ĐƠN (thêm 14-12-2026) =====
+   Từ 14/12/2026 app do AI (Claude) cập nhật, HT Kiệt duyệt & sửa. Mọi lần lưu đơn / đổi trạng thái / nhập Zalo
+   ghi lại: AI hay người, lúc nào, đổi gì. Tab trình duyệt của AI tự đặt sessionStorage dhp_actor='AI'
+   (chỉ tab đó) — tab của người dùng không bị ảnh hưởng. */
+function isAiActor(){ try{ return sessionStorage.getItem('dhp_actor')==='AI'; }catch(e){ return false; } }
+function currentActor(){
+  if(isAiActor()) return 'AI';
+  let n=''; try{ n=localStorage.getItem('dhp_actor_name')||''; }catch(e){}
+  return n || ((ROLE_INFO[getRole()]||{}).name || 'Người dùng');
+}
+function setActorName(){
+  const n=prompt('Tên của bạn trong nhật ký thay đổi (vd: HT Kiệt):', (function(){ try{ return localStorage.getItem('dhp_actor_name')||''; }catch(e){ return ''; } })());
+  if(n===null) return; try{ localStorage.setItem('dhp_actor_name', n.trim()); }catch(e){} renderG0Log();
+}
+const OLOG_FIELDS = {code:'Mã đơn', quoteNo:'Mã báo giá', poNo:'PO', name:'Tên hàng', company:'Khách hàng', qty:'Số lượng', unit:'ĐVT', receivedDate:'Ngày nhận', requestedDate:'Hạn KH', dueDate:'Hạn giao', status:'Trạng thái', assignment:'Phân công', forecastDate:'Dự kiến giao', qcResult:'QC'};
+const OLOG_G0 = {drawing:'Có bản vẽ', dims:'Kích thước rõ', tol:'Dung sai', mat:'Vật liệu', qty:'SL xác nhận', checker:'Người kiểm G1', date:'Ngày kiểm G1', note:'Ghi chú G1', ref:'Tham chiếu catalogue', feedbackOk:'G1 OK'};
+function _olv(k,v){
+  if(v===true) return '✓'; if(v===false||v==null||v==='') return '—';
+  if(k==='status') return stLabel(statusByKey(v)).replace(/^\d+\.\s*/,'');
+  if(k==='assignment') return {inhouse:'Nội bộ', outsource:'Outsource', mixed:'Hỗn hợp'}[v]||v;
+  if(k==='ref'){ const n=(String(v).match(/https?:\/\//g)||[]).length; return n ? n+' link' : truncate(String(v),40); }
+  if(/Date$|^date$/.test(k)) return fmtDate(v);
+  return truncate(String(v),60);
+}
+function _ols(v){ return (v==null||v===false)?'':String(v); }
+// so đơn cũ (a) với đơn mới (b) → danh sách thay đổi dễ đọc
+function orderDiff(a, b){
+  const out=[]; a=a||{}; b=b||{};
+  Object.keys(OLOG_FIELDS).forEach(k=>{ if(k==='assignment' && (a[k]||'inhouse')===(b[k]||'inhouse')) return; if(_ols(a[k])!==_ols(b[k])) out.push(OLOG_FIELDS[k]+': '+_olv(k,a[k])+' → '+_olv(k,b[k])); });
+  const ia=a.intake||{}, ib=b.intake||{};
+  Object.keys(OLOG_G0).forEach(k=>{ if(_ols(ia[k])!==_ols(ib[k])) out.push(OLOG_G0[k]+': '+_olv(k,ia[k])+' → '+_olv(k,ib[k])); });
+  const sa={}; orderAllStages(a).forEach(z=>{ if(z.s&&z.s.id) sa[z.s.id]=z.s; });
+  orderAllStages(b).forEach(z=>{
+    const s=z.s; if(!s) return; const nm=((s.code||'')+' '+(s.name||'')).trim(); const o=s.id&&sa[s.id];
+    if(!o){ out.push('Thêm công đoạn '+nm); return; }
+    [['status','trạng thái'],['assignee','người làm'],['startDate','bắt đầu'],['endDate','kết thúc'],['hours','giờ']].forEach(([f,l])=>{
+      if(_ols(o[f])!==_ols(s[f])) out.push(nm+' — '+l+': '+(f==='assignee'?(o[f]?staffName(o[f]):'—'):_olv(f,o[f]))+' → '+(f==='assignee'?(s[f]?staffName(s[f]):'—'):_olv(f,s[f])));
+    });
+    delete sa[s.id];
+  });
+  Object.values(sa).forEach(s=>out.push('Bỏ công đoạn '+((s.code||'')+' '+(s.name||'')).trim()));
+  return out;
+}
+function logOrderChange(o, what, via){
+  if(!o || !what || !what.length) return;
+  o.changeLog=(o.changeLog||[]).concat([{at:new Date().toISOString(), by:currentActor(), ai:isAiActor(), via:via||'', what:what.slice(0,25)}]).slice(-60);
+}
+function changeLogHtml(o, n){
+  const L=((o&&o.changeLog)||[]).slice(-(n||8)).reverse();
+  if(!L.length) return '<span class="muted">Chưa có thay đổi nào được ghi (bắt đầu ghi từ 14/12/2026).</span>';
+  return L.map(e=>`<div style="padding:3px 0;border-bottom:1px dashed #fde68a"><b style="color:${e.ai?'#6d28d9':'#0f766e'}">${e.ai?'🤖 AI':'👤 '+esc(e.by||'')}</b> <span class="muted">${esc(new Date(e.at).toLocaleString('vi-VN'))}${e.via?' · '+esc(e.via):''}</span><div>${(e.what||[]).map(esc).join(' · ')}</div></div>`).join('');
+}
+function renderG0Log(){
+  const el=document.getElementById('ord_g0_log'); if(!el) return;
+  const idEl=document.getElementById('ord_id'); const id=idEl?idEl.value:'';
+  el.innerHTML=changeLogHtml((DATA.orders||[]).find(x=>x&&x.id===id), 8);
+}
+// ô "Tham chiếu catalogue": nhiều link (cách nhau dấu cách / xuống dòng / ;) → hiện thành link bấm được
+function renderG0Refs(){
+  const inp=document.getElementById('ord_g0_ref'), box=document.getElementById('ord_g0_ref_links'); if(!inp||!box) return;
+  const urls=(inp.value.match(/https?:\/\/[^\s;,]+/g)||[]);
+  box.innerHTML = urls.map((u,i)=>{ let lb=u; try{ const x=new URL(u); lb=x.hostname.replace(/^www\./,'')+(x.pathname.length>1?' …'+decodeURIComponent(x.pathname).slice(-28):''); }catch(e){}
+    return `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;margin:3px 8px 0 0;font-size:11.5px;color:#0369a1;font-weight:700">🔗 ${i+1}. ${esc(lb)}</a>`; }).join('');
+}
 // ---- Cổng G0 (kiểm tra đầu vào) ----
 const G0_KEYS = ['drawing','dims','tol','mat','qty'];
 let _g0Feedback = null;   // {ok, by, at} của lần mở form hiện tại
@@ -4038,7 +4132,7 @@ function setG0Fields(intake){
   document.getElementById('ord_g0_note').value = intake.note||'';
   document.getElementById('ord_g0_ref').value = intake.ref||'';
   _g0Feedback = intake.feedbackOk ? {ok:true, by:intake.feedbackBy||'', at:intake.feedbackAt||''} : null;
-  renderG0Badge();
+  renderG0Badge(); renderG0Refs(); renderG0Log();
 }
 function renderG0Badge(){
   const b=document.getElementById('g0OkBadge'); if(!b) return;
@@ -4259,7 +4353,7 @@ function openOrderModal(id){
   document.getElementById('ord_id').value = id||'';
   fillProdDatalist(); refreshCatalogFromCloud();  // dựng ngay từ local + kéo mã mới nhất từ cloud
   (function(){ const insp=document.getElementById('ord_inspector'); if(insp) insp.innerHTML='<option value="">— 👤 Người đo / QC —</option>'+(DATA.staff||[]).filter(s=>s&&s.active!==false).map(s=>'<option>'+esc(s.name)+'</option>').join('');
-    const chk=document.getElementById('ord_g0_checker'); if(chk) chk.innerHTML='<option value="">— 👤 Người kiểm đầu vào —</option>'+(DATA.staff||[]).filter(s=>s&&s.active!==false&&s.type!=='outsource').map(s=>'<option>'+esc(s.name)+'</option>').join(''); })();
+    const chk=document.getElementById('ord_g0_checker'); if(chk) chk.innerHTML='<option value="">— 👤 Người kiểm đầu vào —</option><option value="AI (Claude)">🤖 AI (Claude) — tự kiểm</option>'+(DATA.staff||[]).filter(s=>s&&s.active!==false&&s.type!=='outsource').map(s=>'<option>'+esc(s.name)+'</option>').join(''); })();
   const sSel = document.getElementById('ord_status');
   sSel.innerHTML = ORDER_STATUSES.map(s=>`<option value="${s.k}">${esc(s.label)}</option>`).join('');
   fillSelect(document.getElementById('ord_partner'), DATA.partners, 'name', 'name', '— Chọn đối tác —');
@@ -4453,11 +4547,14 @@ function saveOrder(){
     rec.statusHistory = DATA.orders[idx].statusHistory||[];
     if(DATA.orders[idx].status !== rec.status) rec.statusHistory.push({status:rec.status, date: todayStr()});
     rec.createdAt = DATA.orders[idx].createdAt;
+    let _before=null; try{ _before=JSON.parse(JSON.stringify(DATA.orders[idx])); }catch(e){}
     // GỘP với bản hiện tại: lúc form đang mở, máy khác có thể vừa cập nhật đơn này (vd thợ tick công đoạn)
     DATA.orders[idx] = syncMergeForm(_ordFormBase, Object.assign({}, DATA.orders[idx], rec), DATA.orders[idx]);
+    try{ logOrderChange(DATA.orders[idx], orderDiff(_before, DATA.orders[idx]), 'Sửa đơn'); }catch(e){ console.error('changeLog', e); }
   } else {
     rec.createdAt = new Date().toISOString();
     rec.statusHistory = [{status:rec.status, date: todayStr()}];
+    logOrderChange(rec, ['Tạo đơn'], 'Sửa đơn');
     DATA.orders.push(rec);
   }
   ensureCustomersFromOrders();
@@ -5022,7 +5119,7 @@ function printDailyJobs(ds){
     ${people.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.s.name)}</b></td><td>${p.rows.filter(r=>!r.other).length}</td><td>${p.h}h${p.h>HOURS_PER_DAY?' ⚠':''}</td><td>${p.off?'Nghỉ / vắng':(p.h<HOURS_PER_DAY?'<span class="fail">Còn trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h</span>':'')}</td></tr>`).join('')}
     </tbody></table>
     <h2>Đơn phải XONG trong ngày (${fin.length})</h2>
-    ${fin.length?`<table><thead><tr><th style="width:90px">Mã đơn</th><th>Tên hàng</th><th style="width:150px">Khách hàng</th><th style="width:80px">Hạn KH</th></tr></thead><tbody>${fin.map(o=>`<tr><td><b>${esc(o.code||'')}</b></td><td>${esc(truncate(o.name||'',80))}</td><td>${esc(o.company||'')}</td><td>${fmtDate(o.requestedDate||o.dueDate)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Không có đơn nào dự kiến xong trong ngày này.</p>'}
+    ${fin.length?`<table><thead><tr><th style="width:120px">Mã đơn · BG · PO</th><th>Tên hàng</th><th style="width:150px">Khách hàng</th><th style="width:80px">Hạn KH</th></tr></thead><tbody>${fin.map(o=>`<tr><td><b>${esc(o.code||'')}</b>${o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}</td><td>${esc(truncate(o.name||'',80))}</td><td>${esc(o.company||'')}</td><td>${fmtDate(o.requestedDate||o.dueDate)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Không có đơn nào dự kiến xong trong ngày này.</p>'}
     ${outJobs.length?`<h2>Gia công ngoài trong ngày (${outJobs.length})</h2><table><thead><tr><th style="width:150px">Đối tác</th><th style="width:90px">Mã đơn</th><th>Việc</th></tr></thead><tbody>${outJobs.map(a=>{ const f=findStageForAssign(a)||{}; const o=f.order; return `<tr><td>${esc(staffName(a.staffId))}</td><td><b>${esc(o?o.code:'?')}</b></td><td>${esc((f.stage?(f.stage.code||'')+' '+(f.stage.name||''):(a.stage||'')))}${o?' — '+esc(truncate(o.name||'',50)):''}</td></tr>`; }).join('')}</tbody></table>`:''}
     <div class="sign"><div><b>Điều phối</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Tổ trưởng xưởng</b><div class="line">(Ký)</div></div></div>`;
   // ---- mỗi người 1 tờ ----
@@ -5032,15 +5129,16 @@ function printDailyJobs(ds){
       const o=r.o, st=r.st;
       const stTxt=st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||'');
       const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
-      return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b></td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
+      return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b>${o&&o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o&&o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}${o?'<br><b class="fail" style="font-size:11px">Zalo #'+esc(ordReportKey(o))+'</b>':''}</td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
         <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.h}h</td><td></td><td></td><td></td></tr>`;
     }).join('');
     body+=docHeader('PHIẾU GIAO VIỆC HẰNG NGÀY')+`
       <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
       <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
+      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn báo cáo Zalo ghi đúng: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + số lượng</b>. Ví dụ: <b>#295 tiện xong 2 bộ</b>.</div>
       <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
-      <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:70px">Mã đơn</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
+      <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:118px">Mã đơn · BG · PO</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
       <tbody>${jobRows||'<tr><td colspan="9" class="muted">Chưa được giao việc nào trong ngày này — điều phối gán việc trên lịch.</td></tr>'}
       ${Array.from({length:Math.max(2,6-p.rows.length)}).map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}</tbody></table>
       <p class="muted" style="font-size:11px">* Dòng trống: việc phát sinh trong ngày. Cuối ngày nộp phiếu (hoặc chụp gửi nhóm Zalo kèm <b>số đơn + công đoạn + SL</b>) để điều phối cập nhật app.</p>
@@ -6725,6 +6823,7 @@ function quickStatusChange(id, newStatus){
   }
   o.statusHistory = o.statusHistory||[];
   o.statusHistory.push({status:newStatus, date:todayStr(), note:o.holdReason||''});
+  logOrderChange(o, ['Trạng thái: '+_olv('status',o.status)+' → '+_olv('status',newStatus)+(newStatus==='hold'&&o.holdReason?' ('+o.holdReason+')':'')], 'Bảng đơn');
   o.status = newStatus;
   o.updatedAt = new Date().toISOString();
   // Đóng mốc ngày: xưởng xong (done_waiting/delivered) → completedDate; đã giao → deliveredDate
@@ -8397,6 +8496,7 @@ function workerSetStage(assignId, newStatus){
   if(!f || !f.stage){ alert('Không tìm thấy công đoạn (đơn có thể đã đổi). Báo quản đốc.'); return; }
   const st = f.stage;
   if(!impStageGate(f.order, st, newStatus, (f.host && f.host!==f.order) ? f.host.id : null)){ renderToday(); return; }
+  logOrderChange(f.order, [((st.code||'')+' '+(st.name||'')).trim()+' — trạng thái: '+({pending:'chưa làm',doing:'đang làm',done:'xong'}[st.status||'pending']||st.status)+' → '+({pending:'chưa làm',doing:'đang làm',done:'xong'}[newStatus]||newStatus)], 'Việc hôm nay · '+staffName(a.staffId));
   st.status = newStatus;
   const today = todayStr();
   if(newStatus==='doing' && !st.startDate) st.startDate = today;
@@ -10788,20 +10888,24 @@ function ncrPickStage(i){
    Thợ báo trong nhóm Zalo theo mẫu:  #<mã đơn> <công đoạn> <xong | bắt đầu | lỗi …> [đo <số đo theo thứ tự trên phiếu>]
    Điều phối (hoặc trợ lý tự động) copy tin trong nhóm → dán vào đây → app đọc ra từng việc → xem lại → Áp dụng.
    Không đoán bừa: đơn không tìm thấy, công đoạn không rõ, hàng nhập thiếu số đo → để nguyên, đánh dấu cho người xem. */
-const ZI_MAU='📌 MẪU BÁO CÁO CÔNG ĐOẠN — mỗi công đoạn 1 tin, gửi ảnh ngay sau tin\n'
-  +'#<mã đơn> <công đoạn> <xong | bắt đầu | lỗi …> [đo <các số đo theo thứ tự trên phiếu>]\n'
+const ZI_MAU='📌 MẪU BÁO CÁO ZALO (bắt buộc từ 14/12/2026) — mỗi việc 1 dòng, ảnh gửi ngay sau tin\n'
+  +'#<số đơn> <công đoạn> <BĐ | XONG | LỖI | CHỜ> <SL đạt/tổng> [đo <số đo>] [ghi chú]\n'
   +'Ví dụ:\n'
-  +'#195 tiện xong đo 42.01 12.02\n'
-  +'#183 cắt dây bắt đầu\n'
-  +'#190 phay lỗi rãnh then lệch 0.2\n'
-  +'• Mã đơn = số in trên phiếu gia công (vd 195). Công đoạn ghi chữ cái (A, B, C…) hoặc tên (tiện, phay, cắt dây, xọc then…).\n'
-  +'• Số đo ghi đúng thứ tự kích thước trên phiếu đo. Kích thước không đạt thì ghi thêm "không đạt".\n'
-  +'• Không có # và mã đơn thì app không nhận được tin.';
+  +'#295 tiện BĐ\n'
+  +'#295 tiện xong 2/2 đo 40.01 39.99\n'
+  +'#294 khoan taro xong 3/5   (xong một phần — app giữ công đoạn đang làm)\n'
+  +'#281 phay lỗi 1/4 rãnh then lệch 0.2\n'
+  +'#290 cắt dây chờ phôi\n'
+  +'• Số đơn = ô vàng "Báo cáo Zalo ghi #…" trên phiếu (3 số cuối mã đơn). Đơn có chi tiết con: #295.2 = chi tiết số 2.\n'
+  +'• Công đoạn: tiện (A), phay (B), cắt dây (C), khoan taro (P), xọc then, cân bằng (V), QC (K)…\n'
+  +'• SL ghi dạng đạt/tổng (2/5). Số đo ghi đúng thứ tự trên phiếu đo; kích thước không đạt ghi thêm "không đạt".\n'
+  +'• Không có # + số đơn thì app không nhận được tin.';
 let ZI=null;
 const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish)( |$|[.,!])/;
 const ZI_START=/(^| )(bat dau|bd|dang lam|dang chay|dang gia cong|start)( |$|[.,!])/;
 const ZI_BAD=/(^| )(loi|hu|hong|ncr|sai|qua cot|khong dat|ko dat|k dat|phe)( |$|[.,!])/;
 const ZI_FAIL=/(khong dat|ko dat|k dat)/;
+const ZI_WAIT=/(^| )(cho|tam dung|dung may|hu may|thieu phoi|het phoi)( |$|[.,!])/;   // "chờ phôi / chờ bản vẽ / dừng máy…" → ghi nhật ký, không đổi trạng thái
 function ziPad(n){ return String(n).padStart(2,'0'); }
 function ziAddDays(s,n){ const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return ymdLocal(d); }
 function ziFindOrder(tok){
@@ -10861,8 +10965,14 @@ function ziParseSeg(seg, raw, date, sender){
   const bad=ZI_BAD.test(n2), done=ZI_DONE.test(n) && !/chua (xong|hoan thanh|hoan tat)/.test(n), start=ZI_START.test(n);
   const dm=n.match(/(?:^| )(?:do|kq|ket qua|so do)(?: |:)+(.*)$/);
   const nums=dm ? (dm[1].match(/\d+(?:[.,]\d+)?/g)||[]).map(function(v){ return v.replace(',','.'); }) : [];
-  r.act = bad ? 'ncr' : (done ? 'done' : (start ? 'start' : (nums.length ? 'meas' : '')));
-  if(!r.act){ r.err='Không rõ việc — tin cần có "xong", "bắt đầu", "lỗi…" hoặc "đo …"'; r.on=false; return r; }
+  // SL đạt/tổng (vd "xong 3/5") — chỉ tìm phần TRƯỚC chữ "đo"
+  const qm=(dm ? n.slice(0, dm.index) : n).match(/(?:^| )(?:sl\s*)?(\d+)\s*\/\s*(\d+)(?= |$|[.,;])/);
+  if(qm){ r.qty={ok:+qm[1], total:+qm[2]}; }
+  const wait=!done && !bad && ZI_WAIT.test(n);
+  r.act = bad ? 'ncr' : (done ? 'done' : (start ? 'start' : (wait ? 'wait' : (nums.length ? 'meas' : ''))));
+  if(!r.act){ r.err='Không rõ việc — tin cần có "BĐ", "xong", "lỗi…", "chờ…" hoặc "đo …"'; r.on=false; return r; }
+  if(r.act==='done' && r.qty && r.qty.total>0 && r.qty.ok<r.qty.total){ r.act='start'; r.notes.push('Xong một phần '+r.qty.ok+'/'+r.qty.total+' — công đoạn vẫn để ĐANG LÀM'); }
+  if(r.qty) r.notes.push('SL '+r.qty.ok+'/'+r.qty.total);
   if(ZI_FAIL.test(n)) r.pass='fail';
   const ps=ziPickStage(f.o, f.item, n, r.act); r.x=ps.x;
   if(!r.x && r.act!=='ncr'){ r.err=ps.note; r.on=false; return r; }
@@ -10933,7 +11043,7 @@ function ziRead(){
   ZI.rows=ziParse(ZI.text, ZI.date); ziRender();
 }
 function ziToggle(i,on){ if(ZI&&ZI.rows&&ZI.rows[i]) ZI.rows[i].on=on; ziRender(true); }
-const ZI_ACT={done:['✓ Báo xong','#16a34a'], start:['▶ Bắt đầu','#d97706'], ncr:['⚠ Tạo NCR','#b91c1c'], meas:['📐 Ghi số đo','#0369a1']};
+const ZI_ACT={done:['✓ Báo xong','#16a34a'], start:['▶ Bắt đầu','#d97706'], ncr:['⚠ Tạo NCR','#b91c1c'], meas:['📐 Ghi số đo','#0369a1'], wait:['⏸ Đang chờ','#64748b']};
 function ziRender(keepText){
   const el=document.getElementById('ziBody'); if(!el||!ZI) return;
   const rows=ZI.rows||[], okN=rows.filter(function(r){ return r.on&&!r.err; }).length;
@@ -10970,14 +11080,17 @@ function ziApply(){
   if(!requireEdit()||!ZI||!ZI.rows) return;
   const rows=ZI.rows.filter(function(r){ return r.on&&!r.err; });
   if(!rows.length){ alert('Chưa có dòng nào hợp lệ được chọn.'); return; }
-  const n={done:0,start:0,ncr:0,meas:0}; const touched={};
+  const n={done:0,start:0,ncr:0,meas:0}; const touched={}; const zlog={};
   rows.forEach(function(r){
+    (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(r.sender?' — '+r.sender:''));
     const s=r.x&&r.x.s;
     if(s){
       r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=r.pass; n.meas++; } });
       if(r.act==='done' && stageState(s)!=='done'){ s.status='done'; s.doneDate=r.date; if(!s.startDate) s.startDate=r.date; n.done++; }
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
-      s.reports=(s.reports||[]).concat([{date:r.date, by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', at:new Date().toISOString()}]).slice(-12);
+      if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;
+      if(r.act==='wait') n.wait=(n.wait||0)+1;
+      s.reports=(s.reports||[]).concat([{date:r.date, by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', act:r.act, qty:r.qty||null, at:new Date().toISOString()}]).slice(-12);
     }
     if(r.act==='ncr'){
       DATA.ncrRecords=DATA.ncrRecords||[];
@@ -10988,6 +11101,7 @@ function ziApply(){
     }
     r.o.updatedAt=new Date().toISOString(); touched[r.o.id]=1;
   });
+  Object.keys(zlog).forEach(function(id){ const o=(DATA.orders||[]).find(function(x){ return x&&x.id===id; }); logOrderChange(o, zlog[id], 'Zalo'); });
   save();
   ZI.rows=null; ZI.text='';
   ziRender();
@@ -11950,7 +12064,7 @@ function outsourceSheetHtml(o, g, imgMap){
     <h1 style="text-align:center;margin-top:8px;margin-bottom:0">Phiếu gia công ngoài</h1>
     <div style="text-align:center;margin-bottom:1mm;font-size:11px;color:#8A93A0;font-style:italic;letter-spacing:.3px">Outsource work order — ${esc(tnames)}</div>
     <div style="text-align:center;margin-bottom:3mm;font-size:12px;color:#5A6675">Số phiếu: <b style="color:#173E7C">${esc(no)}</b> &nbsp;·&nbsp; Ngày lập: ${fmtDate(todayStr())}</div>
-    ${impBannerHtml(o)}
+    ${ordIdBand(o)}${impBannerHtml(o)}
     <table>
       <tr><th style="width:118px">Nhà cung cấp</th><td colspan="3">${supCell}</td></tr>
       <tr><th>Mã đơn DHP</th><td>${esc(o.code || '')}</td><th style="width:118px">Số lượng</th><td>${qty}</td></tr>
@@ -13557,7 +13671,7 @@ function printStkMove(id){
   const rows = (m.lines||[]).filter(Boolean).map(function(l, i){ const it = stkItemById(l.itemId); const lo = l.orderId ? stkOrderById(l.orderId) : null;
     return '<tr><td>' + (i+1) + '</td><td>' + esc(it ? it.code : '') + '</td><td>' + esc(it ? it.name : (l.name||'')) + '</td><td>' + esc(l.grade||'') + '</td><td>' + esc(l.spec||'') + '</td><td style="text-align:right"><b>' + esc(String(l.qty==null ? '' : l.qty)) + '</b></td><td>' + esc(l.unit||(it&&it.unit)||'') + '</td><td style="text-align:right">' + esc(String(l.kg||'')) + '</td><td>' + esc(l.heatNo||'') + '</td><td>' + esc(lo ? lo.code : '') + '</td></tr>'; }).join('');
   const body = docHeader(title)
-    + '<h1 style="text-align:center;margin-top:8px">' + title + '</h1>'
+    + '<h1 style="text-align:center;margin-top:8px">' + title + '</h1>' + (o ? ordIdBand(o) : '')
     + '<table><tr><th style="width:110px">Số phiếu</th><td><b>' + esc(m.no||'') + '</b></td><th style="width:90px">Ngày</th><td>' + fmtDate(m.date) + '</td></tr>'
     + '<tr><th>Lý do</th><td colspan="3">' + esc(p.label) + '</td></tr>'
     + '<tr><th>Đơn hàng</th><td colspan="3">' + (o ? '<b>' + esc(o.code||'') + '</b>' + ordRefTxt(o) + ' — ' + esc(o.name||'') + (o.company ? ' · ' + esc(o.company) : '') : '—') + '</td></tr>'
@@ -13578,7 +13692,7 @@ function printStkCheck(id){
   const mism = stkCodeMismatch(c.labelCode, c.partCode);
   const res = c.result==='pass' ? '<span class="pass">✓ ĐẠT — CHO GIA CÔNG</span>' : (c.result==='fail' ? '<span class="fail">✕ KHÔNG ĐẠT — GIỮ LẠI, KHÔNG GIA CÔNG</span>' : '☐ ĐẠT &nbsp;&nbsp; ☐ KHÔNG ĐẠT');
   const body = docHeader('PHIẾU KIỂM TRA HÀNG XUẤT KHO TRƯỚC GIA CÔNG')
-    + '<h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra hàng xuất kho trước gia công</h1>'
+    + '<h1 style="text-align:center;margin-top:8px">Phiếu kiểm tra hàng xuất kho trước gia công</h1>' + (o.id ? ordIdBand(o) : '')
     + '<table><tr><th style="width:110px">Số phiếu</th><td><b>' + esc(c.no||'') + '</b></td><th style="width:100px">Ngày kiểm</th><td>' + fmtDate(c.date) + '</td></tr>'
     + '<tr><th>Mã đơn</th><td>' + esc(o.code||'') + ordRefTxt(o) + '</td><th>Khách hàng</th><td>' + esc(o.company||'') + '</td></tr>'
     + '<tr><th>Tên hàng (đơn)</th><td colspan="3">' + esc(o.name||'') + (o.productSku ? ' · <b>Mã SP:</b> ' + esc(o.productSku) : '') + '</td></tr>'

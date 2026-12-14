@@ -2879,6 +2879,7 @@ function ordersTable(){
         { const sb=stkBadgeHtml(o); if(sb) bits.push(sb); }   // 🔍 kiểm hàng xuất kho
         if(o.forceMajeure) bits.push(`<span style="font-size:10px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:5px;padding:0 5px" title="Bất khả kháng${o.fmReason?': '+esc(o.fmReason):''} — không tính KPI trễ">🛑 Bất khả kháng</span>`);
         if(o.qcResult==='pass') bits.push(`<span style="font-size:10px;font-weight:700;color:#15803D" title="QC Đạt">🛡 QC Đạt</span>`);
+        else if(o.qcWaived) bits.push(`<span style="font-size:10px;font-weight:700;color:#B45309" title="${esc('Đã giao không có QC Đạt — '+(o.qcWaived.reason||'')+(o.qcWaived.by?' · '+o.qcWaived.by:''))}">📦 giao thiếu hồ sơ đo/QC</span>`);
         else if(o.qcResult==='fail') bits.push(`<span style="font-size:10px;font-weight:700;color:var(--st-late)" title="QC Không đạt">🛡 QC ✕</span>`);
         return bits.length?`<div style="margin-top:2px;display:flex;gap:8px;flex-wrap:wrap">${bits.join('')}</div>`:'';
       })()}${stageChainHtml(o)}</td>
@@ -7219,9 +7220,18 @@ function quickStatusChange(id, newStatus){
     if(!au.ok){ alert(estimateBlockMsg(o,au)); renderOrders(); return; }
   }
   // CHẶN CỨNG cổng QC: KHÔNG cho "Đã giao" khi QC chưa ĐẠT (không cho vượt)
+  let qcWaive=null;
   if(newStatus==='delivered' && o.qcResult!=='pass'){
-    alert('⛔ KHÔNG thể chuyển "Đã giao" — đơn '+(o.code||'')+' chưa có QC = ĐẠT.\nMở Sửa đơn → Cổng QC chọn "ĐẠT" (và in chứng nhận) rồi mới giao.');
-    renderOrders(); return;
+    // 14-12-2026 (Kiet): hàng ĐÃ GIAO thực tế mà thợ không cập nhật đo đạc / QC → Quản lý được ghi "Đã giao"
+    // kèm lý do; đơn mang dấu "giao thiếu hồ sơ đo/QC" (KHÔNG giả QC Đạt).
+    if(typeof canAdmin==='function' && canAdmin()){
+      const why=prompt('⚠ Đơn '+(o.code||'')+' chưa có QC = ĐẠT (thiếu số đo / phiếu QC).\n\nNếu hàng ĐÃ GIAO thực tế, ghi lý do rồi bấm OK để chuyển "Đã giao".\nĐơn sẽ mang dấu "giao thiếu hồ sơ đo/QC" — không tính là QC Đạt.\n(Hủy = giữ nguyên)', 'Đã giao thực tế — thợ không cập nhật đo đạc/QC');
+      if(why===null){ renderOrders(); return; }
+      qcWaive={by:(typeof currentActor==='function'?currentActor():''), at:new Date().toISOString(), reason:(why||'').trim()||'Đã giao thực tế — thiếu hồ sơ đo/QC'};
+    } else {
+      alert('⛔ KHÔNG thể chuyển "Đã giao" — đơn '+(o.code||'')+' chưa có QC = ĐẠT.\nMở Sửa đơn → Cổng QC chọn "ĐẠT" (và in chứng nhận) rồi mới giao.\n(Hàng đã giao thực tế mà thiếu số đo: nhờ Quản lý chuyển — app sẽ ghi lý do.)');
+      renderOrders(); return;
+    }
   }
   if(newStatus==='hold'){
     const reason = prompt('Lý do tạm dừng (HOLD)?\nVD: Chờ khách xác nhận bản vẽ / Chờ vật tư / KH dời lịch...');
@@ -7233,7 +7243,8 @@ function quickStatusChange(id, newStatus){
   }
   o.statusHistory = o.statusHistory||[];
   o.statusHistory.push({status:newStatus, date:todayStr(), note:o.holdReason||''});
-  logOrderChange(o, ['Trạng thái: '+_olv('status',o.status)+' → '+_olv('status',newStatus)+(newStatus==='hold'&&o.holdReason?' ('+o.holdReason+')':'')], 'Bảng đơn');
+  if(qcWaive){ o.qcWaived=qcWaive; o.statusHistory.push({status:newStatus, date:todayStr(), note:'Bỏ qua QC: '+qcWaive.reason}); o.statusHistory.splice(-2,1); }
+  logOrderChange(o, ['Trạng thái: '+_olv('status',o.status)+' → '+_olv('status',newStatus)+(newStatus==='hold'&&o.holdReason?' ('+o.holdReason+')':'')+(qcWaive?' — bỏ qua QC: '+qcWaive.reason:'')], 'Bảng đơn');
   o.status = newStatus;
   o.updatedAt = new Date().toISOString();
   // Đóng mốc ngày: xưởng xong (done_waiting/delivered) → completedDate; đã giao → deliveredDate

@@ -5607,16 +5607,20 @@ function printStatusReport(){
     const c=g.current; const who=c.assignee?staffName(c.assignee):(c.location||'');
     return (c.code||'')+' '+(c.name||'')+(g.currentItem?' ('+truncate(g.currentItem,20)+')':'')+(who?' · '+who:'');
   };
-  const summary=`<table class="otbl"><thead><tr><th>Trạng thái</th><th style="width:70px">Số đơn</th><th style="width:90px">Quá hạn KH</th></tr></thead><tbody>
-    ${groups.map(g=>`<tr><td><span class="box" style="background:${cssColor(g.st.color)};border-color:${cssColor(g.st.color)}"></span><b>${esc(stLabel(g.st))}</b></td><td>${g.rows.length}</td><td class="${g.rows.filter(late).length?'fail':''}">${g.rows.filter(late).length||''}</td></tr>`).join('')}
-    <tr class="grp"><td>Tổng</td><td>${list.length}</td><td>${list.filter(late).length||''}</td></tr></tbody></table>`;
+  // 14-12-2026 (Kiet): báo cáo in phải có SỐ LƯỢNG (bao nhiêu bộ) — từng đơn + cộng theo nhóm (tách theo đơn vị tính)
+  const qtyTxt=o=>{ const q=parseFloat(o.qty); return (!isNaN(q)&&q>0) ? (String(q)+' '+(o.unit||'')).trim() : '—'; };
+  const qtySum=rows=>{ const m={}, order=[]; rows.forEach(o=>{ const q=parseFloat(o.qty); if(isNaN(q)||q<=0) return; const u=String(o.unit||'').trim().toLowerCase()||'đv'; if(!(u in m)){ m[u]=0; order.push(u); } m[u]+=q; }); return order.map(u=>(Math.round(m[u]*100)/100)+' '+u).join(', '); };
+  const summary=`<table class="otbl"><thead><tr><th>Trạng thái</th><th style="width:70px">Số đơn</th><th style="width:150px">Số lượng</th><th style="width:90px">Quá hạn KH</th></tr></thead><tbody>
+    ${groups.map(g=>`<tr><td><span class="box" style="background:${cssColor(g.st.color)};border-color:${cssColor(g.st.color)}"></span><b>${esc(stLabel(g.st))}</b></td><td>${g.rows.length}</td><td>${esc(qtySum(g.rows))}</td><td class="${g.rows.filter(late).length?'fail':''}">${g.rows.filter(late).length||''}</td></tr>`).join('')}
+    <tr class="grp"><td>Tổng</td><td>${list.length}</td><td>${esc(qtySum(list))}</td><td>${list.filter(late).length||''}</td></tr></tbody></table>`;
   const grpHtml=groups.map(g=>{
     const rows=g.rows.slice().sort((a,b)=>String(a.requestedDate||a.dueDate||'9999').localeCompare(String(b.requestedDate||b.dueDate||'9999')));
-    return `<h2 style="border-left-color:${cssColor(g.st.color)}">${esc(stLabel(g.st))} — ${rows.length} đơn</h2>
-    <table class="otbl"><thead><tr><th style="width:22px">TT</th><th style="width:58px">Mã đơn</th><th style="width:100px">BG / PO</th><th>Tên hàng</th><th style="width:120px">Khách hàng</th><th style="width:64px">Hạn KH</th><th style="width:64px">Dự kiến HT</th><th style="width:60px">% · CĐ</th><th style="width:150px">Công đoạn hiện tại</th><th style="width:80px">Tiến độ</th></tr></thead><tbody>
+    const qs=qtySum(rows);
+    return `<h2 style="border-left-color:${cssColor(g.st.color)}">${esc(stLabel(g.st))} — ${rows.length} đơn${qs?' · '+esc(qs):''}</h2>
+    <table class="otbl"><thead><tr><th style="width:22px">TT</th><th style="width:58px">Mã đơn</th><th style="width:100px">BG / PO</th><th>Tên hàng</th><th style="width:48px">SL</th><th style="width:120px">Khách hàng</th><th style="width:64px">Hạn KH</th><th style="width:64px">Dự kiến HT</th><th style="width:60px">% · CĐ</th><th style="width:150px">Công đoạn hiện tại</th><th style="width:80px">Tiến độ</th></tr></thead><tbody>
     ${rows.map((o,i)=>{ const g2=orderProgressInfo(o); const ef=expectedFinishDate(o); const r=o.requestedDate||o.dueDate;
       return `<tr><td>${i+1}</td><td><b>${esc(o.code||'')}</b>${o.assignment==='outsource'?'<br><span class="muted">OUT '+esc(o.outsourcePartner||'')+'</span>':''}</td>
-      <td>${esc(o.quoteNo||'')}${o.poNo?'<br>PO '+esc(o.poNo):''}</td><td>${esc(truncate(o.name||'',110))}</td><td>${esc(o.company||'')}</td>
+      <td>${esc(o.quoteNo||'')}${o.poNo?'<br>PO '+esc(o.poNo):''}</td><td>${esc(truncate(o.name||'',110))}</td><td style="text-align:center;font-weight:700">${esc(qtyTxt(o))}</td><td>${esc(o.company||'')}</td>
       <td>${r?fmtDate(r):''}</td><td class="${ef&&r&&ef>r&&o.status!=='delivered'?'fail':''}">${ef?fmtDate(ef):''}</td>
       <td>${g2.pct}%${g2.total?'<br>'+g2.done+'/'+g2.total+' CĐ':''}</td><td>${esc(curTxt(o))}</td><td class="${late(o)?'fail':''}">${esc(progTxt(o))}</td></tr>`; }).join('')}
     </tbody></table>`;

@@ -1715,6 +1715,7 @@ const I18N = {
   th_quote:    {vi:'Mã báo giá / PO', en:'Quotation / PO'},
   th_name:     {vi:'Tên hàng', en:'Product'},
   th_customer: {vi:'Khách hàng', en:'Customer'},
+  th_qty:      {vi:'SL', en:'Qty'},
   th_due:      {vi:'Hạn KH', en:'Due date'},
   th_expFinish:{vi:'Dự kiến HT', en:'Est. finish'},
   th_status:   {vi:'Trạng thái', en:'Status'},
@@ -2602,8 +2603,21 @@ function deleteStaff(id){
 let orderFilter = { statuses:[], q:'', assignment:'', missingRef:false, sortKey:'dueDate', sortDir:'desc', cols:{} };
 /* ---- LỌC THEO TỪNG CỘT (thêm 14-12-2026): mỗi tiêu đề cột bảng đơn có 1 ô tìm riêng ----
    Gõ không dấu cũng được ("khop noi" khớp "Khớp nối"); nhiều chữ = phải chứa đủ các chữ. */
+/* 15-12-2026 (Kiet): "để số lượng vào app 1 cột nho nhỏ — SL rất quan trọng cho đơn gia công lâu hay nhanh"
+   → cột SL cạnh Tên hàng: số lượng + ĐVT, dưới là Σ giờ các công đoạn đã khai giờ (không tính gia công ngoài chưa khai giờ). */
+function orderQtyNum(o){ const q=parseFloat(o&&o.qty); return isNaN(q)?null:q; }
+function orderHoursSum(o){ let h=0; orderAllStages(o).forEach(function(z){ const s=z.s; if(s && s.hours!=null && s.hours!=='' && !isNaN(parseFloat(s.hours))) h+=parseFloat(s.hours); }); return Math.round(h*10)/10; }
+function orderQtyCellHtml(o){
+  const q=orderQtyNum(o), u=String((o&&o.unit)||'').trim(), h=orderHoursSum(o);
+  const nIt=(o.items||[]).filter(Boolean).length;
+  const big=q!=null && q>=10;
+  return (q!=null?`<b style="font-size:13px;${big?'color:#b45309':''}" title="Số lượng đơn${big?' — SL lớn':''}">${esc(String(q))}</b>${u?' <span class="muted" style="font-size:11px">'+esc(u)+'</span>':''}`:'<span class="muted">—</span>')
+    +(nIt>1?`<div class="muted" style="font-size:10px" title="Số chi tiết con trong đơn">${nIt} chi tiết</div>`:'')
+    +(h?`<div class="muted" style="font-size:10px" title="Tổng giờ các công đoạn đã khai giờ (cả đơn)">Σ ${h}h</div>`:'');
+}
 function ordColText(o, key){
   switch(key){
+    case 'qty': { const q=orderQtyNum(o); return (q!=null?q+' '+(o.unit||''):'')+' '+(orderHoursSum(o)?orderHoursSum(o)+'h':''); }
     case 'code': return o.code||'';
     case 'quoteNo': return (o.quoteNo||'')+' '+(o.poNo?'PO '+o.poNo:'')+(orderMissingRef(o)?' thieu ma':'');
     case 'name': return (o.orderType||'')+' '+(o.name||'')+' '+(o.productSku||'')+' '+(o.items||[]).filter(Boolean).map(i=>i.name||'').join(' ');
@@ -2726,6 +2740,7 @@ function orderSortValue(o, key){
   switch(key){
     case 'code': { const m=String(o.code||'').match(/(\d+(?:\.\d+)?)/); return m?parseFloat(m[1]):Infinity; } // sắp theo SỐ (hiểu hàng chục/trăm), không theo chữ
     case 'name': return (o.name||'').toLowerCase();
+    case 'qty': { const q=orderQtyNum(o); return q==null?-1:q; }
     case 'quoteNo': return String(o.quoteNo||'').trim() ? String(o.quoteNo).toUpperCase() : (String(o.poNo||'').trim() ? '~'+String(o.poNo).toUpperCase() : '￿');  // chưa có mã → xuống cuối
     case 'company': return (o.company||'').toLowerCase();
     case 'dueDate': return (o.dueDate||'');
@@ -2858,9 +2873,9 @@ function ordersTable(){
   const nCol = ordColActive().length;
   const statusOpts = ORDER_STATUSES.map(s=>`<option value="${s.k}">${s.label.replace(/^\d+\.\s*/,'')}</option>`).join('');
   return `<table><thead><tr>
-    ${sortHeader('code',t('th_code'))}${sortHeader('quoteNo',t('th_quote'))}${sortHeader('name',t('th_name'))}${sortHeader('company',t('th_customer'))}${sortHeader('dueDate',t('th_due'))}${sortHeader('expFinish',t('th_expFinish'))}${sortHeader('status',t('th_status'))}<th>${t('th_pct')}${colFilterInput('pct',t('th_pct'))}</th>${sortHeader('assignment',t('th_assign'))}${sortHeader('progress',t('th_progress'))}<th>${nCol?`<a onclick="clearOrderColFilters()" style="cursor:pointer;color:#b91c1c;font-size:11px;font-weight:700;white-space:nowrap" title="Xóa hết ô lọc cột">✕ Bỏ lọc cột</a>`:''}</th>
+    ${sortHeader('code',t('th_code'))}${sortHeader('quoteNo',t('th_quote'))}${sortHeader('name',t('th_name'))}${sortHeader('qty',t('th_qty'))}${sortHeader('company',t('th_customer'))}${sortHeader('dueDate',t('th_due'))}${sortHeader('expFinish',t('th_expFinish'))}${sortHeader('status',t('th_status'))}<th>${t('th_pct')}${colFilterInput('pct',t('th_pct'))}</th>${sortHeader('assignment',t('th_assign'))}${sortHeader('progress',t('th_progress'))}<th>${nCol?`<a onclick="clearOrderColFilters()" style="cursor:pointer;color:#b91c1c;font-size:11px;font-weight:700;white-space:nowrap" title="Xóa hết ô lọc cột">✕ Bỏ lọc cột</a>`:''}</th>
   </tr></thead><tbody>
-  ${rows.length?'':`<tr><td colspan="11"><div class="empty">Không có đơn nào khớp bộ lọc.${nCol?' <a onclick="clearOrderColFilters()" style="cursor:pointer;color:var(--brand);font-weight:700">Bỏ lọc cột</a>':''}</div></td></tr>`}
+  ${rows.length?'':`<tr><td colspan="12"><div class="empty">Không có đơn nào khớp bộ lọc.${nCol?' <a onclick="clearOrderColFilters()" style="cursor:pointer;color:var(--brand);font-weight:700">Bỏ lọc cột</a>':''}</div></td></tr>`}
   ${rows.map(o=>{ try{
     const dueRef = o.requestedDate || o.dueDate;
     const onHold = o.status==='hold';
@@ -2905,6 +2920,7 @@ function ordersTable(){
         else if(o.qcResult==='fail') bits.push(`<span style="font-size:10px;font-weight:700;color:var(--st-late)" title="QC Không đạt">🛡 QC ✕</span>`);
         return bits.length?`<div style="margin-top:2px;display:flex;gap:8px;flex-wrap:wrap">${bits.join('')}</div>`:'';
       })()}${stageChainHtml(o)}</td>
+      <td style="text-align:center;white-space:nowrap;min-width:52px">${orderQtyCellHtml(o)}</td>
       <td style="min-width:150px;white-space:normal;word-break:break-word">${esc(o.company)}</td>
       <td>${fmtDate(dueRef)}</td>
       <td class="small">${(function(){
@@ -2932,7 +2948,7 @@ function ordersTable(){
     </tr>${itemsSubRow(o, rowBg)}`;
   }catch(err){
     console.error('Lỗi hiển thị đơn', o && o.code, err);
-    return `<tr style="background:#fff5f5"><td><b>${esc((o&&o.code)||'?')}</b></td><td colspan="8" style="color:var(--st-late);font-size:11px">⚠ Đơn này có dữ liệu lỗi nên tạm bỏ qua hiển thị (${esc(err.message)}). Bấm Sửa để kiểm tra.</td><td class="actions"><a onclick="openOrderModal('${o&&o.id}')">Sửa</a><a onclick="deleteOrder('${o&&o.id}')" style="color:var(--st-late)">Xóa</a></td></tr>`;
+    return `<tr style="background:#fff5f5"><td><b>${esc((o&&o.code)||'?')}</b></td><td colspan="9" style="color:var(--st-late);font-size:11px">⚠ Đơn này có dữ liệu lỗi nên tạm bỏ qua hiển thị (${esc(err.message)}). Bấm Sửa để kiểm tra.</td><td class="actions"><a onclick="openOrderModal('${o&&o.id}')">Sửa</a><a onclick="deleteOrder('${o&&o.id}')" style="color:var(--st-late)">Xóa</a></td></tr>`;
   } }).join('')}
   </tbody></table>`;
 }
@@ -15022,7 +15038,12 @@ function tcSetup(tbl){
   [].forEach.call(h.cells, function(th, i){ th.dataset.tcLbl = labels[i]; });
   const host = tbl.closest('.modal-bg') || tbl.closest('.view');
   tbl.dataset.tcKey = (host ? host.id : '') + '::' + labels.join('|');
-  const S = TC_DATA[tbl.dataset.tcKey];
+  let S = TC_DATA[tbl.dataset.tcKey];
+  if(!S){   // bảng vừa thêm 1 cột (vd cột SL 15-12-2026) → giữ độ rộng / thứ tự / cột ẩn đã chỉnh trước đó
+    const pre = (host ? host.id : '') + '::';
+    const old = Object.keys(TC_DATA).find(function(k){ if(k.indexOf(pre)!==0) return false; const L = k.slice(pre.length).split('|'); return L.length===labels.length-1 && L.every(function(l){ return /^#\d+$/.test(l) || labels.indexOf(l)>=0; }); });   // '#n' = cột không tên (vd cột thao tác), số thứ tự đổi khi thêm cột
+    if(old){ try{ S = TC_DATA[tbl.dataset.tcKey] = JSON.parse(JSON.stringify(TC_DATA[old])); tcSave(); }catch(e){} }
+  }
   if(S && Array.isArray(S.order) && S.order.length){
     const want = S.order.filter(function(l){ return labels.indexOf(l)>=0; });
     labels.forEach(function(l, i){ if(want.indexOf(l)<0) want.splice(Math.min(i, want.length), 0, l); });

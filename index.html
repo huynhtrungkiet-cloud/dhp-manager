@@ -806,6 +806,24 @@ function gateCheck(){
         <span class="small muted">App kiểm đủ số đo + QC Đạt mới cho xuất.</span>
       </div>
     </div>
+    <div class="field" id="deliveryField" style="border:1px solid #93c5fd;border-radius:10px;padding:12px;background:#eff6ff">
+      <label>🚚 Giao hàng <span class="muted small">— cách giao + chứng từ lấy theo mail đơn. Hàng xong: AI tự gửi Zalo <b>Depot Dai Hong Phat</b> kèm chứng chỉ đo, lịch sử gửi lưu ở đây (Kiet 15/12/2026).</span></label>
+      <div class="row3" style="gap:8px">
+        <select id="ord_dl_method" title="Cách giao"><option value="">— Cách giao —</option><option value="depot">Qua Depot ĐHP</option><option value="kh_lay">KH tới lấy tại xưởng</option><option value="grab">Grab / Ahamove</option><option value="chanh">Chành xe</option><option value="khac">Khác</option></select>
+        <input id="ord_dl_date" type="date" title="Ngày bàn giao Depot / giao khách dự kiến">
+        <input id="ord_dl_dest" placeholder="Giao tới (kho khách / địa chỉ)">
+      </div>
+      <textarea id="ord_dl_terms" rows="2" style="width:100%;margin-top:6px" placeholder="Điều kiện giao theo mail: phí vận chuyển, hóa đơn, hạn PO…"></textarea>
+      <textarea id="ord_dl_packing" rows="2" style="width:100%;margin-top:6px" placeholder="Đóng gói / ghi nhãn: số PO, mã hạng mục, SL…"></textarea>
+      <textarea id="ord_dl_docs" rows="3" style="width:100%;margin-top:6px" placeholder="Chứng từ kèm — mỗi dòng 1 mục (chứng chỉ đo, biên bản cân bằng, bản vẽ…)"></textarea>
+      <input id="ord_dl_mail" style="margin-top:6px" placeholder="Mail tham chiếu (uid / ngày / người gửi)">
+      <div class="toolbar" style="margin-top:8px">
+        <button type="button" class="ghost sm" onclick="copyDepotZaloFromForm()" style="border-color:#2563eb;color:#1d4ed8;font-weight:700" title="Soạn tin bàn giao cho Zalo Depot Dai Hong Phat">📋 Tin Zalo Depot</button>
+        <button type="button" class="ghost sm" onclick="printQcSheet(document.getElementById('ord_id').value)" title="Chứng chỉ đo: phiếu kiểm tra kích thước theo từng công đoạn">🖨 Chứng chỉ đo</button>
+        <button type="button" class="ghost sm" onclick="markDepotSentFromForm()" style="border-color:#15803d;color:#15803d" title="Ghi lại: đã gửi Zalo Depot (khi người gửi tay)">✓ Đã gửi Depot</button>
+      </div>
+      <div id="ord_dl_log" class="small" style="margin-top:6px"></div>
+    </div>
     <div class="field" style="border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff7ed">
       <label>📦 Vật tư cần mua / phôi chế tạo <span class="muted small">— gửi kế toán đặt mua. Bấm "Copy gửi kế toán" để dán vào Zalo nhóm kế toán–GĐ.</span></label>
       <div id="ord_mat_list"></div>
@@ -3841,6 +3859,7 @@ function openOrderView(id){
       <button class="ghost sm" onclick="printAllStageSheets('${o.id}')" style="border-color:#0EA5E9;color:#0EA5E9">📐 Bộ phiếu đo theo công đoạn</button>
       ${outsourceBtnHtml(o)}
       <button class="ghost sm" onclick="printQcSheet('${o.id}')">🖨 Phiếu QC/QA cuối</button>
+      <button class="ghost sm" onclick="copyDepotZalo('${o.id}')" style="border-color:#2563eb;color:#1d4ed8" title="Tin bàn giao cho Zalo Depot Dai Hong Phat (cách giao + chứng từ + kết quả kiểm)">🚚 Tin Zalo Depot</button>
       ${cocBtnHtml(o,'is')}
       ${cocBtnHtml(o,'coc')}
       <button class="ghost sm" onclick="closeModal('modalView');ncrForOrder('${o.id}')" style="border-color:#b91c1c;color:#b91c1c" title="Ghi sai lệch / hàng hư cho đơn này — không phải tìm đơn">⚠ Ghi NCR</button>
@@ -4056,6 +4075,87 @@ function printWorkOrder(id){
   printDoc('Phieu gia cong '+(o.code||''), body);
 }
 // Gom TẤT CẢ kích thước cần kiểm của mọi công đoạn (kèm công đoạn nguồn)
+/* ===== 🚚 GIAO HÀNG QUA DEPOT (thêm 15-12-2026, Kiet) =====
+   Mỗi đơn có o.delivery = {method, plannedDate, dest, terms, packing, docs[], mailRef, depotLog[]}.
+   Cách giao + chứng từ lấy theo mail đơn. Hàng xong: AI tự gửi Zalo "Depot Dai Hong Phat" kèm chứng chỉ đo
+   (phiếu kiểm tra kích thước), không cần hỏi Kiet; mỗi lần gửi ghi vào depotLog (ai gửi, lúc nào, nội dung, file kèm). */
+const DL_METHODS={depot:'Qua Depot ĐHP', kh_lay:'KH tới lấy tại xưởng', grab:'Grab / Ahamove', chanh:'Chành xe', khac:'Khác'};
+function dlLoadForm(o){
+  const d=(o&&o.delivery)||{}; const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v||''; };
+  set('ord_dl_method',d.method); set('ord_dl_date',d.plannedDate); set('ord_dl_dest',d.dest); set('ord_dl_terms',d.terms);
+  set('ord_dl_packing',d.packing); set('ord_dl_docs',(d.docs||[]).join('\n')); set('ord_dl_mail',d.mailRef);
+  const lg=document.getElementById('ord_dl_log'); if(lg) lg.innerHTML=depotLogHtml(o);
+}
+function dlReadForm(id){
+  const g=x=>{ const el=document.getElementById(x); return el?String(el.value||'').trim():''; };
+  const cur=(DATA.orders||[]).find(x=>x&&x.id===id); const old=(cur&&cur.delivery)||{};
+  const d=Object.assign({}, old, {method:g('ord_dl_method'), plannedDate:g('ord_dl_date')||null, dest:g('ord_dl_dest'), terms:g('ord_dl_terms'),
+    packing:g('ord_dl_packing'), docs:g('ord_dl_docs').split(/\n/).map(x=>x.trim()).filter(Boolean), mailRef:g('ord_dl_mail'), depotLog:old.depotLog||[]});
+  const empty=!d.method&&!d.plannedDate&&!d.dest&&!d.terms&&!d.packing&&!d.docs.length&&!d.mailRef&&!d.depotLog.length;
+  return empty ? (cur&&cur.delivery ? cur.delivery : null) : d;
+}
+function depotLogHtml(o){
+  const L=((o&&o.delivery&&o.delivery.depotLog)||[]).slice().reverse();
+  if(!L.length) return '<span class="muted">Chưa gửi Zalo Depot lần nào.</span>';
+  return '<b>📨 Đã gửi Zalo Depot:</b>'+L.map(e=>'<div style="padding:2px 0;border-bottom:1px dashed #bfdbfe">'+(e.ai?'🤖 AI':'👤 '+esc(e.by||''))+' · '+esc(new Date(e.at).toLocaleString('vi-VN'))+((e.files&&e.files.length)?' · 📎 '+esc(e.files.join(', ')):'')+'<div class="muted" style="white-space:pre-wrap">'+esc(String(e.text||'').split('\n').slice(0,3).join('\n'))+'</div></div>').join('');
+}
+// tóm tắt kết quả kiểm cho tin Depot (không bịa số: chỉ đếm mục Đạt / chưa đạt đã ghi)
+function depotQcLine(o){
+  const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({pass:m.pass})));
+  const n=all.length, p=all.filter(c=>c.pass==='pass').length, f=all.filter(c=>c.pass==='fail').length;
+  let t = n ? ('Kiểm tra kích thước: '+p+'/'+n+' mục Đạt'+(f?(' · '+f+' mục CHƯA ĐẠT'):'')) : 'Kiểm tra kích thước: chưa có mục đo';
+  const V=orderAllStages(o).map(z=>z.s).filter(s=>s&&s.code==='V');
+  if(V.length){ const done=V.every(s=>s.status==='done'); const dd=V.map(s=>s.doneDate||s.endDate).filter(Boolean).sort().pop();
+    t+=' · Cân bằng động: '+(done?('xong'+(dd?' '+fmtDate(dd):'')):'CHƯA xong')+(V[0].location?' ('+V[0].location.replace(/^Công Ty TNHH Cơ Khí /i,'')+')':''); }
+  return t;
+}
+function depotItemName(o){
+  let n=String(o.name||'').replace(/\s*\n\s*/g,' ').replace(/^làm then trước và chờ hàng về gia công\s*/i,'');
+  n=n.split(/\s(?:Gia công theo|Thương hiệu|Xuất xứ)\b/i)[0].trim();
+  return n.length>110 ? n.slice(0,107)+'…' : n;
+}
+function depotZaloText(o, opt){
+  opt=opt||{}; const d=o.delivery||{}; const L=[];
+  const day=d.plannedDate||todayStr();
+  L.push('🚚 BÀN GIAO DEPOT — #'+String(o.code||'').replace(/^#/,'')+' · '+fmtDate(day)+' · 🤖 AI');
+  L.push('Khách: '+(o.company||'—')+(o.poNo?' · PO '+o.poNo:'')+(o.quoteNo?' · '+o.quoteNo:''));
+  L.push('Hàng: '+depotItemName(o)+' — '+(o.qty!=null?o.qty:'')+' '+(o.unit||''));
+  if(d.dest||d.method) L.push('Giao tới: '+(d.dest||'—')+(d.method?' ('+(DL_METHODS[d.method]||d.method)+')':''));
+  if(d.terms) L.push('Điều kiện giao: '+d.terms);
+  if(d.packing) L.push('Đóng gói: '+d.packing);
+  if((d.docs||[]).length){ L.push('Chứng từ kèm:'); d.docs.forEach(x=>L.push('• '+x)); }
+  L.push(depotQcLine(o));
+  if(opt.files&&opt.files.length) L.push('📎 Kèm: '+opt.files.join(', '));
+  L.push('🤖 AI gửi tự động thay HT Kiệt (xưởng CK368)');
+  return L.join('\n');
+}
+function copyDepotZalo(id){
+  const o=(DATA.orders||[]).find(x=>x&&x.id===id); if(!o) return;
+  const txt=depotZaloText(o); const done=()=>alert('✓ Đã copy tin bàn giao #'+(o.code||'')+'.\nDán vào Zalo "Depot Dai Hong Phat", gửi kèm ảnh chứng chỉ đo (🖨 Chứng chỉ đo), rồi bấm "✓ Đã gửi Depot" trong đơn.');
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done,()=>fallbackCopy(txt,done)); } else fallbackCopy(txt,done);
+}
+function copyDepotZaloFromForm(){
+  const id=document.getElementById('ord_id').value; const cur=(DATA.orders||[]).find(x=>x&&x.id===id);
+  if(!cur){ alert('Lưu đơn trước rồi mới soạn tin Depot.'); return; }
+  const tmp=Object.assign({}, cur, {delivery:dlReadForm(id)||{}});
+  const txt=depotZaloText(tmp); const done=()=>alert('✓ Đã copy tin bàn giao #'+(cur.code||'')+' (theo ô đang sửa). Nhớ Lưu đơn.');
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done,()=>fallbackCopy(txt,done)); } else fallbackCopy(txt,done);
+}
+// ghi lịch sử gửi Depot (AI gọi sau khi gửi Zalo; người gửi tay thì bấm nút)
+function markDepotSent(id, text, files){
+  const o=(DATA.orders||[]).find(x=>x&&x.id===id); if(!o) return false;
+  o.delivery=o.delivery||{}; o.delivery.depotLog=(o.delivery.depotLog||[]).concat([{at:new Date().toISOString(), by:currentActor(), ai:isAiActor(), text:String(text||depotZaloText(o)), files:(files||[]).slice(0,10)}]).slice(-20);
+  logOrderChange(o, ['Đã gửi Zalo Depot Dai Hong Phat'+((files&&files.length)?' kèm '+files.join(', '):'')], 'Zalo Depot');
+  o.updatedAt=new Date().toISOString(); save(); return true;
+}
+function markDepotSentFromForm(){
+  const id=document.getElementById('ord_id').value; const cur=(DATA.orders||[]).find(x=>x&&x.id===id);
+  if(!cur){ alert('Lưu đơn trước.'); return; }
+  if(!confirm('Ghi lại: đã gửi tin bàn giao #'+(cur.code||'')+' lên Zalo Depot?')) return;
+  const dl=dlReadForm(id); if(dl) cur.delivery=dl;
+  markDepotSent(id, depotZaloText(cur), []);
+  const lg=document.getElementById('ord_dl_log'); if(lg) lg.innerHTML=depotLogHtml(cur);
+}
 function allOrderChecks(o){
   const out=[];
   // 14-12-2026 (Kiet): không có người đo cuối → số đo nghiệm thu = số đo của TỪNG công đoạn; sai ở khâu nào thì người làm khâu đó chịu trách nhiệm → ghi kèm người làm.
@@ -4473,6 +4573,7 @@ function openOrderModal(id){
     document.getElementById('ord_fmReason').style.display = o.forceMajeure?'block':'none';
     impLoadForm(o);
     stkFormLoad(o);
+    dlLoadForm(o);
     editingItems = (o.items||[]).map(x=>({...x}));
     editingAtts = (o.attachments||[]).map(x=>({...x}));
     editingStages = (o.stages||[]).map(x=>({...x}));
@@ -4491,6 +4592,7 @@ function openOrderModal(id){
     document.getElementById('ord_fmReason').style.display = 'none';
     impLoadForm(null);
     stkFormLoad(null);
+    dlLoadForm(null);
     _ordFormBase = null;
     document.getElementById('orderModalTitle').textContent = 'Thêm đơn hàng';
     ['ord_code','ord_quote','ord_po','ord_company','ord_name','ord_product','ord_qty','ord_unit','ord_received','ord_requested','ord_due','ord_completed','ord_delivered','ord_progress','ord_forecast','ord_drive','ord_note'].forEach(id=>document.getElementById(id).value='');
@@ -4630,6 +4732,7 @@ function saveOrder(){
   if((rec.status==='done_waiting'||rec.status==='delivered') && !rec.completedDate) rec.completedDate = todayStr();
   if(rec.status==='delivered' && !rec.deliveredDate) rec.deliveredDate = todayStr();
   if(_formQcWaive) rec.qcWaived=_formQcWaive;
+  { const _dl=dlReadForm(rec.id); if(_dl) rec.delivery=_dl; }
   const idx = DATA.orders.findIndex(o=>o.id===rec.id);
   if(idx>=0){
     rec.holdReason = DATA.orders[idx].holdReason||'';

@@ -546,6 +546,7 @@ function gateCheck(){
     </div>
     <div class="field"><label>Ghi chú / tổ (tùy chọn)</label><input id="st_role" placeholder="VD: Tổ tiện · phụ trách máy CNC..."></div>
     <div class="field" id="st_tasks_field"><label>🛠 Việc đảm nhận <span class="muted small">(app dùng để tự gán việc, dự báo và gợi ý việc điều phối — tick những việc người này làm)</span></label><div id="st_tasks" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px"></div></div>
+    <div class="field"><label><input type="checkbox" id="st_measreq" style="width:auto;display:inline-block;margin-right:6px"> 📏 Bắt buộc gửi thông số đo sau mỗi việc <span class="muted small">(phiếu + tin Zalo giao việc ghi rõ yêu cầu này cho người được tick)</span></label></div>
     <div class="field"><label><input type="checkbox" id="st_active" style="width:auto;display:inline-block;margin-right:6px" checked> Hiển thị trên lịch phân công</label></div>
     <div class="toolbar" style="justify-content:flex-end">
       <button class="ghost" onclick="closeModal('modalStaffEdit')">Hủy</button>
@@ -2573,6 +2574,7 @@ function openStaffEdit(id){
     document.getElementById('st_orgrole').value = s.orgRole || (s.type==='outsource'?'outsource':'');
     document.getElementById('st_role').value = s.role||'';
     document.getElementById('st_active').checked = s.active!==false;
+    document.getElementById('st_measreq').checked = !!s.measReq;
   } else {
     document.getElementById('staffEditTitle').textContent = 'Thêm người / đối tác';
     document.getElementById('st_badge').value='';
@@ -2581,6 +2583,7 @@ function openStaffEdit(id){
     document.getElementById('st_orgrole').value='';
     document.getElementById('st_role').value='';
     document.getElementById('st_active').checked = true;
+    document.getElementById('st_measreq').checked = false;
   }
   onOrgRolePick();
   renderStaffTasksField(id ? DATA.staff.find(x=>x.id===id) : null);
@@ -2599,6 +2602,7 @@ function saveStaff(){
     orgRole: document.getElementById('st_type').value==='outsource' ? 'outsource' : document.getElementById('st_orgrole').value,   // đối tác ngoài không mang vai nội bộ
     role: document.getElementById('st_role').value.trim() || orgRoleName(document.getElementById('st_orgrole').value),
     active: document.getElementById('st_active').checked,
+    measReq: !!(document.getElementById('st_measreq')||{}).checked,
   };
   if(rec.type!=='outsource') rec.tasks = readStaffTasksField();
   const idx = DATA.staff.findIndex(x=>x.id===rec.id);
@@ -5809,6 +5813,7 @@ function printDailyJobs(ds){
       <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
       <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
+      ${p.s.measReq&&!p.off?`<div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #b91c1c;background:#fef2f2;font-size:13px;font-weight:700;color:#b91c1c">${esc(MEAS_REQ_TXT)}${measReqJobs(p)?' — '+measReqJobs(p)+' việc có mẫu đo':''}</div>`:''}
       <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + BĐ / xong + SL</b>. Ví dụ: <b>#295 tiện BĐ</b> · <b>#295 tiện xong 2/2 đo lỗ 40.01 ngoài 63.50 dài 120.0 đảo 0.02</b> (mỗi số ghi kèm TÊN như dòng 📐 đo; vượt dung sai ghi "không đạt" sau số đó).</div>
       <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
       <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:118px">Mã đơn · BG · PO</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
@@ -5837,6 +5842,10 @@ function printDailyStageSheets(ds, staffId){
   printDoc('Phieu gia cong '+ds, body);
 }
 // Tin Zalo giao việc 1 ngày — bản chữ gọn của phiếu giao việc (thêm 14-12-2026)
+// 15-12-2026 (Kiet): "giao việc kèm yêu cầu Tuấn Kiệt gửi thông số đo" → nhân sự tick "📏 Bắt buộc gửi thông số đo" (staff.measReq)
+// thì phiếu + tin Zalo giao việc ghi rõ yêu cầu, kèm số việc cần gửi số đo.
+const MEAS_REQ_TXT='📏 BẮT BUỘC: xong việc nào gửi THÔNG SỐ ĐO việc đó lên nhóm BAO CAO (ghi tên số theo dòng 📐).';
+function measReqJobs(p){ return (p.rows||[]).filter(r=>!r.other && r.st && measHintPairs(r.st).length).length; }
 function dailyJobsZaloText(ds){
   const D=dailyJobsData(ds); ds=D.ds;
   const nowT=new Date(); const hm=String(nowT.getHours()).padStart(2,'0')+':'+String(nowT.getMinutes()).padStart(2,'0');
@@ -5849,6 +5858,7 @@ function dailyJobsZaloText(ds){
     else head+=p.h+'h/'+HOURS_PER_DAY+'h'+(p.h>HOURS_PER_DAY?' ⚠ quá giờ':(p.h<HOURS_PER_DAY&&nJob?' (trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h)':''));
     L.push(''); L.push(head);
     if(!p.rows.length){ L.push('   (chưa giao việc)'); return; }
+    if(p.s.measReq && !p.off){ const nm=measReqJobs(p); L.push('   '+MEAS_REQ_TXT+(nm?' ('+nm+' việc có mẫu đo)':'')); }
     p.rows.forEach((r,i)=>{
       if(r.other){ L.push('   '+(i+1)+') '+r.other+(r.a&&r.a.note?' — '+truncate(String(r.a.note),50):'')+(r.h?' · '+r.h+'h':'')); return; }
       const o=r.o, st=r.st;

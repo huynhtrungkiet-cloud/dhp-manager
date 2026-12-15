@@ -882,8 +882,8 @@ function gateCheck(){
       <div class="field"><label>Yêu cầu / kích thước / dung sai chính</label><textarea id="out_req" rows="2" style="font-family:inherit" placeholder="VD: lỗ Ø14 H8 trên PCD 177, 8 lỗ cách đều 45°"></textarea></div>
       <div class="row2">
         <div class="field"><label>Gửi hàng bằng</label><select id="out_ship" onchange="outMsgPreview()">
-          <option value="">— Chọn —</option><option value="grab">Grab</option><option value="person">Người DHP mang qua</option><option value="truck">Chành xe / xe tải</option><option value="pickup">NCC tự qua lấy</option></select></div>
-        <div class="field"><label>Thông tin vận chuyển (Grab: biển số, tài xế, SĐT · người mang: tên)</label><input id="out_shipInfo" oninput="outMsgPreview()" placeholder="VD: Grab 59X1-123.45, tài xế Nam 090…"></div>
+          <option value="">— Chọn —</option><option value="grab">Grab / Ahamove (xe công nghệ)</option><option value="person">Người DHP mang qua</option><option value="truck">Chành xe / xe tải</option><option value="pickup">NCC tự qua lấy</option></select></div>
+        <div class="field"><label>Thông tin vận chuyển (Grab/Ahamove: mã chuyến, biển số, tài xế, SĐT · người mang: tên)</label><input id="out_shipInfo" oninput="outMsgPreview()" placeholder="VD: Grab 59X1-123.45, tài xế Nam 090…"></div>
       </div>
       <div class="toolbar" style="justify-content:space-between;margin-top:4px">
         <span id="out_msgMiss" class="small" style="color:#b45309"></span>
@@ -7435,7 +7435,7 @@ function saveOutsource(){
    việc cần làm, số lượng (+ số cái mẫu), căn cứ (bản vẽ / mẫu + ảnh: cái nào mẫu, cái nào gia công), yêu cầu chính,
    gửi bằng gì (Grab: biển số/tài xế/SĐT, hay ai mang), ngày gửi, hẹn trả. */
 const OUT_MSG_F = ['job','qty','basis','sampleQty','dwg','photos','req','ship','shipInfo'];
-const OUT_SHIP_LBL = { grab:'Grab', person:'Người DHP mang qua', truck:'Chành xe / xe tải', pickup:'NCC tự qua lấy' };
+const OUT_SHIP_LBL = { grab:'Grab/Ahamove', person:'Người DHP mang qua', truck:'Chành xe / xe tải', pickup:'NCC tự qua lấy' };
 function outMsgRead(){
   const g = function(k){ const el = document.getElementById('out_' + k); return el ? (el.type === 'checkbox' ? !!el.checked : String(el.value || '').trim()) : ''; };
   const r = {}; OUT_MSG_F.forEach(function(k){ r[k] = g(k); });
@@ -7481,7 +7481,7 @@ function outMsgMissing(r){
     if(!r.photos) m.push('ảnh cái mẫu + ảnh hàng cần gia công');
   }
   if(!r.ship) m.push('gửi hàng bằng gì');
-  if(r.ship && r.ship !== 'pickup' && !r.shipInfo) m.push(r.ship === 'grab' ? 'thông tin Grab (biển số, tài xế, SĐT)' : 'ai mang / xe nào');
+  if(r.ship && r.ship !== 'pickup' && !r.shipInfo) m.push(r.ship === 'grab' ? 'thông tin Grab/Ahamove (mã chuyến hoặc biển số, tài xế, SĐT)' : 'ai mang / xe nào');
   if(!r.sentDate) m.push('ngày gửi');
   if(!r.committedReturnDate) m.push('ngày hẹn trả');
   return m;

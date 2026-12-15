@@ -4050,7 +4050,8 @@ function allOrderChecks(o){
   return out;
 }
 // 1 tờ phiếu đo cho 1 công đoạn (kèm đúng kích thước cần kiểm của công đoạn đó + ô đo L1/L2 + dụng cụ)
-function stageSheetHtml(o, s, itName){
+function stageSheetHtml(o, s, itName, opt){
+  opt=opt||{};
   const ref=o.requestedDate||o.dueDate;
   const _ox=_outInfoOf(o,s);   // công đoạn làm ngoài → phiếu KIỂM NHẬN khi NCC giao lại (yêu cầu theo loại)
   const _ck0=outSheetChecks(o,s,_ox);
@@ -4060,11 +4061,18 @@ function stageSheetHtml(o, s, itName){
     <td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.tool||'')}</td>
     <td>${esc(c.a1||c.actual1||'')}</td><td>${esc(c.a2||c.actual2||'')}</td>
     <td class="${c.pass==='pass'?'pass':c.pass==='fail'?'fail':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':''}</td></tr>`).join('');
-  return `${docHeader('PHIẾU ĐO ĐẠC CÔNG ĐOẠN')}
-    <h1 style="text-align:center;margin-top:8px">Phiếu đo đạc — Công đoạn ${esc(s.code||'')} ${esc(s.name||'')}</h1>${ordIdBand(o)}${impBannerHtml(o)}
+  // 15-12-2026 (Kiet): in phiếu gia công theo NGÀY cho thợ — số đơn in sẵn từ app, không ghi tay (tránh ghi nhầm #297/#296)
+  const _day=opt.day?normDate(opt.day):'';
+  const _dw=(o.attachments||[]).filter(a=>a&&String(a.label||'').trim()).map(a=>String(a.label).trim());
+  const _sd=normDate(s.startDate), _ed=stageEndDate(s);
+  const _extra=(_day?`<tr><th>Ngày làm</th><td><b>${esc(dayLabelVi(_day))}</b>${_sd&&_ed&&_sd!==_ed?' <span class="muted">(lịch '+esc(fmtDate(_sd))+' → '+esc(fmtDate(_ed))+')</span>':''}${_ed===_day?' · <b class="fail">phải xong hôm nay</b>':''}</td><th>Số lượng</th><td><b>${esc(opt.qty||'')}</b></td></tr>`:'')
+    +(String(s.note||'').trim()?`<tr><th>Nội dung gia công</th><td colspan="3" style="white-space:pre-wrap">${esc(String(s.note).trim())}</td></tr>`:'')
+    +(_day&&!_ox?`<tr><th>Bản vẽ / Rev</th><td colspan="3">${_dw.length?esc(_dw.join(' · ')):'<span class="fail">chưa gắn bản vẽ trong app — hỏi điều phối trước khi làm</span>'}</td></tr>`:'');
+  return `${docHeader(_day?'PHIẾU GIA CÔNG & ĐO ĐẠC':'PHIẾU ĐO ĐẠC CÔNG ĐOẠN')}
+    <h1 style="text-align:center;margin-top:8px">${_day?'Phiếu gia công':'Phiếu đo đạc'} — Công đoạn ${esc(s.code||'')} ${esc(s.name||'')}</h1>${ordIdBand(o)}${impBannerHtml(o)}
     <table><tr><th style="width:120px">Mã đơn</th><td>${esc(o.code||'')}${ordRefTxt(o)}</td><th style="width:110px">Khách</th><td>${esc(o.company||'')}</td></tr>
     <tr><th>Tên hàng</th><td colspan="3">${esc(o.name||'')}${itName?' — chi tiết: '+esc(itName):''}</td></tr>
-    ${outSheetWhoRows(o,s,_ox,ref)}</table>
+    ${outSheetWhoRows(o,s,_ox,ref)}${_extra}</table>
     <h2>${_ox?'Kích thước / yêu cầu kiểm nhận khi NCC giao lại':'Kích thước cần kiểm — thợ tự đo & ghi'}</h2>
     <table><thead><tr><th style="width:28px">TT</th><th>Thông số / kích thước</th><th style="width:110px">Yêu cầu + dung sai</th><th style="width:90px">Dụng cụ đo</th><th style="width:90px">Đo L1<br>(${_ox?'kiểm nhận':'người làm'})</th><th style="width:90px">Đo L2<br>(kiểm chéo)</th><th style="width:70px">Đạt/Không</th></tr></thead><tbody>${rows}</tbody></table>
     ${_mt&&STRICT_STAGE_DOCS?`<div style="font-size:12px;margin:1mm 0">📣 Nhắn Zalo khi xong: <b style="font-family:monospace;background:#eef2ff;padding:1px 6px">#${esc(ordReportKey(o))} ${esc(_mt.w)} xong &lt;đạt&gt;/&lt;tổng&gt; đo ${measNumItems(ck).map((c,k)=>'&lt;'+(k+1)+'&gt;').join(' ')}</b> — số đo theo đúng thứ tự TT các dòng có số.</div>`:''}
@@ -5516,7 +5524,9 @@ function finishPanelHtml(){
         <input type="date" value="${esc(dailyPrintDate)}" onchange="dailyPrintDate=this.value" style="font-size:12px">
         <button class="ghost sm" onclick="printDailyJobs(dailyPrintDate)">In ngày đã chọn</button>
         <button class="ghost sm" onclick="copyDailyJobsZalo(dailyPrintDate)" title="Copy bản chữ gọn của phiếu giao việc ngày đã chọn để dán vào nhóm Zalo">📋 Tin Zalo ngày đã chọn</button>
+        <button class="ghost sm" onclick="printDailyStageSheets(dailyPrintDate)" style="border-color:#0EA5E9;color:#0369a1" title="Chỉ in phiếu gia công (mỗi việc 1 tờ: số đơn, công đoạn, nội dung, bản vẽ, ô đo) cho các việc của ngày đã chọn">🖨 Phiếu gia công cho thợ</button>
       </div>
+      <div class="small muted" style="margin:-4px 0 8px">In phiếu giao việc là in kèm luôn <b>phiếu gia công</b> cho từng việc của từng thợ (số đơn in sẵn — thợ không phải ghi tay).</div>
       <div class="small muted" style="margin-bottom:8px">Cách tính: mô phỏng xưởng chạy tới với <b>${nInh} thợ nội bộ × 8h/ngày</b> (trừ nghỉ phép, Chủ nhật), đơn <b>hạn KH gần làm trước</b>, công đoạn nối tiếp theo thứ tự khai; gia công ngoài theo ngày đã khai.
         Hệ số thực tế/định mức <b>×${F.cal.f.toFixed(2)}</b> ${F.cal.n>=5?`(từ ${F.cal.n} công đoạn đã xong)`:`(mới có ${F.cal.n} công đoạn đủ ngày BĐ + XONG — cần ≥5, tạm dùng ×1)`} — thợ báo BĐ/XONG đúng ngày càng nhiều, dự báo càng sát.
         ${lateCnt?` <b style="color:var(--st-late)">⚠ ${lateCnt} đơn dự báo trễ hạn KH.</b>`:''}</div>
@@ -5597,8 +5607,25 @@ function printDailyJobs(ds){
       ${Array.from({length:Math.max(2,6-p.rows.length)}).map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}</tbody></table>
       <p class="muted" style="font-size:11px">* Dòng trống: việc phát sinh trong ngày. Cuối ngày nộp phiếu (hoặc chụp gửi nhóm Zalo kèm <b>số đơn + công đoạn + SL</b>) để điều phối cập nhật app.</p>
       <div class="sign"><div><b>Người làm</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Điều phối</b><div class="line">(Ký)</div></div></div>`;
+    body+=dailyStageSheetsHtml(p, ds);   // 15-12-2026 (Kiet): in luôn phiếu gia công cho thợ, mỗi việc 1 tờ
   });
   printDoc('Phieu giao viec '+ds, body);
+}
+// Phiếu gia công (kèm đo đạc) cho từng việc của 1 người trong 1 ngày — số đơn, công đoạn, nội dung, bản vẽ in sẵn từ app
+function dailyStageSheetsHtml(p, ds){
+  const seen={};
+  return p.rows.filter(r=>!r.other && r.o && r.st).map(r=>{
+    const k=r.o.id+'|'+r.st.id; if(seen[k]) return ''; seen[k]=1;
+    const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(r.o.qty!=null?r.o.qty+' '+(r.o.unit||''):'');
+    return stageSheetHtml(r.o, r.st, r.it?(r.it.name||''):'', {day:ds, qty:qty});
+  }).join('');
+}
+// Chỉ in phiếu gia công của ngày (không kèm phiếu giao việc) — cả xưởng hoặc 1 người
+function printDailyStageSheets(ds, staffId){
+  const D=dailyJobsData(ds); ds=D.ds;
+  const body=D.people.filter(p=>!staffId||p.s.id===staffId).map(p=>dailyStageSheetsHtml(p, ds)).join('');
+  if(!body){ alert('Ngày '+dayLabelVi(ds)+' chưa có việc gia công nào được giao cho thợ trên lịch.'); return; }
+  printDoc('Phieu gia cong '+ds, body);
 }
 // Tin Zalo giao việc 1 ngày — bản chữ gọn của phiếu giao việc (thêm 14-12-2026)
 function dailyJobsZaloText(ds){

@@ -2901,7 +2901,7 @@ function ordersTable(){
         { const sb=stkBadgeHtml(o); if(sb) bits.push(sb); }   // 🔍 kiểm hàng xuất kho
         if(o.forceMajeure) bits.push(`<span style="font-size:10px;font-weight:800;color:#0e7490;background:#ecfeff;border:1px solid #a5f3fc;border-radius:5px;padding:0 5px" title="Bất khả kháng${o.fmReason?': '+esc(o.fmReason):''} — không tính KPI trễ">🛑 Bất khả kháng</span>`);
         if(o.qcResult==='pass') bits.push(`<span style="font-size:10px;font-weight:700;color:#15803D" title="QC Đạt">🛡 QC Đạt</span>`);
-        else if(o.qcWaived) bits.push(`<span style="font-size:10px;font-weight:700;color:#B45309" title="${esc('Đã giao không có QC Đạt — '+(o.qcWaived.reason||'')+(o.qcWaived.by?' · '+o.qcWaived.by:''))}">📦 giao thiếu hồ sơ đo/QC</span>`);
+        else if(o.qcWaived) bits.push(`<span style="font-size:10px;font-weight:700;color:#B45309" title="${esc('Đã giao không có QC Đạt — '+(o.qcWaived.reason||'')+(o.qcWaived.by?' · '+o.qcWaived.by:''))}">📦 giao ${(o.qcWaived.fail&&o.qcWaived.fail.length)||/CHƯA ĐẠT|KHÔNG ĐẠT/i.test(o.qcWaived.reason||'')?'— số đo chưa đạt':'thiếu hồ sơ đo/QC'}</span>`);
         else if(o.qcResult==='fail') bits.push(`<span style="font-size:10px;font-weight:700;color:var(--st-late)" title="QC Không đạt">🛡 QC ✕</span>`);
         return bits.length?`<div style="margin-top:2px;display:flex;gap:8px;flex-wrap:wrap">${bits.join('')}</div>`:'';
       })()}${stageChainHtml(o)}</td>
@@ -4551,10 +4551,14 @@ function saveOrder(){
     const au = estimateAudit({stages:editingStages, items:editingItems});
     if(!au.ok){ alert(estimateBlockMsg({code:(code||document.getElementById('ord_code').value||'')}, au)); return; }
   }
-  // CHẶN CỨNG: không lưu trạng thái "Đã giao" khi QC chưa ĐẠT
+  // 15-12-2026: "Đã giao" khi QC chưa ĐẠT → KHÔNG chặn; ghi lại số đo chưa đạt / thiếu (qcWaived)
+  let _formQcWaive=null;
   if(newStatus==='delivered' && qcResult!=='pass'){
-    alert('⛔ KHÔNG thể đặt "Đã giao" khi QC chưa = ĐẠT.\nChọn Cổng QC = "ĐẠT" trước (và in chứng nhận).');
-    return;
+    const _prevO=id ? (DATA.orders.find(function(x){ return x.id===id; })||{}) : {};
+    if(!(_prevO.status==='delivered' && _prevO.qcWaived)){
+      _formQcWaive=qcWaivePrompt(code||document.getElementById('ord_code').value, qcGapList(formAllStages().map(function(z){ return z.s; }), editingMeasures));
+      if(!_formQcWaive) return;
+    }
   }
   const _sp = splitEditingStages();   // chia danh sách phẳng về: công đoạn chung + công đoạn của từng chi tiết
   const rec = {
@@ -4609,6 +4613,7 @@ function saveOrder(){
   //  • delivered                 → đóng luôn "Ngày giao" (deliveredDate).
   if((rec.status==='done_waiting'||rec.status==='delivered') && !rec.completedDate) rec.completedDate = todayStr();
   if(rec.status==='delivered' && !rec.deliveredDate) rec.deliveredDate = todayStr();
+  if(_formQcWaive) rec.qcWaived=_formQcWaive;
   const idx = DATA.orders.findIndex(o=>o.id===rec.id);
   if(idx>=0){
     rec.holdReason = DATA.orders[idx].holdReason||'';
@@ -4646,6 +4651,32 @@ function deleteOrder(id){
    Mọi con số % và ngày dự kiến giao đều quy về GIỜ CÔNG đã khai ở công đoạn.
    =================================================================================== */
 // Gom TẤT CẢ công đoạn của đơn: của đơn tổng + của từng chi tiết con
+/* 15-12-2026 (Kiet): "đơn nào over tolerance cứ note lại thông số báo là chưa đạt nhưng vẫn phải cho qua giao hàng,
+   không bắt chết lại như vậy". → "Đã giao" khi QC chưa ĐẠT: KHÔNG chặn ai nữa. App tự liệt kê số đo chưa đạt / thiếu số đo
+   vào lý do (qcWaived), người bấm sửa được. KHÔNG giả QC Đạt. */
+function qcGapList(stList, measures){
+  const fail=[]; let miss=0;
+  (stList||[]).forEach(function(s){ if(!s) return; (s.checks||[]).forEach(function(c){
+    if(!c || !String(c.param||'').trim()) return;
+    if(c.pass==='fail') fail.push(((s.code||'')+' '+truncate(c.param,26)+' '+(String(c.actual1||'').trim()||'?')+(c.spec?' (YC '+c.spec+')':'')).trim());
+    else if(c.kind!=='ok' && !String(c.actual1||'').trim()) miss++;
+  }); });
+  (measures||[]).forEach(function(m){ if(m && m.pass==='fail') fail.push(('QC '+truncate(m.param||'',26)+' '+(m.actual||'?')+(m.spec?' (YC '+m.spec+')':'')).trim()); });
+  return {fail:fail, miss:miss};
+}
+function qcWaiveAuto(g){
+  const p=[];
+  if(g.fail.length) p.push('Số đo CHƯA ĐẠT: '+g.fail.join('; '));
+  if(g.miss) p.push(g.miss+' kích thước chưa có số đo');
+  return (p.join(' · ')||'Chưa có kết luận QC cuối')+' — vẫn giao';
+}
+function qcWaivePrompt(code, g){
+  const auto=qcWaiveAuto(g);
+  const why=prompt('Đơn '+(code||'')+' chưa có QC = ĐẠT.\n'+(g.fail.length?'Số đo CHƯA ĐẠT:\n— '+g.fail.slice(0,8).join('\n— ')+'\n':'')+(g.miss?g.miss+' kích thước chưa có số đo.\n':'')
+    +'\nApp VẪN CHO GIAO và ghi lại thông số chưa đạt (không ghi QC Đạt).\nSửa ghi chú nếu cần rồi bấm OK:', auto);
+  if(why===null) return null;
+  return {by:(typeof currentActor==='function'?currentActor():''), at:new Date().toISOString(), reason:(why||'').trim()||auto, fail:g.fail.slice(0,30), miss:g.miss};
+}
 function orderAllStages(o){
   const all=[];
   if(!o) return all;
@@ -5394,7 +5425,54 @@ const MEAS_TPL = {
 function measTpl(code){ return MEAS_TPL[paCodeKey(code)] || null; }
 function measTplChecks(code){ const t=measTpl(code); return t ? t.items.map(x=>({param:x.param, nom:'', spec:'', tool:x.tool||'', actual1:'', actual2:'', pass:'', kind:x.kind||'num', tpl:1})) : []; }
 function measNumItems(list){ return (list||[]).filter(c=>c && String(c.param||'').trim() && c.kind!=='ok'); }
-function measZaloEx(code, ord){ const t=measTpl(code); if(!t) return ''; const nums=t.items.filter(x=>x.kind!=='ok').map(x=>x.ex); return `#${ord||'295'} ${t.w} xong 2/2${nums.length?' đo '+nums.join(' '):''}`; }
+/* 15-12-2026 (Kiet): "edit lại cấu trúc tin nhắn zalo cho phù hợp, khó suy diễn cho thợ"
+   → mỗi số đo đi kèm TÊN ngắn: "#284 cắt dây xong 1/1 đo rộng 14.02 dt2 48.81 lệch 0.02".
+   Không cần đúng thứ tự. App vẫn đọc được tin cũ chỉ có số (điền theo thứ tự) nhưng ghi chú để nhắc. */
+const MEAS_LBL={lo:'lỗ', ngoai:'ngoài', dai:'dài', dao:'đảo', rong:'rộng', sau:'sâu', lech:'lệch', dt2:'dt2', solo:'số lỗ', cach:'cách', pcd:'pcd', kt:'kt', khe:'khe'};
+const MEAS_ALIAS={lo:['lo','bore','phi lo','duong kinh lo'], ngoai:['ngoai','od','phi ngoai'], dai:['dai','chieu dai'], dao:['dao','do dao','tir'],
+  rong:['rong','b'], sau:['sau','chieu sau','sau ren'], lech:['lech','doi xung','lech tam'], dt2:['dt2','d+t2','d + t2','d t2'],
+  solo:['so lo','sl lo'], cach:['cach','vi tri','vt'], pcd:['pcd'], kt:['kt','kich thuoc'], khe:['khe','khe ho']};
+// Tên của 1 kích thước theo chữ trong tên thông số (mẫu đo hoặc kích thước AI/Kiet tự khai)
+function measKeyOfParam(param){
+  const n=tfNorm(param||''); if(!n) return '';
+  const T=[[/so lo/,'solo'],[/d ?\+ ?t2|dt2/,'dt2'],[/dao|tir/,'dao'],[/lech|doi xung/,'lech'],[/khe/,'khe'],[/rong/,'rong'],[/sau/,'sau'],
+    [/^pcd/,'pcd'],[/vi tri|cach/,'cach'],[/pcd/,'pcd'],[/ngoai|(^|[^a-z])od([^a-z]|$)/,'ngoai'],[/dai/,'dai'],[/kich thuoc|toi han|(^|[^a-z])kt/,'kt'],[/(^|[^a-z])lo([^a-z]|$)|bore/,'lo']];
+  for(const [re,k] of T){ if(re.test(n)) return k; }
+  return 'kt';
+}
+// Khoá cho từng kích thước của 1 công đoạn: trùng tên thì thêm số (lỗ, lỗ2…); "kt" luôn đánh số kt1, kt2…
+function measKeysFor(checks){
+  const used={};
+  return (checks||[]).map(c=>{
+    if(!c || !String(c.param||'').trim() || c.kind==='ok') return null;
+    const b=measKeyOfParam(c.param); const n=(used[b]||0)+1; used[b]=n;
+    return b==='kt' ? 'kt'+n : (n>1 ? b+n : b);
+  });
+}
+function measLblOf(key){ const m=String(key||'').match(/^([a-z]+?)(\d*)$/); if(!m) return key; return (MEAS_LBL[m[1]]||m[1])+m[2]; }
+function measZaloEx(code, ord){ const t=measTpl(code); if(!t) return ''; const ck=measTplChecks(code), ks=measKeysFor(ck);
+  const parts=[]; t.items.forEach((x,i)=>{ if(ks[i]) parts.push(measLblOf(ks[i])+' '+x.ex); });
+  return `#${ord||'295'} ${t.w} xong 2/2${parts.length?' đo '+parts.join(' '):''}`; }
+// Đọc phần sau chữ "đo": "rộng 14.02 dt2 48.81 lệch 0.02 không đạt" → [{key,val,fail}], kèm cỡ ren (M8…) và số không có tên
+let _measAliasRe=null;
+function measParseLabeled(txt){
+  let t=' '+tfNorm(txt).replace(/[øφ⌀]/g,' ').replace(/(\d)\s?mm(?=[ ,;]|$)/g,'$1').replace(/[,;](?= )/g,' ')+' '; const threads=[];
+  t=t.replace(/ (?:ren )?(m\d+(?:[.,]\d+)?(?:x\d+(?:[.,]\d+)?)?)(?= )/g, function(_,m){ threads.push(m.toUpperCase()); return ' '; });
+  if(!_measAliasRe){
+    const al=[]; Object.keys(MEAS_ALIAS).forEach(k=>MEAS_ALIAS[k].forEach(a=>al.push([a,k])));
+    al.sort((a,b)=>b[0].length-a[0].length);
+    _measAliasRe={map:Object.fromEntries(al), src:'(^| )('+al.map(a=>a[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')([1-9])? *[:=]? *(-?\\d+(?:[.,]\\d+)?)(?= |$)( (?:khong dat|ko dat|k dat|chua dat))?'};
+  }
+  const re=new RegExp(_measAliasRe.src,'g'); const vals=[]; let m; let rest=t;
+  while((m=re.exec(t))){
+    let k=_measAliasRe.map[m[2]]; const d=m[3]||'';
+    k = k==='kt' ? 'kt'+(d||'1') : (d && d!=='1' ? k+d : k);
+    vals.push({key:k, val:m[4].replace(',','.'), fail:!!m[5]});
+    rest=rest.replace(m[0],' ');
+  }
+  const loose=(rest.match(/(^| )\d+(?:[.,]\d+)?(?= |$)/g)||[]).map(v=>v.trim().replace(',','.'));
+  return {vals:vals, threads:threads, loose:loose};
+}
 // thêm các mục mẫu chưa có vào 1 công đoạn (không xoá gì)
 function measMerge(s){ s.checks=s.checks||[]; const have=new Set(s.checks.map(c=>tfNorm(c.param||''))); let n=0; measTplChecks(s.code).forEach(c=>{ if(!have.has(tfNorm(c.param))){ s.checks.push(c); n++; } }); return n; }
 function addMeasTpl(i){ const s=editingStages[i]; if(!s) return; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderStagesEditor(); }
@@ -5405,10 +5483,19 @@ function measHintParams(st){
   const own=measNumItems(st.checks);
   return own.length ? own.map(c=>c.param) : (measTpl(st.code)||{items:[]}).items.filter(x=>x.kind!=='ok').map(x=>x.param);
 }
+// [{lbl, param}] — tên ngắn thợ ghi trên Zalo + tên đầy đủ của kích thước
+function measHintPairs(st){
+  if(!st) return [];
+  const own=(st.checks||[]).filter(c=>c && String(c.param||'').trim());
+  const L=own.some(c=>c.kind!=='ok') ? own : measTplChecks(st.code);
+  const ks=measKeysFor(L); const out=[];
+  L.forEach((c,i)=>{ if(ks[i]) out.push({lbl:measLblOf(ks[i]), param:c.param}); });
+  return out;
+}
 function measHintHtml(st){
-  const L=measHintParams(st);
+  const L=measHintPairs(st);
   if(!L.length) return '';
-  return `<div style="font-size:9.5px;color:#0369a1;margin-top:2px">📐 đo: ${L.map((p,k)=>'<b>'+(k+1)+'</b> '+esc(truncate(p,26))).join(' · ')}</div>`;
+  return `<div style="font-size:9.5px;color:#0369a1;margin-top:2px">📐 đo ${L.map(p=>'<b>'+esc(p.lbl)+'</b> … <span style="color:#64748b">('+esc(truncate(p.param,22))+')</span>').join(' ')}</div>`;
 }
 // Mã công đoạn 1 người hay làm: việc đảm nhận + công đoạn đang/đã được giao
 function measCodesFor(s){
@@ -5417,12 +5504,15 @@ function measCodesFor(s){
   (DATA.orders||[]).forEach(o=>{ if(!o) return; orderAllStages(o).forEach(z=>{ if(z.s && z.s.assignee===s.id){ const k=paCodeKey(z.s.code); if(MEAS_TPL[k]) set.add(k); } }); });
   return Object.keys(MEAS_TPL).filter(k=>set.has(k));
 }
-const MEAS_ZALO_HEAD='📐 MẪU ĐO — ghi số sau chữ "đo", ĐÚNG THỨ TỰ, cách nhau 1 dấu cách (đơn vị mm)\n';
+const MEAS_ZALO_HEAD='📐 MẪU ĐO — sau chữ "đo" ghi TÊN rồi SỐ (mm), vd: đo rộng 14.02 dt2 48.81 lệch 0.02 (không cần đúng thứ tự)\n';
 function measZaloText(codes){
   codes=codes&&codes.length?codes:Object.keys(MEAS_TPL);
-  return MEAS_ZALO_HEAD+codes.map(k=>{ const t=MEAS_TPL[k]; const num=t.items.filter(x=>x.kind!=='ok'), ok=t.items.filter(x=>x.kind==='ok');
-    return `• ${t.w} (${k}): ${num.map((x,i)=>(i+1)+') '+x.param).join(' ')}${ok.length?' — '+ok.map(x=>x.param).join(', ')+': không ghi số, hỏng thì nhắn "lỗi …"':''}\n   VD: ${measZaloEx(k)}`; }).join('\n')
-    +'\n• Mẫu đầu: người thứ 2 đo kiểm chéo. Số nào không đạt ghi thêm "không đạt".';
+  return MEAS_ZALO_HEAD+codes.map(k=>{ const t=MEAS_TPL[k]; const ck=measTplChecks(k), ks=measKeysFor(ck); const ok=t.items.filter(x=>x.kind==='ok');
+    const num=t.items.map((x,i)=>ks[i]?measLblOf(ks[i])+' = '+x.param:'').filter(Boolean);
+    return `• ${t.w} (${k}): ${num.join(' · ')}${ok.length?' — '+ok.map(x=>x.param).join(', ')+': không ghi số, hỏng thì nhắn "lỗi …"':''}\n   VD: ${measZaloEx(k)}`; }).join('\n')
+    +'\n• Ren: ghi cỡ ren trước chữ "đo" (vd: khoan taro xong 2/2 ren M8 đo số lỗ 2 cách 15 sâu 12). Không ghi M8 lẫn vào số đo.'
+    +'\n• Số nào vượt dung sai: ghi "không đạt" ngay sau số đó (vd: rộng 14.05 không đạt). Vẫn báo xong, app ghi CHƯA ĐẠT, hàng vẫn đi tiếp.'
+    +'\n• Mẫu đầu: người thứ 2 đo kiểm chéo.';
 }
 function measCopyZalo(){
   const T=measZaloText();
@@ -5440,13 +5530,13 @@ function printMeasTemplates(staffId){
     body+=docHeader('MẪU ĐO & BÁO CÁO ZALO')+`
       <h1 style="text-align:center;margin-top:8px">Mẫu đo — ${esc(s.name)}</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(s.name)}</b>${s.badge?' · '+esc(s.badge):''}</td><th style="width:90px">Việc đảm nhận</th><td>${esc(staffTasks(s).map(staffTaskLabel).join(', ')||'—')}</td></tr></table>
-      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b>#số đơn + công đoạn + XONG + SL đạt/tổng + <span class="fail">đo</span> + các số đo theo ĐÚNG THỨ TỰ cột TT</b> (mm, cách nhau 1 dấu cách).
+      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b>#số đơn + công đoạn + XONG + SL đạt/tổng + <span class="fail">đo</span> + TÊN + SỐ từng kích thước</b> (cột "Chữ ghi"), vd <b>đo rộng 14.02 dt2 48.81</b>. Vượt dung sai: ghi <b>không đạt</b> ngay sau số đó. TT</b> (mm, cách nhau 1 dấu cách).
         Mục <b>"Đạt/Không"</b> không ghi số — hỏng thì nhắn <b>lỗi …</b>. Dung sai xem trên bản vẽ / phiếu công đoạn. Mẫu đầu: người thứ 2 đo kiểm chéo.</div>
       ${guess?'<p class="muted" style="font-size:11px">* Người này chưa khai việc đảm nhận — in tạm mẫu tiện, cắt dây, khoan taro.</p>':''}
-      ${codes.map(k=>{ const t=MEAS_TPL[k]; const p=STAGE_PRESETS.find(x=>x.c===k); let n=0;
+      ${codes.map(k=>{ const t=MEAS_TPL[k]; const p=STAGE_PRESETS.find(x=>x.c===k); const ks=measKeysFor(measTplChecks(k));
         return `<h2>${esc(k)} · ${esc(p?p.n:t.w)}</h2>
-        <table class="otbl"><thead><tr><th style="width:34px">TT</th><th>Kích thước cần đo</th><th style="width:100px">Dụng cụ</th><th>Cách đo / lưu ý</th><th style="width:70px">VD số ghi</th></tr></thead><tbody>
-        ${t.items.map(x=>`<tr><td style="text-align:center"><b>${x.kind==='ok'?'—':(++n)}</b></td><td><b>${esc(x.param)}</b></td><td>${esc(x.tool||'')}</td><td>${esc(x.how||'')}</td><td>${x.kind==='ok'?'Đạt / Không':esc(x.ex||'')}</td></tr>`).join('')}
+        <table class="otbl"><thead><tr><th style="width:60px">Chữ ghi</th><th>Kích thước cần đo</th><th style="width:100px">Dụng cụ</th><th>Cách đo / lưu ý</th><th style="width:70px">VD số ghi</th></tr></thead><tbody>
+        ${t.items.map((x,xi)=>`<tr><td style="text-align:center"><b>${x.kind==='ok'?'—':esc(measLblOf(ks[xi]))}</b></td><td><b>${esc(x.param)}</b></td><td>${esc(x.tool||'')}</td><td>${esc(x.how||'')}</td><td>${x.kind==='ok'?'Đạt / Không':esc(x.ex||'')}</td></tr>`).join('')}
         </tbody></table>
         <div style="font-size:12px;margin:1mm 0 3mm">Nhắn: <b style="font-family:monospace;background:#eef2ff;padding:1px 6px">${esc(measZaloEx(k))}</b></div>`; }).join('')}
       <div class="sign"><div><b>Người làm</b><div class="line">(Ký, ghi rõ họ tên)</div></div><div><b>Điều phối</b><div class="line">(Ký)</div></div></div>`;
@@ -5600,7 +5690,7 @@ function printDailyJobs(ds){
       <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
       <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
-      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + BĐ / xong + SL</b>. Ví dụ: <b>#295 tiện BĐ</b> · <b>#295 tiện xong 2/2 đo 40.01 63.50 120.0 0.02</b> (số đo theo thứ tự dòng 📐 đo).</div>
+      <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + BĐ / xong + SL</b>. Ví dụ: <b>#295 tiện BĐ</b> · <b>#295 tiện xong 2/2 đo lỗ 40.01 ngoài 63.50 dài 120.0 đảo 0.02</b> (mỗi số ghi kèm TÊN như dòng 📐 đo; vượt dung sai ghi "không đạt" sau số đó).</div>
       <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
       <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:118px">Mã đơn · BG · PO</th><th>Hàng / chi tiết</th><th style="width:120px">Công đoạn</th><th style="width:55px">SL</th><th style="width:44px">Giờ KH</th><th style="width:60px">Giờ xong</th><th style="width:50px">SL đạt</th><th style="width:90px">Ghi chú / lỗi</th></tr></thead>
       <tbody>${jobRows||'<tr><td colspan="9" class="muted">Chưa được giao việc nào trong ngày này — điều phối gán việc trên lịch.</td></tr>'}
@@ -5648,8 +5738,9 @@ function dailyJobsZaloText(ds){
       const what=truncate(String((r.it&&r.it.name)||(o&&o.name)||'').replace(/\s+/g,' ').trim(),45);
       L.push('   '+(i+1)+') #'+(o?o.code:'?')+' '+stTxt+(qty.trim()?' · '+qty.trim():'')+' · '+r.h+'h'+(r.last?' · ⏰ phải xong hôm nay':''));
       if(what) L.push('      '+what);
-      const mp=measHintParams(st);
-      if(mp.length) L.push('      📐 đo: '+mp.map((x,k)=>(k+1)+') '+truncate(x,40)).join(' '));
+      const mp=measHintPairs(st);
+      const mpx=mp.filter(x=>/\d$/.test(x.lbl));   // tên có số (lỗ2, kt1…) mới cần giải thích
+      if(mp.length) L.push('      📐 đo '+mp.map(x=>x.lbl+' …').join(' ')+(mpx.length?'  ('+mpx.map(x=>x.lbl+' = '+truncate(x.param,24)).join('; ')+')':''));
     });
   });
   if(D.outJobs.length){
@@ -5658,7 +5749,7 @@ function dailyJobsZaloText(ds){
       L.push('   • '+staffName(a.staffId)+': #'+(o?o.code:'?')+' '+(f.stage?((f.stage.code||'')+' '+(f.stage.name||'')).trim():(a.stage||''))); });
   }
   if(D.fin.length){ L.push(''); L.push('✅ Đơn dự kiến xong trong ngày: '+D.fin.map(o=>'#'+o.code).join(', ')); }
-  L.push(''); L.push('📣 Trước khi làm: #số + công đoạn + BĐ + tên. Xong: #số + công đoạn + xong a/b + đo … (đúng thứ tự mẫu đo). Khoan taro đo: số lỗ · vị trí · CHIỀU SÂU ren (mm), không ghi M6/M8.');
+  L.push(''); L.push('📣 Trước khi làm: #số + công đoạn + BĐ + tên. Xong: #số + công đoạn + xong a/b + đo + TÊN SỐ (vd: #284 cắt dây xong 1/1 đo rộng 14.02 dt2 48.81 lệch 0.02). Khoan taro: ren M8 đo số lỗ 2 cách 15 sâu 12. Vượt dung sai: ghi "không đạt" sau số đó.');
   L.push('🤖 AI giao việc — HT Kiệt duyệt');
   return L.join('\n');
 }
@@ -7337,19 +7428,11 @@ function quickStatusChange(id, newStatus){
     const au = estimateAudit(o);
     if(!au.ok){ alert(estimateBlockMsg(o,au)); renderOrders(); return; }
   }
-  // CHẶN CỨNG cổng QC: KHÔNG cho "Đã giao" khi QC chưa ĐẠT (không cho vượt)
+  // Cổng QC (15-12-2026): QC chưa ĐẠT vẫn cho "Đã giao" — ghi lại số đo chưa đạt / thiếu số đo (qcWaived), không chặn.
   let qcWaive=null;
   if(newStatus==='delivered' && o.qcResult!=='pass'){
-    // 14-12-2026 (Kiet): hàng ĐÃ GIAO thực tế mà thợ không cập nhật đo đạc / QC → Quản lý được ghi "Đã giao"
-    // kèm lý do; đơn mang dấu "giao thiếu hồ sơ đo/QC" (KHÔNG giả QC Đạt).
-    if(typeof canAdmin==='function' && canAdmin()){
-      const why=prompt('⚠ Đơn '+(o.code||'')+' chưa có QC = ĐẠT (thiếu số đo / phiếu QC).\n\nNếu hàng ĐÃ GIAO thực tế, ghi lý do rồi bấm OK để chuyển "Đã giao".\nĐơn sẽ mang dấu "giao thiếu hồ sơ đo/QC" — không tính là QC Đạt.\n(Hủy = giữ nguyên)', 'Đã giao thực tế — thợ không cập nhật đo đạc/QC');
-      if(why===null){ renderOrders(); return; }
-      qcWaive={by:(typeof currentActor==='function'?currentActor():''), at:new Date().toISOString(), reason:(why||'').trim()||'Đã giao thực tế — thiếu hồ sơ đo/QC'};
-    } else {
-      alert('⛔ KHÔNG thể chuyển "Đã giao" — đơn '+(o.code||'')+' chưa có QC = ĐẠT.\nMở Sửa đơn → Cổng QC chọn "ĐẠT" (và in chứng nhận) rồi mới giao.\n(Hàng đã giao thực tế mà thiếu số đo: nhờ Quản lý chuyển — app sẽ ghi lý do.)');
-      renderOrders(); return;
-    }
+    qcWaive=qcWaivePrompt(o.code, qcGapList(orderAllStages(o).map(function(z){ return z.s; }), o.measures));
+    if(!qcWaive){ renderOrders(); return; }
   }
   if(newStatus==='hold'){
     const reason = prompt('Lý do tạm dừng (HOLD)?\nVD: Chờ khách xác nhận bản vẽ / Chờ vật tư / KH dời lịch...');
@@ -7361,7 +7444,7 @@ function quickStatusChange(id, newStatus){
   }
   o.statusHistory = o.statusHistory||[];
   o.statusHistory.push({status:newStatus, date:todayStr(), note:o.holdReason||''});
-  if(qcWaive){ o.qcWaived=qcWaive; o.statusHistory.push({status:newStatus, date:todayStr(), note:'Bỏ qua QC: '+qcWaive.reason}); o.statusHistory.splice(-2,1); }
+  if(qcWaive){ o.qcWaived=qcWaive; o.statusHistory.push({status:newStatus, date:todayStr(), note:'Giao khi QC chưa Đạt: '+qcWaive.reason}); o.statusHistory.splice(-2,1); }
   logOrderChange(o, ['Trạng thái: '+_olv('status',o.status)+' → '+_olv('status',newStatus)+(newStatus==='hold'&&o.holdReason?' ('+o.holdReason+')':'')+(qcWaive?' — bỏ qua QC: '+qcWaive.reason:'')], 'Bảng đơn');
   o.status = newStatus;
   o.updatedAt = new Date().toISOString();
@@ -11528,32 +11611,35 @@ function ncrPickStage(i){
 const ZI_MAU='📌 MẪU BÁO CÁO CÔNG VIỆC — mỗi việc 1 dòng, có #số đơn\n'
   +'Số đơn = ô vàng "Zalo #…" trên phiếu (3 số cuối mã đơn)\n\n'
   +'1️⃣ BẮT ĐẦU: #295 tiện BĐ\n\n'
-  +'2️⃣ XONG + ĐO (số đo ghi sau chữ "đo", đúng thứ tự, mm):\n'
-  +'• Tiện: đo <Ø lỗ> <Ø ngoài> <dài L> <độ đảo>\n'
-  +'  #295 tiện xong 2/2 đo 40.01 63.50 120.0 0.02\n'
-  +'• Cắt dây: đo <rộng then b> <d+t2> <lệch đối xứng>\n'
-  +'  #295 cắt dây xong 2/2 đo 12.02 43.3 0.02\n'
-  +'• Khoan taro: đo <số lỗ> <vị trí lỗ> <sâu ren>\n'
-  +'  #295 khoan taro xong 2/2 đo 2 15.0 12\n'
-  +'• Phay: đo <rộng rãnh> <sâu> <lệch đối xứng>\n'
-  +'  #295 phay xong 4/4 đo 14.02 5.5 0.03\n'
+  +'2️⃣ XONG + ĐO — sau chữ "đo" ghi TÊN rồi SỐ (mm), không cần đúng thứ tự:\n'
+  +'• Tiện: lỗ · ngoài · dài · đảo\n'
+  +'  #295 tiện xong 2/2 đo lỗ 40.01 ngoài 63.50 dài 120.0 đảo 0.02\n'
+  +'• Cắt dây: rộng (then b) · dt2 (d+t2) · lệch\n'
+  +'  #295 cắt dây xong 2/2 đo rộng 12.02 dt2 43.3 lệch 0.02\n'
+  +'• Khoan taro: số lỗ · cách (vị trí lỗ) · sâu (chiều sâu ren). Cỡ ren ghi trước chữ "đo"\n'
+  +'  #295 khoan taro xong 2/2 ren M8 đo số lỗ 2 cách 15.0 sâu 12\n'
+  +'• Phay: rộng · sâu · lệch\n'
+  +'  #295 phay xong 4/4 đo rộng 14.02 sâu 5.5 lệch 0.03\n'
   +'• Làm chưa hết: #294 khoan taro xong 3/5\n\n'
   +'3️⃣ HÀNG NGOÀI VỀ — đo kiểm nhận như trên + ảnh:\n'
-  +'  #295 phay nhận về 4/4 đo 14.02 5.5 0.03\n\n'
+  +'  #295 phay nhận về 4/4 đo rộng 14.02 sâu 5.5 lệch 0.03\n\n'
   +'4️⃣ LẮP RÁP + XONG ĐƠN (+ ảnh bộ hoàn chỉnh):\n'
-  +'  #295 lắp ráp xong 2/2 đo <khe hở> <lệch tâm>\n'
+  +'  #295 lắp ráp xong 2/2 đo khe 3.0 lệch 0.05\n'
   +'  #295 xong đơn 2/2\n\n'
   +'5️⃣ CHỜ / LỖI:\n'
   +'  #290 cắt dây chờ phôi\n'
   +'  #281 phay lỗi 1/4 rãnh then lệch 0.2\n\n'
   +'• Nhiều cái: ghi số của cái đo đầu tiên\n'
-  +'• Số không đạt: thêm "không đạt" cuối tin';
+  +'• Số vượt dung sai: ghi "không đạt" ngay sau số đó (vd: rộng 14.05 không đạt). Vẫn báo xong, hàng vẫn đi tiếp';
 let ZI=null;
 const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish|nhan ve|da nhan ve|nhan hang ve)( |$|[.,!])/;   // "nhận về" = hàng gia công ngoài đã về
 const ZI_ORDER_DONE=/(^| )(xong don|hoan thanh don|don xong|don hoan thanh|xong ca don)( |$|[.,!])/;   // cả đơn xong → Hoàn thành — chờ giao
 const ZI_START=/(^| )(bat dau|bd|dang lam|dang chay|dang gia cong|start)( |$|[.,!])/;
 const ZI_BAD=/(^| )(loi|hu|hong|ncr|sai|qua cot|khong dat|ko dat|k dat|phe)( |$|[.,!])/;
-const ZI_FAIL=/(khong dat|ko dat|k dat)/;
+const ZI_FAIL=/(khong dat|ko dat|k dat|chua dat|qua cot)/;
+// 15-12-2026 (Kiet): "over tolerance cứ note lại thông số báo là chưa đạt nhưng vẫn phải cho qua giao hàng"
+// → "xong … không đạt" = vẫn báo XONG + ghi số CHƯA ĐẠT. Chỉ lỗi / hư / hỏng / phế / sai mới tạo NCR.
+const ZI_HARD=/(^| )(loi|hu|hong|ncr|sai|phe)( |$|[.,!])/;
 const ZI_WAIT=/(^| )(cho|tam dung|dung may|hu may|thieu phoi|het phoi)( |$|[.,!])/;   // "chờ phôi / chờ bản vẽ / dừng máy…" → ghi nhật ký, không đổi trạng thái
 function ziPad(n){ return String(n).padStart(2,'0'); }
 function ziAddDays(s,n){ const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return ymdLocal(d); }
@@ -11619,9 +11705,10 @@ function ziParseSeg(seg, raw, date, sender){
   if(!f.o){ r.err='Không tìm thấy đơn "'+seg.tok+'"'; r.on=false; return r; }
   const n=tfNorm(seg.rest);
   const n2=n.replace(/sai so/g,' ');
-  const bad=ZI_BAD.test(n2), done=ZI_DONE.test(n) && !/chua (xong|hoan thanh|hoan tat)/.test(n), start=ZI_START.test(n);
+  const bad=ZI_BAD.test(n2), hard=ZI_HARD.test(n2), done=ZI_DONE.test(n) && !/chua (xong|hoan thanh|hoan tat)/.test(n), start=ZI_START.test(n);
   const dm=n.match(/(?:^| )(?:do|kq|ket qua|so do)(?: |:)+(.*)$/);
-  const nums=dm ? (dm[1].match(/\d+(?:[.,]\d+)?/g)||[]).map(function(v){ return v.replace(',','.'); }) : [];
+  const LP=dm ? measParseLabeled(dm[1]) : {vals:[], threads:[], loose:[]};
+  const nums=LP.vals.length ? [] : LP.loose;   // tin kiểu cũ chỉ có số (không có tên)
   // SL đạt/tổng (vd "xong 3/5") — chỉ tìm phần TRƯỚC chữ "đo"
   const qm=(dm ? n.slice(0, dm.index) : n).match(/(?:^| )(?:sl\s*)?(\d+)\s*\/\s*(\d+)(?= |$|[.,;])/);
   if(qm){ r.qty={ok:+qm[1], total:+qm[2]}; }
@@ -11634,25 +11721,48 @@ function ziParseSeg(seg, raw, date, sender){
     r.notes.push(open.length ? 'Lúc đọc còn '+open.length+' công đoạn chưa xong ('+open.map(function(z){ return z.s.code||'?'; }).join(', ')+') — chỉ chuyển nếu các dòng trên báo xong hết' : 'Mọi công đoạn đã xong → Hoàn thành — chờ giao');
     return r;
   }
-  r.act = bad ? 'ncr' : (done ? 'done' : (start ? 'start' : (wait ? 'wait' : (nums.length ? 'meas' : ''))));
+  const hasMeas=LP.vals.length>0 || nums.length>0;
+  r.act = hard ? 'ncr' : (done ? 'done' : (start ? 'start' : (wait ? 'wait' : (hasMeas ? 'meas' : (bad ? 'ncr' : '')))));
   if(!r.act){ r.err='Không rõ việc — tin cần có "BĐ", "xong", "lỗi…", "chờ…" hoặc "đo …"'; r.on=false; return r; }
   if(r.act==='done' && r.qty && r.qty.total>0 && r.qty.ok<r.qty.total){ r.act='start'; r.notes.push('Xong một phần '+r.qty.ok+'/'+r.qty.total+' — công đoạn vẫn để ĐANG LÀM'); }
   if(r.qty) r.notes.push('SL '+r.qty.ok+'/'+r.qty.total);
-  if(ZI_FAIL.test(n)) r.pass='fail';
+  const perFail=LP.vals.some(function(v){ return v.fail; });
+  if(!perFail && ZI_FAIL.test(n)) r.pass='fail';
   const ps=ziPickStage(f.o, f.item, n, r.act); r.x=ps.x;
   if(!r.x && r.act!=='ncr'){ r.err=ps.note; r.on=false; return r; }
   if(ps.note) r.notes.push(r.x ? ps.note : ps.note+' — NCR tạo không kèm công đoạn');
   const s=r.x&&r.x.s;
-  if(s && nums.length){
-    const ci=[]; (s.checks||[]).forEach(function(c,i){ if(c&&String(c.param||'').trim()&&c.kind!=='ok') ci.push(i); });   // mục Đạt/Không (GO/NO-GO) không nhận số
-    if(!ci.length && !(s.checks||[]).some(function(c){ return c&&String(c.param||'').trim(); }) && measTpl(s.code)){
-      r.tplFill=true; measTplChecks(s.code).forEach(function(c,i){ if(c.kind!=='ok') ci.push(i); });
+  if(s && hasMeas){
+    let target=(s.checks||[]);
+    if(!target.some(function(c){ return c&&String(c.param||'').trim(); }) && measTpl(s.code)){
+      r.tplFill=true; target=measTplChecks(s.code);
       r.notes.push('Công đoạn chưa khai kích thước — app tạo theo mẫu đo '+paCodeKey(s.code)+' (dung sai lấy theo bản vẽ)');
     }
+    const keys=measKeysFor(target), ci=[]; keys.forEach(function(k,i){ if(k) ci.push(i); });   // mục Đạt/Không (GO/NO-GO) không nhận số
     if(!ci.length) r.notes.push('Công đoạn chưa khai kích thước — số đo chỉ lưu vào nhật ký');
-    nums.slice(0,ci.length).forEach(function(v,k){ r.meas.push({ci:ci[k], val:v}); });
-    if(nums.length>ci.length && ci.length) r.notes.push('Thừa '+(nums.length-ci.length)+' số đo so với '+ci.length+' kích thước trên phiếu');
-    if(nums.length<ci.length) r.notes.push('Mới có '+nums.length+'/'+ci.length+' số đo');
+    if(LP.vals.length){
+      const used={}, miss=[];
+      LP.vals.forEach(function(v){
+        const i=keys.findIndex(function(k,ix){ return k===v.key && !used[ix]; });
+        if(i>=0){ used[i]=1; r.meas.push({ci:i, val:v.val, pass:v.fail?'fail':(perFail?'pass':r.pass), lbl:measLblOf(v.key)}); }
+        else miss.push(measLblOf(v.key)+' '+v.val);
+      });
+      if(miss.length && ci.length) r.notes.push('Phiếu không có kích thước: '+miss.join(', ')+' — chỉ lưu nhật ký');
+      const left=ci.filter(function(i){ return !used[i]; }).map(function(i){ return measLblOf(keys[i]); });
+      if(left.length && ci.length) r.notes.push('Chưa có số đo: '+left.join(', '));
+      if(LP.loose.length) r.notes.push('Số không có tên, app không ghi: '+LP.loose.join(' '));
+    } else if(ci.length){
+      if(nums.length<ci.length){
+        r.notes.push('Tin chỉ có số, không có tên, lại thiếu ('+nums.length+'/'+ci.length+') — app KHÔNG đoán, hỏi lại thợ: '+ci.map(function(i){ return measLblOf(keys[i]); }).join(' · '));
+      } else {
+        nums.slice(0,ci.length).forEach(function(v,k){ r.meas.push({ci:ci[k], val:v, lbl:measLblOf(keys[ci[k]])}); });
+        r.notes.push('Tin chỉ có số, không có tên — app điền theo thứ tự: '+r.meas.map(function(m){ return m.lbl+' '+m.val; }).join(', ')+'. Lần sau ghi kèm tên');
+        if(nums.length>ci.length) r.notes.push('Thừa '+(nums.length-ci.length)+' số đo so với '+ci.length+' kích thước trên phiếu');
+      }
+    }
+    if(LP.threads.length) r.notes.push('Ren '+LP.threads.join(', ')+' (không tính là số đo)');
+    const fl=r.meas.filter(function(m){ return (m.pass||r.pass)==='fail'; });
+    if(fl.length) r.notes.push('Số đo CHƯA ĐẠT: '+fl.map(function(m){ return m.lbl+' '+m.val; }).join(', ')+' — vẫn báo '+(r.act==='done'?'xong':'số đo')+', không chặn giao');
   }
   if(r.act==='done' && s){
     if(stageState(s)==='done') r.notes.push('Đã báo xong từ trước'+(s.doneDate?' ('+fmtDate(s.doneDate)+')':''));
@@ -11719,7 +11829,7 @@ function ziRender(keepText){
   const table = !rows.length ? '' : '<div style="overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:10px;margin-top:10px"><table class="zi-tbl" data-tf="off"><thead><tr><th style="width:26px"></th><th>Tin nhắn</th><th>Đơn</th><th>Công đoạn</th><th>Sẽ cập nhật</th><th>Ghi chú</th></tr></thead><tbody>'
     +rows.map(function(r,i){
       const s=r.x&&r.x.s, a=ZI_ACT[r.act];
-      const upd = r.err ? '' : ((a?'<span class="zi-tag" style="background:'+a[1]+'">'+a[0]+'</span>':'')+(r.meas.length?'<span class="zi-tag" style="background:#0369a1">📐 '+r.meas.length+' số đo'+(r.pass==='fail'?' · KHÔNG ĐẠT':'')+'</span>':'')
+      const upd = r.err ? '' : ((a?'<span class="zi-tag" style="background:'+a[1]+'">'+a[0]+'</span>':'')+(r.meas.length?'<span class="zi-tag" style="background:#0369a1">📐 '+r.meas.length+' số đo'+(r.meas.some(function(m){ return (m.pass||r.pass)==='fail'; })?' · CHƯA ĐẠT':'')+'</span>':'')
         +(r.act==='done'||r.act==='start'?'<div class="muted small">ngày '+fmtDate(r.date)+'</div>':''));
       return '<tr class="'+(r.err?'bad':'')+'"><td><input type="checkbox" '+(r.on&&!r.err?'checked':'')+' '+(r.err?'disabled':'')+' onchange="ziToggle('+i+',this.checked)"></td>'
         +'<td style="max-width:330px"><div>'+esc(r.raw)+'</div><div class="muted small">'+fmtDate(r.date)+(r.sender?' · '+esc(r.sender):'')+'</div></td>'
@@ -11734,14 +11844,14 @@ function ziRender(keepText){
   el.innerHTML='<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px">'
     +'<div><div class="row2" style="gap:8px"><div class="field" style="margin:0"><label>Ngày của tin <span class="muted small">(dòng "Hôm qua", "12/10" trong tin copy sẽ tự đổi ngày)</span></label><input type="date" id="zi_date" value="'+esc(ZI.date)+'"></div>'
     +'<div class="field" style="margin:0;display:flex;align-items:flex-end;gap:6px"><button class="ghost sm" onclick="ziCopyMau()" title="Copy mẫu để ghim lên nhóm Zalo">📋 Copy mẫu báo cáo (ghim nhóm Zalo)</button><button class="ghost sm" onclick="measCopyZalo()" title="Thứ tự số đo của từng công đoạn">📐 Copy mẫu đo</button></div></div>'
-    +'<textarea id="zi_text" rows="9" style="width:100%;margin-top:8px;font-size:12.5px" placeholder="Dán tin nhắn copy từ nhóm Zalo vào đây, vd:\n#195 tiện xong đo 42.01 12.02\n#183 cắt dây bắt đầu\n#190 phay lỗi rãnh then lệch 0.2">'+esc(ZI.text||'')+'</textarea>'
+    +'<textarea id="zi_text" rows="9" style="width:100%;margin-top:8px;font-size:12.5px" placeholder="Dán tin nhắn copy từ nhóm Zalo vào đây, vd:\n#195 tiện xong 1/1 đo lỗ 42.01 ngoài 62.0\n#183 cắt dây bắt đầu\n#190 phay lỗi rãnh then lệch 0.2">'+esc(ZI.text||'')+'</textarea>'
     +'<div class="toolbar" style="margin-top:6px"><button onclick="ziRead()">🔍 Đọc tin</button>'
     +'<button id="zi_apply" onclick="ziApply()" '+(rows.length?'':'disabled')+' style="background:#16a34a;border-color:#16a34a">✓ Áp dụng <span id="zi_apply_n">'+okN+'</span> dòng đã chọn</button>'
     +(rows.length?'<span class="muted small">'+rows.length+' việc đọc được · '+rows.filter(function(r){return r.err;}).length+' dòng cần xem lại</span>':'')+'</div></div>'
     +'<div class="card" style="margin:0;background:#f8fafc;font-size:12px;line-height:1.55"><b>Mẫu tin bắt buộc (mỗi công đoạn 1 tin, kèm ảnh):</b>'
-    +'<pre style="white-space:pre-wrap;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin:6px 0;font-size:12px">#195 tiện xong đo 42.01 12.02\n#183 cắt dây bắt đầu\n#190 phay lỗi rãnh then lệch 0.2</pre>'
+    +'<pre style="white-space:pre-wrap;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;margin:6px 0;font-size:12px">#195 tiện xong 1/1 đo lỗ 42.01 ngoài 62.0\n#183 cắt dây xong 2/2 đo rộng 12.02 dt2 43.3 lệch 0.02\n#184 khoan taro xong 2/2 ren M8 đo số lỗ 2 cách 15 sâu 12\n#190 phay lỗi rãnh then lệch 0.2</pre>'
     +'• <b>#mã đơn</b>: số trên phiếu gia công. Không có # thì app bỏ qua.<br>• <b>Công đoạn</b>: chữ cái (A, B, C…) hoặc tên (tiện, phay, cắt dây…).<br>'
-    +'• <b>xong</b> → báo xong · <b>bắt đầu</b> → đang làm · <b>lỗi / hư / không đạt</b> → tạo NCR đang mở.<br>• <b>đo …</b>: số đo theo đúng thứ tự kích thước trên phiếu đo.<br>'
+    +'• <b>xong</b> → báo xong · <b>bắt đầu</b> → đang làm · <b>lỗi / hư / hỏng / phế</b> → tạo NCR đang mở.<br>• <b>đo + tên + số</b> (lỗ, ngoài, dài, đảo, rộng, dt2, lệch, sâu, số lỗ, cách, pcd, khe, kt1…): app đổ đúng ô, không cần thứ tự. Tin cũ chỉ có số: điền theo thứ tự khi đủ số, thiếu thì không đoán.<br>• <b>xong … không đạt</b> → vẫn báo xong, số đó ghi CHƯA ĐẠT (không chặn giao).<br>'
     +'• Đơn 🛃 hàng nhập: thiếu số đo thì không cho báo xong.<br><span class="muted">Ngày báo xong lấy theo ngày của tin, không phải ngày bấm áp dụng.</span></div></div>'
     +'<div id="zi_tbl_wrap">'+table+'</div>';
 }
@@ -11751,11 +11861,12 @@ function ziApply(){
   if(!rows.length){ alert('Chưa có dòng nào hợp lệ được chọn.'); return; }
   const n={done:0,start:0,ncr:0,meas:0}; const touched={}; const zlog={};
   rows.forEach(function(r){
-    (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(r.sender?' — '+r.sender:''));
+    const _fl=r.meas.filter(function(m){ return (m.pass||r.pass)==='fail'; });
+    (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(_fl.length?' · CHƯA ĐẠT: '+_fl.map(function(m){ return (m.lbl||'')+' '+m.val; }).join(', '):'')+(r.sender?' — '+r.sender:''));
     const s=r.x&&r.x.s;
     if(s){
       if(r.tplFill && !(s.checks||[]).some(function(c){ return c&&String(c.param||'').trim(); })) s.checks=measTplChecks(s.code);   // tạo kích thước theo mẫu đo
-      r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=r.pass; n.meas++; } });
+      r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=m.pass||r.pass; n.meas++; } });
       if(r.act==='done' && stageState(s)!=='done'){ s.status='done'; s.doneDate=r.date; if(!s.startDate) s.startDate=r.date; n.done++; }
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
       if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;

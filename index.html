@@ -868,6 +868,28 @@ function gateCheck(){
         <option value="fail">Không đạt — phát hiện sai lệch</option>
       </select>
     </div>
+    <div id="out_msgBox" style="border:1px solid #bae6fd;background:#f0f9ff;border-radius:10px;padding:10px 12px;margin:6px 0 10px">
+      <div style="font-weight:800;color:#0e7490;margin-bottom:4px">📤 Thông tin gửi hàng → tin Zalo cho NCC <span class="small muted" style="font-weight:400">(đủ thông tin mới copy được — tránh tin không rõ nội dung)</span></div>
+      <div class="field"><label>Việc cần làm (công đoạn, chi tiết nào làm gì)</label><textarea id="out_job" oninput="outMsgPreview()" rows="2" style="font-family:inherit" placeholder="VD: Phay 8 lỗ PCD Ø14 trên đĩa, theo bản vẽ / theo mẫu"></textarea></div>
+      <div class="row3">
+        <div class="field"><label>Số lượng cần gia công</label><input id="out_qty" oninput="outMsgPreview()" placeholder="VD: 5 cái"></div>
+        <div class="field"><label>Căn cứ gia công</label><select id="out_basis" onchange="outMsgPreview()">
+          <option value="">— Chọn —</option><option value="dwg">Theo bản vẽ</option><option value="sample">Làm theo mẫu</option><option value="both">Bản vẽ + mẫu</option></select></div>
+        <div class="field"><label>Số cái MẪU gửi kèm</label><input id="out_sampleQty" oninput="outMsgPreview()" type="number" min="0" placeholder="0"></div>
+      </div>
+      <div class="field"><label>Bản vẽ / Rev gửi kèm</label><input id="out_dwg" oninput="outMsgPreview()" placeholder="VD: 8.KNR-HGR-PTI-PSE-V001_02.pdf (Rev.02)"></div>
+      <div class="field"><label><input type="checkbox" id="out_photos" onchange="outMsgPreview()" style="width:auto;margin-right:6px">Đã chụp ảnh gửi kèm: <b>ảnh cái MẪU</b> và <b>ảnh hàng cần gia công</b> (đánh dấu rõ cái nào là mẫu)</label></div>
+      <div class="field"><label>Yêu cầu / kích thước / dung sai chính</label><textarea id="out_req" rows="2" style="font-family:inherit" placeholder="VD: lỗ Ø14 H8 trên PCD 177, 8 lỗ cách đều 45°"></textarea></div>
+      <div class="row2">
+        <div class="field"><label>Gửi hàng bằng</label><select id="out_ship" onchange="outMsgPreview()">
+          <option value="">— Chọn —</option><option value="grab">Grab</option><option value="person">Người DHP mang qua</option><option value="truck">Chành xe / xe tải</option><option value="pickup">NCC tự qua lấy</option></select></div>
+        <div class="field"><label>Thông tin vận chuyển (Grab: biển số, tài xế, SĐT · người mang: tên)</label><input id="out_shipInfo" oninput="outMsgPreview()" placeholder="VD: Grab 59X1-123.45, tài xế Nam 090…"></div>
+      </div>
+      <div class="toolbar" style="justify-content:space-between;margin-top:4px">
+        <span id="out_msgMiss" class="small" style="color:#b45309"></span>
+        <button class="secondary" onclick="copyOutZalo()">📋 Copy tin Zalo gửi NCC</button>
+      </div>
+    </div>
     <div class="field"><label>Ghi chú</label><textarea id="out_note" rows="2"></textarea></div>
     <div class="toolbar" style="justify-content:flex-end">
       <button class="ghost" onclick="closeModal('modalOut')">Hủy</button>
@@ -7341,7 +7363,10 @@ function openOutModal(id){
   if(id){
     const s = DATA.outsourceShipments.find(x=>x.id===id);
     document.getElementById('out_order').value = s.orderId||'';
-    document.getElementById('out_partner').value = s.partner||'';
+    // phiếu app tự tạo ghi tên NCC theo nhân sự gia công ngoài (vd "Tuyết Vinh") có thể chưa có trong danh sách đối tác → thêm vào ô chọn để khỏi mất
+    const _ps = document.getElementById('out_partner');
+    if(s.partner && !Array.from(_ps.options).some(op=>op.value===s.partner)){ const op=document.createElement('option'); op.value=s.partner; op.textContent=s.partner; _ps.appendChild(op); }
+    _ps.value = s.partner||'';
     document.getElementById('out_sent').value = s.sentDate||'';
     document.getElementById('out_committed').value = s.committedReturnDate||'';
     document.getElementById('out_actual').value = s.actualReturnDate||'';
@@ -7351,6 +7376,7 @@ function openOutModal(id){
     ['out_order','out_partner','out_sent','out_committed','out_actual','out_note'].forEach(i=>document.getElementById(i).value='');
     document.getElementById('out_qc').value = 'pending';
   }
+  outMsgFill(id ? DATA.outsourceShipments.find(x=>x.id===id) : null);
   openModal('modalOut');
 }
 function saveOutsource(){
@@ -7370,12 +7396,106 @@ function saveOutsource(){
     inputQcResult: document.getElementById('out_qc').value,
     note: document.getElementById('out_note').value.trim(),
     touched: true,
-  });
+  }, outMsgRead());
   if(old && old.auto && (old.committedReturnDate||null) !== rec.committedReturnDate) rec.dueEdited = true;   // điều phối tự sửa hạn → in lại phiếu không ghi đè
   const idx = DATA.outsourceShipments.findIndex(x=>x.id===rec.id);
   if(idx>=0) DATA.outsourceShipments[idx]=rec; else DATA.outsourceShipments.push(rec);
   closeModal('modalOut'); save(); goTab('outsource');
   if(rec.inputQcResult==='fail' && (!old || old.inputQcResult!=='fail') && confirm('Lô hàng này KHÔNG ĐẠT khi kiểm nhận.\nLập phiếu NCR cho đơn này luôn?')) ncrForOrder(orderId);
+}
+/* ===== TIN ZALO GỬI GIA CÔNG NGOÀI (15-12-2026, Kiet) =====
+   Tránh tin kiểu "hôm qua gửi 5 cục hàng với 1 mẫu, chú phay lỗ theo mẫu": soạn trong app, đủ thông tin mới copy được —
+   việc cần làm, số lượng (+ số cái mẫu), căn cứ (bản vẽ / mẫu + ảnh: cái nào mẫu, cái nào gia công), yêu cầu chính,
+   gửi bằng gì (Grab: biển số/tài xế/SĐT, hay ai mang), ngày gửi, hẹn trả. */
+const OUT_MSG_F = ['job','qty','basis','sampleQty','dwg','photos','req','ship','shipInfo'];
+const OUT_SHIP_LBL = { grab:'Grab', person:'Người DHP mang qua', truck:'Chành xe / xe tải', pickup:'NCC tự qua lấy' };
+function outMsgRead(){
+  const g = function(k){ const el = document.getElementById('out_' + k); return el ? (el.type === 'checkbox' ? !!el.checked : String(el.value || '').trim()) : ''; };
+  const r = {}; OUT_MSG_F.forEach(function(k){ r[k] = g(k); });
+  r.sampleQty = r.sampleQty === '' ? '' : Math.max(0, parseInt(r.sampleQty, 10) || 0);
+  return r;
+}
+// gợi ý sẵn từ đơn + công đoạn (chỉ điền ô còn trống)
+function outMsgDefaults(rec){
+  const o = rec && (DATA.orders || []).find(function(x){ return x && x.id === rec.orderId; });
+  const d = {};
+  if(!o) return d;
+  const ids = (rec.stageIds || []);
+  const sts = [];
+  (o.stages || []).forEach(function(s){ if(s && ids.indexOf(s.id) >= 0) sts.push(s); });
+  (o.items || []).forEach(function(it){ (it && it.stages || []).forEach(function(s){ if(s && ids.indexOf(s.id) >= 0) sts.push(s); }); });
+  if(!sts.length && rec.partner){ const k = _outNorm(rec.partner); (o.stages || []).forEach(function(s){ if(s && s.status !== 'done' && _outNorm(outQuick(s)) === k) sts.push(s); }); }
+  if(sts.length) d.job = sts.map(function(s){ return ((s.code || '') + ' ' + (s.name || '')).trim() + (s.note ? ': ' + truncate(String(s.note).replace(/\s+/g, ' '), 140) : ''); }).join('\n');
+  if(o.qty != null && o.qty !== '') d.qty = o.qty + ' ' + (o.unit || '');
+  const dw = (o.attachments || []).filter(function(a){ return a && (a.label || '').trim(); }).map(function(a){ return a.label.trim(); });
+  if(dw.length) d.dwg = dw.join('; ');
+  const ck = []; sts.forEach(function(s){ (s.checks || []).forEach(function(c){ if(c && (_ot(c.param) || _ot(c.spec))) ck.push((_ot(c.param) + ' ' + _ot(c.nom) + ' ' + _ot(c.spec)).replace(/\s+/g, ' ').trim()); }); });
+  if(ck.length) d.req = ck.slice(0, 4).join('; ');
+  return d;
+}
+function outMsgFill(rec){
+  const d = outMsgDefaults(rec || {});
+  OUT_MSG_F.forEach(function(k){
+    const el = document.getElementById('out_' + k); if(!el) return;
+    const v = rec && rec[k] != null && rec[k] !== '' ? rec[k] : (d[k] != null ? d[k] : '');
+    if(el.type === 'checkbox') el.checked = !!v; else el.value = v;
+  });
+  outMsgPreview();
+}
+function outMsgMissing(r){
+  const m = [];
+  if(!r.partner) m.push('nhà cung cấp');
+  if(!r.job) m.push('việc cần làm');
+  if(!r.qty) m.push('số lượng');
+  if(!r.basis) m.push('căn cứ gia công (bản vẽ / mẫu)');
+  if((r.basis === 'dwg' || r.basis === 'both') && !r.dwg) m.push('tên bản vẽ gửi kèm');
+  if(r.basis === 'sample' || r.basis === 'both'){
+    if(!(r.sampleQty > 0)) m.push('số cái mẫu');
+    if(!r.photos) m.push('ảnh cái mẫu + ảnh hàng cần gia công');
+  }
+  if(!r.ship) m.push('gửi hàng bằng gì');
+  if(r.ship && r.ship !== 'pickup' && !r.shipInfo) m.push(r.ship === 'grab' ? 'thông tin Grab (biển số, tài xế, SĐT)' : 'ai mang / xe nào');
+  if(!r.sentDate) m.push('ngày gửi');
+  if(!r.committedReturnDate) m.push('ngày hẹn trả');
+  return m;
+}
+function outZaloText(r){
+  const o = (DATA.orders || []).find(function(x){ return x && x.id === r.orderId; }) || {};
+  const dl = function(ds){ ds = normDate(ds); return ds ? dayLabelVi(ds) : '—'; };
+  const L = [];
+  L.push('📤 GỬI GIA CÔNG — ' + (r.partner || '') + (r.reqNo ? ' · ' + r.reqNo : ''));
+  L.push('Đơn #' + (o.code || '') + ' · ' + truncate(String(o.name || '').replace(/\s+/g, ' '), 70));
+  L.push('🔧 Việc cần làm: ' + String(r.job || '').replace(/\n+/g, ' | '));
+  L.push('📦 Số lượng: ' + r.qty + ' cần gia công' + (r.sampleQty > 0 ? ' + ' + r.sampleQty + ' cái MẪU (giữ nguyên, trả lại DHP)' : ''));
+  if(r.basis === 'dwg' || r.basis === 'both') L.push('📐 Bản vẽ: ' + r.dwg + ' (gửi kèm)');
+  if(r.basis === 'sample' || r.basis === 'both') L.push('🧩 Làm theo mẫu: ảnh gửi kèm — ảnh MẪU (đã đánh dấu) và ảnh hàng cần gia công');
+  if(r.req) L.push('📏 Yêu cầu chính: ' + String(r.req).replace(/\n+/g, '; '));
+  L.push('🚚 Gửi hàng: ' + (OUT_SHIP_LBL[r.ship] || '') + (r.shipInfo ? ' — ' + r.shipInfo : '') + ' · ngày gửi ' + dl(r.sentDate));
+  L.push('⏰ Hẹn trả: ' + dl(r.committedReturnDate));
+  L.push('❓ Chỗ nào chưa rõ anh/chị nhắn lại trước khi gia công giúp DHP. Cảm ơn!');
+  return L.join('\n');
+}
+function _outMsgFormRec(){
+  return Object.assign({
+    orderId: document.getElementById('out_order').value, partner: document.getElementById('out_partner').value,
+    sentDate: document.getElementById('out_sent').value || null, committedReturnDate: document.getElementById('out_committed').value || null,
+    reqNo: (function(){ const id = document.getElementById('out_id').value; const s = id && DATA.outsourceShipments.find(function(x){ return x.id === id; }); return s ? s.reqNo || '' : ''; })()
+  }, outMsgRead());
+}
+function outMsgPreview(){
+  const el = document.getElementById('out_msgMiss'); if(!el) return;
+  const m = outMsgMissing(_outMsgFormRec());
+  el.innerHTML = m.length ? '⚠ Còn thiếu: ' + esc(m.join(', ')) : '<span style="color:#15803D;font-weight:700">✓ Đủ thông tin để gửi NCC</span>';
+}
+function copyOutZalo(){
+  const r = _outMsgFormRec();
+  const m = outMsgMissing(r);
+  if(m.length){ alert('Chưa copy tin — còn thiếu thông tin, gửi đi NCC sẽ không rõ:\n\n• ' + m.join('\n• ') + '\n\nĐiền đủ rồi bấm lại.'); outMsgPreview(); return; }
+  const txt = outZaloText(r);
+  const done = function(){ alert('✓ Đã copy tin gửi gia công cho ' + r.partner + '.\nDán (Ctrl+V) vào nhóm Zalo của NCC, rồi gửi kèm '
+    + ((r.basis === 'dwg' || r.basis === 'both') ? 'bản vẽ' : '') + ((r.basis === 'both') ? ' + ' : '') + ((r.basis === 'sample' || r.basis === 'both') ? 'ảnh mẫu / ảnh hàng' : '') + '.\nNhớ bấm 💾 Lưu để giữ thông tin gửi hàng.'); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt, done); });
+  else fallbackCopy(txt, done);
 }
 function deleteOut(id){
   if(!confirm('Xóa ghi nhận lô hàng này?')) return;
@@ -12877,7 +12997,7 @@ function renderOutsource(){
           <td>${fmtDate(s.actualReturnDate)}</td>
           <td>${x.st.html}</td>
           <td>${qcMap[s.inputQcResult] || qcMap.pending}</td>
-          <td class="actions">${s.actualReturnDate ? '' : `<a onclick="outReceive('${s.id}')" style="color:#0e7490;font-weight:700">📥 Nhận về</a>`}<a onclick="openOutModal('${s.id}')">Sửa</a><a onclick="deleteOut('${s.id}')" style="color:var(--st-late)">Xóa</a></td>
+          <td class="actions">${s.actualReturnDate ? '' : `<a onclick="outReceive('${s.id}')" style="color:#0e7490;font-weight:700">📥 Nhận về</a><a onclick="openOutModal('${s.id}');setTimeout(function(){var b=document.getElementById('out_msgBox');if(b)b.scrollIntoView({block:'center'});},80)" style="color:#0e7490" title="Soạn tin Zalo gửi NCC: việc, số lượng, bản vẽ/mẫu, Grab/người mang, hẹn trả">📋 Tin Zalo</a>`}<a onclick="openOutModal('${s.id}')">Sửa</a><a onclick="deleteOut('${s.id}')" style="color:var(--st-late)">Xóa</a></td>
         </tr>`;
       }).join('')}
       </tbody></table>`}

@@ -481,6 +481,7 @@ function gateCheck(){
           <option value="leave">Nghỉ phép (AL)</option>
           <option value="training">Đào tạo (TRAIN)</option>
           <option value="holiday">Nghỉ lễ / BHXH (Lễ)</option>
+          <option value="ot">Tăng ca — OT đã duyệt trên Syno Chat (cộng thêm giờ vào ngày)</option>
         </optgroup>
       </select>
     </div>
@@ -1386,6 +1387,18 @@ const STAGE_PRESETS = [
 ];
 // Quy đổi GIỜ ↔ NGÀY: 1 ngày công = 8h. Tự dàn công đoạn qua nhiều ngày, mỗi ngày tối đa 8h.
 const HOURS_PER_DAY = 8;
+// 16-12-2026 (Kiet): giờ làm T2–T6 = 8h, T7 = 7h, CN = 0. Tăng ca CHỈ tính khi đã duyệt trên Syno Chat (kênh DHP_Overtime-work)
+// → nhập trên lịch bằng loại việc "Tăng ca (OT đã duyệt)" (kind 'ot'): giờ đó CỘNG VÀO SỨC CHỨA của ngày, không phải là việc.
+const SAT_HOURS = 7;
+function dayCapHours(ds){ const wd=new Date(String(ds||'').slice(0,10)+'T00:00:00').getDay(); return wd===0?0:(wd===6?SAT_HOURS:HOURS_PER_DAY); }
+// 16-12-2026 (Kiet): máy cắt dây EDM (2 máy dây molypden) TỰ CHẠY — thợ chỉ set up ~5 phút lúc bắt đầu rồi làm việc khác.
+// → công đoạn cắt dây (mã C, C2…) chỉ tính 5 phút/ngày vào giờ của thợ; giờ máy tính riêng (hàng "Máy cắt dây EDM" ở Workload).
+const EDM_SETUP_H = 5/60, EDM_MACHINES = 2;
+function isEdmStageCode(c){ return String(c||'').trim().replace(/\d+$/,'').toUpperCase()==='C'; }
+function isEdmAssign(a){ if(!a || a.kind!=='order') return false; const c=a.stageCode || (String(a.stage||'').match(/^\s*([A-Za-z]\d*)\s*·/)||[])[1] || ''; return isEdmStageCode(c); }
+function asgRawHours(a){ return (a.hours!=null && a.hours!=='') ? (parseFloat(a.hours)||0) : (a.kind==='order'?HOURS_PER_DAY:0); }
+function asgWorkerHours(a){ const h=asgRawHours(a); return isEdmAssign(a) ? (h>0?Math.min(h, EDM_SETUP_H):0) : h; }
+function asgMachineHours(a){ return isEdmAssign(a) ? asgRawHours(a) : 0; }
 function stageHours(s){ if(!s) return HOURS_PER_DAY; if(s.hours!=null && s.hours!=='') return parseFloat(s.hours)||0; if(s.plannedDays) return (parseFloat(s.plannedDays)||0)*HOURS_PER_DAY; return HOURS_PER_DAY; } // fallback đơn cũ
 function stageSpanDays(s){ return Math.max(1, Math.ceil(stageHours(s)/HOURS_PER_DAY)); }
 function stageState(s){
@@ -1437,6 +1450,7 @@ const ASSIGN_KINDS = {
   ossend:    {code:'GỬI-GCN',label:'Gửi hàng + bản vẽ / thông tin cho gia công ngoài', color:'#EA580C'},
   osrecv:    {code:'NHẬN-GCN',label:'Nhận hàng gia công ngoài về + kiểm', color:'#0D9488'},
   dispatch:  {code:'ĐP',    label:'Điều phối — phát việc, cập nhật tiến độ app', color:'#475569'},
+  ot:        {code:'OT',    label:'Tăng ca — OT đã duyệt Syno Chat (cộng giờ)', color:'#F59E0B'},   // 16-12-2026: cộng vào sức chứa ngày
   available: {code:'A',     label:'Có mặt — chờ việc',  color:'#9CA3AF'},
   leave:     {code:'AL',    label:'Nghỉ phép',          color:'#93C5FD'},
   training:  {code:'TRAIN', label:'Đào tạo',            color:'#FB923C'},
@@ -1960,20 +1974,21 @@ function cellStackHtml(staffId, dateStr){
     return `<div class="jobchip" style="background:${g.color}" title="${esc(g.titles.join('\n— '))}">${esc(g.shortCode)}${g.count>1?' ×'+g.count:''}</div>`;
   });
   others.forEach(info=> items.push(`<div class="jobchip" style="background:${info.color}" title="${esc(info.title)}">${esc(info.shortCode)}</div>`));
-  // Tổng giờ công trong ngày (chỉ tính việc đơn hàng) → đầy 8h / quá tải tăng ca
-  const totH = jobs.reduce((sum,a)=> sum + (a.hours!=null?parseFloat(a.hours): (a.kind==='order'?HOURS_PER_DAY:0)), 0);
-  const otH = jobs.reduce((sum,a)=> sum + (parseFloat(a.otHours)||0), 0);   // tổng giờ tăng ca trong ngày
+  // Tổng giờ công trong ngày so với sức chứa (8h T2–T6, 7h T7, + OT đã duyệt). Cắt dây EDM: thợ chỉ tính 5′ set up.
   let load='', fill='';
   if(isOutsourceStaff(staffId)){ return `<div class="joblist">${items.join('')}</div>`; }   // outsource: không quản giờ/ngày → không hiện tải, không cảnh báo
+  const L = staffDayLoad(staffId, dateStr);
+  const totH = L.busy, otH = L.ot, CAP = L.cap;
   if(totH>0 || otH>0){
     const r = Math.round(totH*10)/10, ro=Math.round(otH*10)/10;
-    const pct = Math.min(100, totH/HOURS_PER_DAY*100);          // tỷ lệ lấp đầy so với 8h
-    const cls = totH>HOURS_PER_DAY?'over':(totH>=HOURS_PER_DAY?'full':'');
+    const pct = CAP>0 ? Math.min(100, totH/CAP*100) : 100;      // tỷ lệ lấp đầy so với sức chứa ngày
+    const cls = totH>CAP+0.01?'over':(totH>=CAP-0.01?'full':'');
     const otTxt = otH>0?` <span style="color:#d97706">+${ro} OT</span>`:'';
-    fill = `<div class="dayfill ${cls}" style="height:${pct}%" title="${r}h / 8h${otH>0?' + '+ro+'h OT':''}"></div>`;
-    if(totH>HOURS_PER_DAY) load=`<div class="dayload over" title="Vượt 8h → quá tải">⚠ ${r}h${otTxt}</div>`;
-    else if(totH>=HOURS_PER_DAY) load=`<div class="dayload full" title="Đủ 8h">${r}h${otTxt}</div>`;
-    else load=`<div class="dayload" title="Còn trống ${Math.round((HOURS_PER_DAY-totH)*10)/10}h">${r}h${otTxt}</div>`;
+    const mTxt = L.mach>0?` <span style="color:#0e7490" title="Máy cắt dây EDM tự chạy ${Math.round(L.mach*10)/10}h (không tính vào giờ thợ)">⚙${Math.round(L.mach*10)/10}h</span>`:'';
+    fill = `<div class="dayfill ${cls}" style="height:${pct}%" title="${r}h / ${CAP}h${otH>0?' (gồm '+ro+'h OT đã duyệt)':''}"></div>`;
+    if(totH>CAP+0.01) load=`<div class="dayload over" title="Vượt ${CAP}h → quá tải">⚠ ${r}h${otTxt}${mTxt}</div>`;
+    else if(totH>=CAP-0.01) load=`<div class="dayload full" title="Đủ ${CAP}h">${r}h${otTxt}${mTxt}</div>`;
+    else load=`<div class="dayload" title="Còn trống ${Math.round((CAP-totH)*10)/10}h">${r}h${otTxt}${mTxt}</div>`;
   }
   return `${fill}<div class="joblist">${items.join('')}</div>${load}`;
 }
@@ -2003,22 +2018,25 @@ function setPartnerMode(m){ partnerShowMode=m; try{ localStorage.setItem('dhp_pa
 function weekLabel(ws){ const we=addDaysStr(ws,6); const f=d=>d.slice(8,10)+'/'+d.slice(5,7); return f(ws)+' – '+f(we); }
 
 // Giờ bận / sức chứa của 1 người trong 1 ngày.
-// Bận = việc đơn hàng + việc khác có giờ (+ giờ tăng ca). "Có mặt — chờ việc" KHÔNG tính là bận.
-// Nghỉ phép / nghỉ lễ trừ vào sức chứa. Chủ nhật sức chứa = 0 (làm CN = tăng ca).
+// Bận = việc đơn hàng + việc khác có giờ. "Có mặt — chờ việc" KHÔNG tính là bận.
+// 16-12-2026 (Kiet): sức chứa = 8h T2–T6, 7h T7, 0 CN; trừ nghỉ phép/lễ; CỘNG giờ "Tăng ca — OT đã duyệt Syno Chat" (kind 'ot').
+// Cắt dây EDM (mã C…): máy tự chạy → thợ chỉ tính 5′ set up/ngày; giờ máy trả riêng ở .mach.
 const WL_IDLE_KINDS = {available:1};
 const WL_OFF_KINDS  = {leave:1, holiday:1};
+const WL_OT_KINDS   = {ot:1};
 function staffDayLoad(staffId, ds){
   const jobs = assignmentsForCell(staffId, ds);
-  let busy=0, off=0;
+  let busy=0, off=0, ot=0, mach=0;
   jobs.forEach(a=>{
-    const h = a.hours!=null && a.hours!=='' ? (parseFloat(a.hours)||0) : (a.kind==='order'?HOURS_PER_DAY:0);
-    if(WL_OFF_KINDS[a.kind]) off += (a.hours!=null && a.hours!=='' ? h : HOURS_PER_DAY);
-    else if(!WL_IDLE_KINDS[a.kind]) busy += h;
-    busy += parseFloat(a.otHours)||0;
+    const h = asgRawHours(a);
+    if(WL_OFF_KINDS[a.kind]) off += (a.hours!=null && a.hours!=='' ? h : dayCapHours(ds));
+    else if(WL_OT_KINDS[a.kind]) ot += h;
+    else if(!WL_IDLE_KINDS[a.kind]){ busy += asgWorkerHours(a); mach += asgMachineHours(a); }
+    const lo = parseFloat(a.otHours)||0;            // giờ tăng ca ghi kèm công đoạn (cũ): vừa là việc vừa là giờ thêm
+    if(lo>0){ busy += lo; ot += lo; }
   });
-  const sunday = new Date(ds+'T00:00:00').getDay()===0;
-  const cap = sunday ? 0 : Math.max(0, HOURS_PER_DAY - off);
-  return {busy:Math.round(busy*10)/10, cap, off, n:jobs.length};
+  const cap = Math.max(0, dayCapHours(ds) - off) + ot;
+  return {busy:Math.round(busy*10)/10, cap:Math.round(cap*10)/10, off, ot:Math.round(ot*10)/10, mach:Math.round(mach*10)/10, n:jobs.length};
 }
 const WL_COL = {full:'#16A34A', part:'#F59E0B', over:'#DC2626', idle:'#9CA3AF'};
 function wlState(busy, cap){
@@ -2044,8 +2062,8 @@ function workloadChartHtml(staff){
       const dowTxt = DOW_VI[new Date(ds+'T00:00:00').getDay()];
       const tip = `${s.name} · ${dowTxt} ${fmtDate(ds)}\n`+
         (L.cap<=0 && L.busy<=0 ? (L.off?'Nghỉ':'Chủ nhật — không tính sức chứa') :
-         `Đã gán ${L.busy}h / ${L.cap}h`+(st==='idle'?' — TRỐNG':st==='part'?` — còn trống ${Math.round((L.cap-L.busy)*10)/10}h`:st==='full'?' — ĐẦY':' — QUÁ TẢI'))+
-        (L.off?`\n(Nghỉ ${L.off}h)`:'')+'\nBấm để xem/gán việc';
+         `Đã gán ${L.busy}h / ${L.cap}h`+(L.ot?` (gồm ${L.ot}h OT đã duyệt)`:'')+(st==='idle'?' — TRỐNG':st==='part'?` — còn trống ${Math.round((L.cap-L.busy)*10)/10}h`:st==='full'?' — ĐẦY':' — QUÁ TẢI'))+
+        (L.off?`\n(Nghỉ ${L.off}h)`:'')+(L.mach?`\n⚙ Máy cắt dây tự chạy ${L.mach}h (thợ chỉ tính 5′ set up)`:'')+'\nBấm để xem/gán việc';
       return `<div class="wl-day${st==='off'?' off':''}${ds===TODAY?' today':''}" title="${esc(tip)}" onclick="openDayModal('${s.id}','${ds}')">
         ${capPct!=null?`<div class="cap" style="bottom:${capPct}%"></div>`:''}
         ${L.busy>0?`<div class="f" style="height:${pct}%;background:${WL_COL[st]||WL_COL.over}"></div>`:''}
@@ -2061,6 +2079,25 @@ function workloadChartHtml(staff){
         <div class="wl-bar"><i style="width:${Math.min(100,p)}%;background:${WL_COL[st]}"></i></div>
         <span class="muted">${sb>sc?'⚠ vượt '+(Math.round((sb-sc)*10)/10)+'h':(free>0?'còn trống '+free+'h':'đầy tuần')}</span></div>`;
   }).join('');
+  // ⚙ Máy cắt dây EDM (16-12-2026): giờ máy tự chạy — KHÔNG tính vào giờ thợ; sức chứa = số máy × giờ làm trong ngày
+  let mB=0, mC=0;
+  const mCells = days.map(ds=>{
+    const mh = Math.round(staff.reduce((t,s)=>t+(staffDayLoad(s.id, ds).mach||0),0)*10)/10;
+    const mc = EDM_MACHINES*dayCapHours(ds); mB+=mh; mC+=mc;
+    const st = wlState(mh, mc), MS = EDM_MACHINES*SCALE;
+    const pct = Math.min(100, mh/MS*100), capPct = mc>0 ? Math.min(100, mc/MS*100) : null;
+    const tip = `Máy cắt dây EDM (${EDM_MACHINES} máy) · ${fmtDate(ds)}\n`+(mc<=0&&mh<=0?'Chủ nhật':`Giờ máy ${mh}h / ${mc}h (${EDM_MACHINES} máy × ${dayCapHours(ds)}h)`)+'\nThợ chỉ tính 5′ set up mỗi lần chạy máy';
+    return `<div class="wl-day${st==='off'?' off':''}${ds===TODAY?' today':''}" title="${esc(tip)}">
+        ${capPct!=null?`<div class="cap" style="bottom:${capPct}%"></div>`:''}
+        ${mh>0?`<div class="f" style="height:${pct}%;background:${st==='over'?WL_COL.over:'#06B6D4'}"></div>`:''}
+        <div class="t">${mh>0?mh+'h':''}</div>
+      </div>`;
+  }).join('');
+  const mp = mC>0 ? Math.round(mB/mC*100) : 0;
+  const edmRow = mB>0 ? `<div class="wl-name">⚙ Máy cắt dây EDM<small>${EDM_MACHINES} máy · tự chạy, thợ chỉ set up 5′</small></div>${mCells}
+      <div class="wl-sum"><b>${Math.round(mB*10)/10}h</b> / ${mC}h máy · <b>${mp}%</b>
+        <div class="wl-bar"><i style="width:${Math.min(100,mp)}%;background:${mB>mC?WL_COL.over:'#06B6D4'}"></i></div>
+        <span class="muted">không tính vào giờ thợ</span></div>` : '';
   const tp = tCap>0 ? Math.round(tBusy/tCap*100) : 0;
   const head = `<div></div>${days.map(ds=>{ const d=new Date(ds+'T00:00:00'); return `<div class="wl-h${ds===TODAY?' today':''}">${DOW_VI[d.getDay()]}<br><span style="font-weight:400">${ds.slice(8,10)}/${ds.slice(5,7)}</span></div>`; }).join('')}<div class="wl-h" style="text-align:left">Cả tuần (đã gán / sức chứa)</div>`;
   return `
@@ -2074,14 +2111,14 @@ function workloadChartHtml(staff){
           · <span style="color:${idleDays?'#B45309':'var(--muted)'}">${idleDays} ngày-người trống</span>
           · <span style="color:${overDays?WL_COL.over:'var(--muted)'}">${overDays} ngày quá tải</span></span>
       </div>
-      ${staff.length ? `<div style="overflow-x:auto"><div class="wl-grid" style="min-width:760px">${head}${rows}</div></div>` : '<div class="empty">Chưa có nhân sự nội bộ.</div>'}
+      ${staff.length ? `<div style="overflow-x:auto"><div class="wl-grid" style="min-width:760px">${head}${rows}${edmRow}</div></div>` : '<div class="empty">Chưa có nhân sự nội bộ.</div>'}
       <div class="wl-legend">
-        <span><i style="background:${WL_COL.full}"></i>Đầy (đủ 8h)</span>
+        <span><i style="background:${WL_COL.full}"></i>Đầy (đủ giờ: 8h T2–T6, 7h T7)</span>
         <span><i style="background:${WL_COL.part}"></i>Còn trống một phần</span>
         <span><i style="background:#f3f4f6;border:1px solid #d1d5db"></i>Trống (chưa gán việc)</span>
-        <span><i style="background:${WL_COL.over}"></i>Quá tải (&gt; 8h)</span>
+        <span><i style="background:${WL_COL.over}"></i>Quá tải (vượt giờ)</span>
         <span><i style="background:repeating-linear-gradient(45deg,#f3f4f6 0 3px,#d1d5db 3px 4px)"></i>Nghỉ / Chủ nhật</span>
-        <span>┄ vạch nét đứt = sức chứa 8h · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
+        <span>┄ vạch nét đứt = sức chứa (8h T2–T6, 7h T7, + Tăng ca OT đã duyệt Syno Chat) · cắt dây EDM: thợ chỉ tính 5′ set up, giờ máy ở hàng ⚙ · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
       </div>
     </div>`;
 }
@@ -3177,8 +3214,8 @@ function dayJobsList(staffId, date, orderId){
 // Tổng giờ đã xếp cho 1 người trong 1 ngày (gồm việc đã lưu + công đoạn đang soạn của đơn này)
 function plannedHoursOnDay(staffId, date, orderId){
   let h=0;
-  (DATA.assignments||[]).forEach(a=>{ if(a&&a.staffId===staffId && a.date===date && !(a.fromStage && a.orderId===orderId)) h+=parseFloat(a.hours)||HOURS_PER_DAY; });
-  (editingStages||[]).forEach(st=>{ if(st&&st.assignee===staffId && normDate(st.startDate)===date) h+=Math.min(HOURS_PER_DAY, stageHours(st)); });
+  (DATA.assignments||[]).forEach(a=>{ if(a&&a.staffId===staffId && a.date===date && !(a.fromStage && a.orderId===orderId) && !WL_OFF_KINDS[a.kind] && !WL_IDLE_KINDS[a.kind] && !WL_OT_KINDS[a.kind]) h+=asgWorkerHours(a); });
+  (editingStages||[]).forEach(st=>{ if(st&&st.assignee===staffId && normDate(st.startDate)===date) h+=isEdmStageCode(st.code)?EDM_SETUP_H:Math.min(HOURS_PER_DAY, stageHours(st)); });   // cắt dây EDM: thợ chỉ set up 5′
   return h;
 }
 function workloadHintHtml(s){
@@ -3192,10 +3229,11 @@ function workloadHintHtml(s){
   if(isOutsourceStaff(s.assignee)) return span;
   const orderId=(document.getElementById('ord_id')||{}).value||'';
   const h=plannedHoursOnDay(s.assignee, d, orderId);
-  const over=h>HOURS_PER_DAY;
+  let capD=dayCapHours(d); try{ const L0=staffDayLoad(s.assignee, d); capD=L0.cap; }catch(e){}
+  const over=h>capD+0.01;
   // Ô MINI: ngày bắt đầu này người đó đã có việc gì → tránh nhập trùng
   const others=dayJobsList(s.assignee, d, orderId);
-  const mini = others.length ? `<div class="small" style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:2px 7px;margin-top:3px;display:inline-block">📌 ${fmtDate(d)} — ${esc(staffName(s.assignee))} đã có: ${others.map(o=>esc(String(o.label))+' '+(Math.round(o.h*10)/10)+'h').join(' · ')} <b>(${Math.round(h*10)/10}h/8h)</b></div>` : '';
+  const mini = others.length ? `<div class="small" style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:2px 7px;margin-top:3px;display:inline-block">📌 ${fmtDate(d)} — ${esc(staffName(s.assignee))} đã có: ${others.map(o=>esc(String(o.label))+' '+(Math.round(o.h*10)/10)+'h').join(' · ')} <b>(${Math.round(h*10)/10}h/${capD}h)</b></div>` : '';
   return span + (over?' <span class="small" style="color:var(--st-late);font-weight:700">⚠ ngày '+fmtDate(d)+' đã '+Math.round(h*10)/10+'h → quá tải</span>':'') + mini;
 }
 function pickStagePreset(i, c){
@@ -5335,6 +5373,12 @@ function shopForecast(){
           let who = inhSet[x.s.assignee] ? x.s.assignee : null;
           if(!who){ const C=skilled(x.s.code).filter(id=>inhSet[id]); who=C.sort((a,b)=>free(b,ds)-free(a,ds))[0]; }
           if(!who){ byOrder[j.o.id]={none:true, why:'không có thợ nội bộ'}; j.i=j.st.length; break; }
+          if(isEdmStageCode(x.s.code)){   // 16-12-2026: cắt dây EDM tự chạy — thợ chỉ set up 5′, máy chạy theo giờ của công đoạn
+            if(free(who,ds)<=0.01) break;
+            take(who,ds,Math.min(free(who,ds),EDM_SETUP_H));
+            const fin = workingDaysFrom(ds, Math.max(1, Math.ceil(x.rem/HOURS_PER_DAY))).pop()||ds;
+            j.i++; j.lastFin=fin; j.ready = fin>ds ? nextWorkDay(fin) : ds; if(fin>ds) break; continue;
+          }
           const h=Math.min(free(who,ds), x.rem);
           if(h<=0.01) break;
           take(who,ds,h); x.rem-=h;
@@ -5769,7 +5813,8 @@ function dailyJobsData(ds){
       if(a.kind==='order'){
         const f=findStageForAssign(a)||{}; const o=f.order, st=f.stage, it=(f.host&&f.host!==o)?f.host:null;
         const last = st && stageEndDate(st)===ds;
-        return {o, st, it, a, h:(a.hours!=null&&a.hours!=='')?(parseFloat(a.hours)||0):HOURS_PER_DAY, last};
+        const edm=isEdmAssign(a);   // 16-12-2026: cắt dây EDM — h = giờ máy, wh = giờ thợ (5′ set up)
+        return {o, st, it, a, h:asgRawHours(a), wh:asgWorkerHours(a), edm, last};
       }
       const k=ASSIGN_KINDS[a.kind]||ASSIGN_KINDS.other;
       const ko=a.orderId?(DATA.orders||[]).find(o=>o.id===a.orderId):null;
@@ -5777,8 +5822,10 @@ function dailyJobsData(ds){
     });
     // việc điều phối app gợi ý cho ngày này (chưa đưa lên lịch)
     coordSuggestions(ds, ds).filter(x=>x.staffId===s.id).forEach(x=>{ const ko=(DATA.orders||[]).find(o=>o.id===x.orderId); rows.push({other:'🧭 '+ASSIGN_KINDS[x.kind].label+(ko?' — '+ko.code:'')+' (app gợi ý)', a:{note:x.note}, h:x.hours}); });
-    const h=rows.filter(r=>!r.off).reduce((t,r)=>t+r.h,0);
-    return {s, rows, h:Math.round(h*10)/10, off:rows.some(r=>r.off)};
+    const h=rows.filter(r=>!r.off && !(r.a&&WL_OT_KINDS[r.a.kind])).reduce((t,r)=>t+(r.wh!=null?r.wh:r.h),0);
+    const mach=rows.reduce((t,r)=>t+(r.edm?r.h:0),0);
+    let cap=dayCapHours(ds); try{ cap=staffDayLoad(s.id, ds).cap; }catch(e){}
+    return {s, rows, h:Math.round(h*10)/10, cap, mach:Math.round(mach*10)/10, off:rows.some(r=>r.off)};
   });
   const fin=(DATA.orders||[]).filter(o=>o && o.status!=='delivered' && o.status!=='hold').filter(o=>{ const ef=expectedFinishInfo(o); return ef && ef.kind!=='stale' && ef.date===ds; });
   const outJobs=(DATA.assignments||[]).filter(a=>a && a.date===ds && isOutsourceStaff(a.staffId) && a.kind==='order');
@@ -5793,7 +5840,7 @@ function printDailyJobs(ds){
     <h1 style="text-align:center;margin-top:8px">Phiếu giao việc — ${esc(dayLabelVi(ds))}</h1>
     <h2>Tổng hợp theo người</h2>
     <table><thead><tr><th style="width:28px">TT</th><th>Người</th><th style="width:70px">Số việc</th><th style="width:80px">Giờ giao</th><th>Ghi chú</th></tr></thead><tbody>
-    ${people.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.s.name)}</b></td><td>${p.rows.filter(r=>!r.other).length}</td><td>${p.h}h${p.h>HOURS_PER_DAY?' ⚠':''}</td><td>${p.off?'Nghỉ / vắng':(p.h<HOURS_PER_DAY?'<span class="fail">Còn trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h</span>':'')}</td></tr>`).join('')}
+    ${people.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.s.name)}</b></td><td>${p.rows.filter(r=>!r.other).length}</td><td>${p.h}h / ${p.cap}h${p.h>p.cap+0.01?' ⚠':''}${p.mach?'<br><span style="font-size:9.5px">⚙ máy cắt dây '+p.mach+'h</span>':''}</td><td>${p.off?'Nghỉ / vắng':(p.h<p.cap-0.01?'<span class="fail">Còn trống '+(Math.round((p.cap-p.h)*10)/10)+'h</span>':'')}</td></tr>`).join('')}
     </tbody></table>
     <h2>Đơn phải XONG trong ngày (${fin.length})</h2>
     ${fin.length?`<table><thead><tr><th style="width:120px">Mã đơn · BG · PO</th><th>Tên hàng</th><th style="width:150px">Khách hàng</th><th style="width:80px">Hạn KH</th></tr></thead><tbody>${fin.map(o=>`<tr><td><b>${esc(o.code||'')}</b>${o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}</td><td>${esc(truncate(o.name||'',80))}</td><td>${esc(o.company||'')}</td><td>${fmtDate(o.requestedDate||o.dueDate)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Không có đơn nào dự kiến xong trong ngày này.</p>'}
@@ -5807,12 +5854,12 @@ function printDailyJobs(ds){
       const stTxt=(st?`<b>${esc(st.code||'')}</b> ${esc(st.name||'')}`:esc(r.a.stage||''))+measHintHtml(st);   // thợ nhắn Zalo "xong … đo …" theo thứ tự này
       const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
       return `<tr><td>${i+1}</td><td><b>${esc(o?o.code:'?')}</b>${o&&o.quoteNo?'<br><span style="font-size:9.5px">BG '+esc(o.quoteNo)+'</span>':''}${o&&o.poNo?'<br><span style="font-size:9.5px">PO '+esc(o.poNo)+'</span>':''}${o?'<br><b class="fail" style="font-size:11px">Zalo #'+esc(ordReportKey(o))+'</b>':''}</td><td>${o?esc(truncate((r.it?r.it.name+' — ':'')+(o.name||''),70)):'(đơn đã xóa)'}${r.a.note?'<br><span class="muted">'+esc(r.a.note)+'</span>':''}</td>
-        <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.h}h</td><td></td><td></td><td></td></tr>`;
+        <td>${stTxt}${r.last?'<br><b class="fail">Phải xong hôm nay</b>':''}</td><td>${esc(qty)}</td><td>${r.edm?'máy '+r.h+'h<br><span style="font-size:9.5px">thợ 5′ set up</span>':r.h+'h'}</td><td></td><td></td><td></td></tr>`;
     }).join('');
     body+=docHeader('PHIẾU GIAO VIỆC HẰNG NGÀY')+`
       <h1 style="text-align:center;margin-top:8px">Phiếu giao việc</h1>
       <table><tr><th style="width:110px">Người làm</th><td><b>${esc(p.s.name)}</b>${p.s.badge?' · '+esc(p.s.badge):''}</td><th style="width:80px">Ngày</th><td>${esc(dayLabelVi(ds))}</td></tr>
-      <tr><th>Giờ được giao</th><td>${p.h}h / ${HOURS_PER_DAY}h${p.h>HOURS_PER_DAY?' <b class="fail">(quá giờ)</b>':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
+      <tr><th>Giờ được giao</th><td>${p.h}h / ${p.cap}h${p.h>p.cap+0.01?' <b class="fail">(quá giờ)</b>':''}${p.mach?' · ⚙ máy cắt dây tự chạy '+p.mach+'h':''}</td><th>Vai trò</th><td>${esc(p.s.role||'')}</td></tr></table>
       ${p.s.measReq&&!p.off?`<div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #b91c1c;background:#fef2f2;font-size:13px;font-weight:700;color:#b91c1c">${esc(MEAS_REQ_TXT)}${measReqJobs(p)?' — '+measReqJobs(p)+' việc có mẫu đo':''}</div>`:''}
       <div style="margin:2mm 0;padding:2mm 3mm;border:2px solid #173E7C;background:#FFF7CC;font-size:12.5px">📣 Nhắn Zalo: <b class="fail">#số đơn</b> (ô "Zalo #…" ở cột Mã đơn) <b>+ công đoạn + BĐ / xong + SL</b>. Ví dụ: <b>#295 tiện BĐ</b> · <b>#295 tiện xong 2/2 đo lỗ 40.01 ngoài 63.50 dài 120.0 đảo 0.02</b> (mỗi số ghi kèm TÊN như dòng 📐 đo; vượt dung sai ghi "không đạt" sau số đó).</div>
       <h2>Việc trong ngày — thợ ghi giờ xong, số lượng đạt</h2>
@@ -5855,7 +5902,7 @@ function dailyJobsZaloText(ds){
     const nJob=p.rows.filter(r=>!r.other).length;
     let head='👷 '+p.s.name+' — ';
     if(p.off) head+='nghỉ / vắng';
-    else head+=p.h+'h/'+HOURS_PER_DAY+'h'+(p.h>HOURS_PER_DAY?' ⚠ quá giờ':(p.h<HOURS_PER_DAY&&nJob?' (trống '+(Math.round((HOURS_PER_DAY-p.h)*10)/10)+'h)':''));
+    else head+=p.h+'h/'+p.cap+'h'+(p.h>p.cap+0.01?' ⚠ quá giờ':(p.h<p.cap-0.01&&nJob?' (trống '+(Math.round((p.cap-p.h)*10)/10)+'h)':''))+(p.mach?' · ⚙ máy cắt dây tự chạy '+p.mach+'h (thợ set up 5′ rồi làm việc khác)':'');
     L.push(''); L.push(head);
     if(!p.rows.length){ L.push('   (chưa giao việc)'); return; }
     if(p.s.measReq && !p.off){ const nm=measReqJobs(p); L.push('   '+MEAS_REQ_TXT+(nm?' ('+nm+' việc có mẫu đo)':'')); }
@@ -5865,7 +5912,7 @@ function dailyJobsZaloText(ds){
       const stTxt=st?((st.code||'')+' '+(st.name||'')).trim():(r.a.stage||'');
       const qty=r.it&&r.it.qty!=null?r.it.qty+' '+(r.it.unit||''):(o&&o.qty!=null?o.qty+' '+(o.unit||''):'');
       const what=truncate(String((r.it&&r.it.name)||(o&&o.name)||'').replace(/\s+/g,' ').trim(),45);
-      L.push('   '+(i+1)+') #'+(o?o.code:'?')+' '+stTxt+(qty.trim()?' · '+qty.trim():'')+' · '+r.h+'h'+(r.last?' · ⏰ phải xong hôm nay':''));
+      L.push('   '+(i+1)+') #'+(o?o.code:'?')+' '+stTxt+(qty.trim()?' · '+qty.trim():'')+' · '+(r.edm?'máy '+r.h+'h (set up 5′)':r.h+'h')+(r.last?' · ⏰ phải xong hôm nay':''));
       if(what) L.push('      '+what);
       const mp=measHintPairs(st);
       const mpx=mp.filter(x=>/\d$/.test(x.lbl));   // tên có số (lỗ2, kt1…) mới cần giải thích
@@ -9962,7 +10009,7 @@ function kpiScores(){
   const needHours = ds=>{ const wd=new Date(ds+'T00:00:00').getDay(); return wd===0?0:(wd===6?7:8); };
   const internal = staff.filter(s=>s.type!=='outsource' && !isAiStaff(s));
   const dh={}; (DATA.assignments||[]).forEach(a=>{ if(!a||!a.staffId||!a.date||a.date<S||a.date>=today) return;
-    const h=(a.hours!=null?parseFloat(a.hours):(a.kind==='order'?(typeof HOURS_PER_DAY!=='undefined'?HOURS_PER_DAY:8):0))||0;
+    const h=(WL_OT_KINDS[a.kind]||WL_IDLE_KINDS[a.kind]) ? (WL_OT_KINDS[a.kind]?(parseFloat(a.hours)||0):0) : asgWorkerHours(a);   // 16-12-2026: cắt dây EDM chỉ tính 5′ set up cho thợ
     (dh[a.staffId]=dh[a.staffId]||{}); dh[a.staffId][a.date]=(dh[a.staffId][a.date]||0)+h; });
   // Giờ SỬA MÁY (nhật ký sự cố) = giờ làm cho người sửa → không bị tính "thiếu giờ"
   (DATA.incidents||[]).forEach(inc=>{ if(!inc||!inc.date||inc.date<S||inc.date>=today) return; const rh=parseFloat(inc.repairHours)||0; if(rh<=0) return;

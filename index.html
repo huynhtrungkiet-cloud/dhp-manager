@@ -534,6 +534,7 @@ function gateCheck(){
       <div class="field"><label>Họ tên / Tên đối tác</label><input id="st_name" placeholder="VD: Nguyễn Văn A — hoặc — CK Tuyết Vinh"></div>
     </div>
     <div class="field"><label>Thứ tự trên lịch phân công / phiếu giao việc <span class="muted small">(1 = trên cùng · trống = xếp cuối)</span></label><input id="st_sort" type="number" min="0" step="1" style="max-width:160px"></div>
+    <div class="field"><label>Tên Zalo <span class="muted small">(tên hiện trong nhóm Zalo, cách nhau dấu phẩy — để app biết AI THỰC SỰ báo/làm việc, vd: Bảo, Mr. Đoan CK368)</span></label><input id="st_zalo" placeholder="vd: Bảo, Mr. Đoan CK368"></div>
     <div class="row2">
       <div class="field"><label>Loại</label>
         <select id="st_type" onchange="renderStaffTasksField(null, true)">
@@ -2659,6 +2660,7 @@ function openStaffEdit(id){
     document.getElementById('st_active').checked = s.active!==false;
     document.getElementById('st_measreq').checked = !!s.measReq;
     document.getElementById('st_sort').value = (Number(s.sortOrder)>0) ? s.sortOrder : '';
+    document.getElementById('st_zalo').value = s.zaloNames||'';
   } else {
     document.getElementById('staffEditTitle').textContent = 'Thêm người / đối tác';
     document.getElementById('st_badge').value='';
@@ -2669,6 +2671,7 @@ function openStaffEdit(id){
     document.getElementById('st_active').checked = true;
     document.getElementById('st_measreq').checked = false;
     document.getElementById('st_sort').value = '';
+    document.getElementById('st_zalo').value = '';
   }
   onOrgRolePick();
   renderStaffTasksField(id ? DATA.staff.find(x=>x.id===id) : null);
@@ -2689,6 +2692,7 @@ function saveStaff(){
     active: document.getElementById('st_active').checked,
     measReq: !!(document.getElementById('st_measreq')||{}).checked,
     sortOrder: (function(){ const v=parseInt((document.getElementById('st_sort')||{}).value,10); return v>0?v:null; })(),
+    zaloNames: ((document.getElementById('st_zalo')||{}).value||'').trim(),
   };
   if(rec.type!=='outsource') rec.tasks = readStaffTasksField();
   const idx = DATA.staff.findIndex(x=>x.id===rec.id);
@@ -2926,6 +2930,7 @@ function ordersSectionHtml(){
       ${canEdit()?`<button class="ghost sm" onclick="paOpen()" style="border-color:#b45309;color:#b45309;font-weight:700" title="Rải người + ngày cho các công đoạn đang thiếu — thợ phải có đủ hai thứ này mới thấy việc">⚡ Gán người &amp; ngày${(function(){try{const n=(DATA.orders||[]).filter(o=>o&&o.status!=='delivered'&&((o.stages||[]).concat(...(o.items||[]).map(i=>i.stages||[]))).some(st=>st&&st.status!=='done'&&st.status!=='doing'&&!st.doneDate&&(!st.assignee||!st.startDate))).length;return n?` <span style="background:#b45309;color:#fff;border-radius:99px;padding:0 5px;font-size:10px">${n}</span>`:'';}catch(e){return '';}})()}</button>`:''}
       <button class="ghost sm" onclick="openCocPicker()" style="border-color:#4338ca;color:#4338ca;font-weight:700" title="Chọn đơn → xuất giấy chứng nhận xuất xưởng / phiếu đo (Word)">📜 Chứng nhận / Phiếu đo</button>
       <button class="ghost sm" onclick="printStatusReport()" style="border-color:#173E7C;color:#173E7C;font-weight:700" title="In / lưu PDF danh sách đơn CHƯA GIAO gom theo trạng thái (mới nhận, đã phân công, đang gia công, chờ QC, chờ giao…) — theo bộ lọc đang chọn">🖨 Báo cáo theo trạng thái</button>
+      <button class="ghost sm" onclick="printActualReport()" style="border-color:#0F766E;color:#0F766E;font-weight:700" title="Giờ THỰC TẾ từng công đoạn (giờ tin Zalo BĐ → xong, ai làm) so với giờ kế hoạch + bảng giờ/sp trung bình theo loại công đoạn & nhóm hàng — dùng để ước tính đơn mới">⏱ Giờ thực tế</button>
       <button class="ghost sm" onclick="printPriorityReport()" style="border-color:#C8102E;color:#C8102E;font-weight:700" title="In / lưu PDF đơn CHƯA GIAO theo THỨ TỰ ƯU TIÊN (ô Thứ tự / Nhóm / Việc cần làm trong đơn), có giờ xuất để cập nhật nhiều lần trong ngày">🖨 Báo cáo theo ưu tiên</button>
       ${canAdmin()?`<button class="ghost sm" onclick="openRptMonth()" style="border-color:#6366F1;color:#6366F1;font-weight:700" title="Báo cáo tháng (Word + soạn mail) · Sai phạm theo quý">📊 Báo cáo</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="openZaloImport()" style="border-color:#0068ff;color:#0068ff;font-weight:700" title="Dán tin báo cáo của nhóm Zalo (#mã-đơn công-đoạn xong/bắt đầu/lỗi) → app cập nhật công đoạn, số đo, NCR">📥 Nhập từ Zalo</button>`:''}
@@ -3164,6 +3169,7 @@ function renderStagesEditor(){
           : `<input type="number" style="width:56px;border-color:#f59e0b" min="0" step="0.5" value="${s.otHours!=null?s.otHours:''}" placeholder="OT" oninput="updStage(${i},'otHours',this.value)" onchange="renderStagesEditor()" title="Giờ TĂNG CA (OT) — làm thêm trong NGÀY ĐẦU, ngoài 8h thường"><span class="small" style="color:#d97706;font-weight:700">OT</span>`}
         ${workloadHintHtml(s)}
       </div>`}
+      ${_outOn ? '' : actRowHtml(s,i)}
       ${outStageBlockHtml(i)}
       ${outShowChecks(i) ? stageChecksHtml(s,i) : outDimsLinkHtml(i)}
     </div>`;}).join('');
@@ -3361,7 +3367,7 @@ function updStage(i,k,v){
     renderStagesEditor(); return;
   }
   if(k==='status' && !impStageGate(impFormOrder(), editingStages[i], v, editingStages[i]._itId||null)){ renderStagesEditor(); return; }
-  editingStages[i][k] = (k==='plannedDays'||k==='hours'||k==='otHours') ? (v===''?null:parseFloat(v)) : v;
+  editingStages[i][k] = (k==='plannedDays'||k==='hours'||k==='otHours'||k==='actHours') ? (v===''?null:parseFloat(v)) : v;
   if(k==='assignee'){ try{ outAssigneeChanged(i); }catch(e){} }   // chọn đối tác ngoài → ô "Ở đâu" = NCC
   if(k==='status'){
     if(v==='done' && !editingStages[i].doneDate) editingStages[i].doneDate = todayStr();
@@ -6119,6 +6125,155 @@ function printPriorityReport(){
     ${summary}${grpHtml}`;
   printDoc('Bao cao don theo thu tu uu tien '+T+' '+hhmm, body);
 }
+
+/* ===== ⏱ GIỜ THỰC TẾ — thêm 17-12-2026 =====
+   Kiet: "update cho chính xác theo thực tế, ai làm gì · lấy giờ làm thời gian để sau này ra estimate chính xác".
+   Mỗi công đoạn lưu thêm:
+     actStart / actEnd  'yyyy-mm-ddThh:mm' (giờ VN) — lấy theo GIỜ của tin Zalo "BĐ" / "xong" (hoặc nhập tay)
+     actBy              người THỰC SỰ làm (có thể khác người được giao)
+     actHours           giờ thực tế nhập tay; để trống = app tự tính actStart→actEnd theo giờ làm xưởng (trừ nghỉ trưa, bỏ CN)
+   Cắt dây EDM (C, C2…): giờ thực tế là GIỜ MÁY chạy — thợ vẫn chỉ tính 5′ set up.
+   Giờ thực tế được dùng để: (1) học định mức giờ (stdStageHours), (2) gợi ý giờ cho đơn mới theo hàng giống, (3) báo cáo ⏱. */
+const SHOP_DAY = {start:'08:00', end:'17:00', breaks:[['12:00','13:00']]};   // giờ làm xưởng CK368 — sửa ở đây nếu khác
+function actMin(t){ const m=String(t||'').match(/(\d{1,2}):(\d{2})/); return m ? (+m[1])*60+(+m[2]) : null; }
+function actSplit(iso){ const m=String(iso||'').match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}))?/); return m ? {d:m[1], t:m[2]||''} : null; }
+function actWorkHours(startIso, endIso){
+  const a=actSplit(startIso), b=actSplit(endIso);
+  if(!a || !b || !a.t || !b.t) return null;
+  if(b.d<a.d || (b.d===a.d && actMin(b.t)<actMin(a.t))) return null;
+  const S=actMin(SHOP_DAY.start), E=actMin(SHOP_DAY.end);
+  let min=0, d=a.d, guard=0;
+  while(d<=b.d && guard++<62){
+    if(d===a.d || d===b.d || dayCapHours(d)>0){
+      const lo = d===a.d ? actMin(a.t) : S;
+      const hi = d===b.d ? actMin(b.t) : Math.max(E, lo);
+      if(hi>lo){
+        let m=hi-lo;
+        SHOP_DAY.breaks.forEach(function(br){ const x=Math.max(lo, actMin(br[0])), y=Math.min(hi, actMin(br[1])); if(y>x) m-=(y-x); });
+        min+=Math.max(0,m);
+      }
+    }
+    d=ziAddDays(d,1);
+  }
+  return Math.round(min/60*100)/100;
+}
+function actHoursOf(s){
+  if(!s) return null;
+  if(s.actHours!=null && s.actHours!=='' && !isNaN(parseFloat(s.actHours))) return parseFloat(s.actHours);
+  return actWorkHours(s.actStart, s.actEnd);
+}
+function actFmtH(h){ if(h==null || isNaN(h)) return ''; const m=Math.round(h*60); return m<60 ? m+'′' : (Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'')); }
+function actFmtDT(iso){ const p=actSplit(iso); if(!p) return ''; return (p.t?p.t+' ':'')+fmtDate(p.d); }
+// Tên người báo trên Zalo → nhân sự (so với Họ tên + ô "Tên Zalo" trong hồ sơ nhân sự)
+function staffByZalo(sender){
+  const n=tfNorm(sender||''); if(!n) return null;
+  return (DATA.staff||[]).find(function(x){
+    if(!x || x.active===false) return false;
+    const names=[x.name].concat(String(x.zaloNames||'').split(/[,;\n]/)).map(function(v){ return tfNorm(v||''); }).filter(Boolean);
+    return names.indexOf(n)>=0;
+  })||null;
+}
+// Ghi 1 mốc thực tế (tin "BĐ" / "xong") vào công đoạn. iso = 'yyyy-mm-ddThh:mm' (có thể trống), staffId = người thật làm.
+function recordStageActual(s, act, iso, staffId){
+  if(!s) return null;
+  if(staffId) s.actBy=staffId;
+  if(act==='start' && iso && !s.actStart) s.actStart=iso;
+  if(act==='done' && iso) s.actEnd=iso;
+  return actHoursOf(s);
+}
+function actQtyOf(o, it){ const q=parseFloat((it && it.qty) || (o && o.qty)); return (q>0) ? q : 1; }
+// Giờ thực tế các lần trước của cùng LOẠI công đoạn — ưu tiên hàng có tên giống (≥2 từ khóa trùng)
+function actHistory(code, name, excludeId){
+  const k=_codeBase(code); if(!k) return null;
+  const my=nameWords(name||''); const rows=[];
+  (DATA.orders||[]).forEach(function(o){
+    if(!o || o.id===excludeId) return;
+    orderAllStages(o).forEach(function(x){
+      const s=x.s; if(!s || _codeBase(s.code)!==k) return;
+      const h=actHoursOf(s); if(h==null || !(h>0)) return;
+      const w=nameWords((x.it && x.it.name) || o.name || '');
+      rows.push({o:o, h:h, q:actQtyOf(o, x.it), sc:my.filter(function(v){ return w.indexOf(v)>=0; }).length});
+    });
+  });
+  if(!rows.length) return null;
+  const best=Math.max.apply(null, rows.map(function(r){ return r.sc; }));
+  const pick= best>=2 ? rows.filter(function(r){ return r.sc===best; }) : rows;
+  const per=pick.map(function(r){ return r.h/r.q; }).sort(function(a,b){ return a-b; });
+  return {perUnit:per[Math.floor(per.length/2)], n:pick.length, similar:best>=2, codes:pick.slice(0,5).map(function(r){ return r.o.code; })};
+}
+function actRowHtml(s,i){
+  const h=actHoursOf(s), auto=actWorkHours(s.actStart, s.actEnd), edm=isEdmStageCode(s.code);
+  const plan=(s.hours!=null && s.hours!=='') ? parseFloat(s.hours) : null;
+  const diff=(h!=null && plan!=null && plan>0) ? Math.round((h-plan)/plan*100) : null;
+  let est='';
+  if(stageState(s)!=='done'){
+    const nm=(document.getElementById('ord_name')||{}).value||'', myId=(document.getElementById('ord_id')||{}).value||'';
+    const H=actHistory(s.code, nm, myId);
+    if(H){
+      const q=parseFloat((document.getElementById('ord_qty')||{}).value)||1, e=Math.max(0.25, Math.round(H.perUnit*q*4)/4);
+      est=`<span class="small" style="color:#0369a1;cursor:pointer;text-decoration:underline dotted" title="Từ giờ THỰC TẾ ${H.n} lần làm ${H.similar?'hàng giống':'cùng loại công đoạn'}: ${esc(H.codes.join(', '))}. Bấm để điền ${e}h vào ô giờ kế hoạch." onclick="updStage(${i},'hours','${e}');renderStagesEditor()">📊 Thực tế trước: ${actFmtH(H.perUnit)}/sp → ${e}h cho ${q} sp</span>`;
+    }
+  }
+  const staffOpts=DATA.staff.filter(x=>x && x.active!==false && x.type!=='outsource' && !x.isAI).map(x=>`<option value="${esc(x.id)}" ${s.actBy===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
+  return `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap">
+    <span style="font-size:11px;color:#0F766E;font-weight:700;min-width:64px" title="Giờ THỰC TẾ — lấy theo giờ tin Zalo BĐ/xong (📥 Nhập từ Zalo) hoặc nhập tay. Dùng để ước tính đơn sau.">⏱ Thực tế:</span>
+    <select style="width:150px" onchange="updStage(${i},'actBy',this.value);renderStagesEditor()" title="Ai THỰC SỰ làm (để trống = đúng người được giao)"><option value="">— như người giao —</option>${staffOpts}</select>
+    <span class="small muted">BĐ</span><input type="datetime-local" style="width:172px" value="${esc(s.actStart||'')}" onchange="updStage(${i},'actStart',this.value);renderStagesEditor()" title="Giờ bắt đầu thật (giờ tin Zalo 'BĐ')">
+    <span class="small muted">xong</span><input type="datetime-local" style="width:172px" value="${esc(s.actEnd||'')}" onchange="updStage(${i},'actEnd',this.value);renderStagesEditor()" title="Giờ xong thật (giờ tin Zalo 'xong')">
+    <input type="number" style="width:64px" min="0" step="0.05" value="${s.actHours!=null?s.actHours:''}" placeholder="${auto!=null?auto:'giờ'}" oninput="updStage(${i},'actHours',this.value)" onchange="renderStagesEditor()" title="Giờ thực tế nhập tay. Để trống = app tự tính từ BĐ → xong theo giờ làm ${SHOP_DAY.start}–${SHOP_DAY.end}, trừ nghỉ trưa ${SHOP_DAY.breaks.map(b=>b[0]+'–'+b[1]).join(', ')}, bỏ Chủ nhật">
+    <span class="small muted">giờ${edm?' máy':''}</span>
+    ${h!=null?`<span class="small" style="font-weight:700;color:${diff!=null&&diff>20?'#B91C1C':(diff!=null&&diff<-20?'#15803D':'#334155')}">= ${actFmtH(h)}${plan!=null?' · KH '+plan+'h'+(diff!=null?' ('+(diff>0?'+':'')+diff+'%)':''):''}</span>`:''}
+    ${est}
+  </div>`;
+}
+function printActualReport(){
+  const T=todayStr(); const now=new Date(); const hhmm=now.getHours()+'h'+String(now.getMinutes()).padStart(2,'0');
+  const rows=[];
+  (DATA.orders||[]).forEach(function(o){
+    if(!o) return;
+    orderAllStages(o).forEach(function(x){
+      const s=x.s; if(!s) return;
+      const h=actHoursOf(s);
+      if(h==null && !s.actStart) return;
+      rows.push({o:o, s:s, it:x.it, h:h, q:actQtyOf(o, x.it), plan:(s.hours!=null && s.hours!=='') ? parseFloat(s.hours) : null,
+        who:s.actBy||s.assignee||'', k:String(s.actEnd||s.actStart||'')});
+    });
+  });
+  if(!rows.length){ alert('Chưa có công đoạn nào ghi giờ thực tế.\n\nGiờ thực tế lấy theo GIỜ tin Zalo "BĐ" và "xong" (📥 Nhập từ Zalo — copy cả dòng giờ), hoặc nhập ở dòng ⏱ Thực tế trong công đoạn.'); return; }
+  rows.sort(function(a,b){ return b.k.localeCompare(a.k); });
+  const STOP=['khớp','nối','khop','noi','coupling','gia','công','cong','hàng','hang'];
+  const fam=function(r){ return nameWords((r.it && r.it.name) || r.o.name || '').filter(function(v){ return STOP.indexOf(v)<0; }).slice(0,3).join(' ') || '—'; };
+  const G={};
+  rows.filter(function(r){ return r.h!=null; }).forEach(function(r){
+    const key=_codeBase(r.s.code)+'|'+fam(r);
+    const g=G[key]||(G[key]={code:_codeBase(r.s.code), name:r.s.name||'', fam:fam(r), n:0, h:0, q:0, plan:0, planH:0, per:[], orders:[]});
+    g.n++; g.h+=r.h; g.q+=r.q; g.per.push(r.h/r.q);
+    if(r.plan!=null){ g.plan+=r.plan; g.planH+=r.h; }
+    if(g.orders.indexOf(r.o.code)<0) g.orders.push(r.o.code);
+  });
+  const groups=Object.keys(G).map(function(k){ return G[k]; }).sort(function(a,b){ return a.code.localeCompare(b.code) || a.fam.localeCompare(b.fam); });
+  const med=function(a){ const b=a.slice().sort(function(x,y){ return x-y; }); return b.length ? b[Math.floor(b.length/2)] : null; };
+  const r2=function(v){ return v==null ? '' : (Math.round(v*100)/100); };
+  const pct=function(h,p){ return (p>0) ? Math.round((h-p)/p*100) : null; };
+  const pctTd=function(v){ return v==null ? '<td></td>' : `<td class="${v>20?'fail':''}" style="text-align:right">${v>0?'+':''}${v}%</td>`; };
+  const sumTbl=`<table class="otbl"><thead><tr><th style="width:56px">Công đoạn</th><th>Nhóm hàng</th><th style="width:50px">Số lần</th><th style="width:56px">Tổng SL</th><th style="width:70px">Giờ TT tổng</th><th style="width:78px">TB giờ/sp<br>(trung vị)</th><th style="width:70px">KH so với TT</th><th>Đơn</th></tr></thead><tbody>
+    ${groups.map(function(g){ return `<tr><td><b>${esc(g.code)}</b><br><span class="muted">${esc(truncate(g.name,18))}</span></td><td>${esc(g.fam)}</td><td style="text-align:center">${g.n}</td><td style="text-align:center">${r2(g.q)}</td><td style="text-align:right">${esc(actFmtH(g.h))}</td><td style="text-align:right;font-weight:700">${esc(actFmtH(med(g.per)))}</td>${pctTd(g.plan>0?pct(g.planH,g.plan):null)}<td>${esc(g.orders.join(', '))}</td></tr>`; }).join('')}
+  </tbody></table>`;
+  const detTbl=`<table class="otbl"><thead><tr><th style="width:92px">Xong lúc</th><th style="width:54px">Đơn</th><th>Hàng</th><th style="width:40px">SL</th><th style="width:110px">Công đoạn</th><th style="width:110px">Người làm thực tế</th><th style="width:150px">BĐ → Xong</th><th style="width:44px">KH</th><th style="width:52px">Thực tế</th><th style="width:52px">Lệch</th><th style="width:56px">Giờ/sp</th></tr></thead><tbody>
+    ${rows.map(function(r){ const s=r.s, d=pct(r.h, r.plan);
+      const asg=s.assignee && s.actBy && s.actBy!==s.assignee ? '<br><span class="muted">giao: '+esc(staffName(s.assignee))+'</span>' : '';
+      return `<tr><td>${esc(actFmtDT(s.actEnd)||'<đang làm>')}</td><td><b>${esc(r.o.code||'')}</b></td><td>${esc(truncate(String((r.it&&r.it.name)||r.o.name||'').replace(/\s*\n\s*/g,' · '),60))}</td><td style="text-align:center">${r2(r.q)}</td>
+        <td><b>${esc(s.code||'')}</b> ${esc(s.name||'')}${isEdmStageCode(s.code)?'<br><span class="muted">giờ máy</span>':''}</td><td>${esc(r.who?staffName(r.who):'')}${asg}</td>
+        <td>${esc(actFmtDT(s.actStart))}${s.actEnd?' → '+esc(actFmtDT(s.actEnd)):''}</td><td style="text-align:right">${r.plan!=null?r.plan+'h':''}</td><td style="text-align:right;font-weight:700">${esc(actFmtH(r.h))}${s.actHours!=null&&s.actHours!==''?'<br><span class="muted">nhập tay</span>':''}</td>${d==null?'<td></td>':`<td class="${d>20?'fail':''}" style="text-align:right">${d>0?'+':''}${d}%</td>`}<td style="text-align:right">${r.h!=null?esc(actFmtH(r.h/r.q)):''}</td></tr>`; }).join('')}
+  </tbody></table>`;
+  const nDone=rows.filter(function(r){ return r.h!=null; }).length;
+  const body=docHeader('BÁO CÁO GIỜ THỰC TẾ GIA CÔNG')+`<!--LAND-->
+    <h1 style="text-align:center;margin-top:6px">Giờ thực tế gia công — ${esc(dayLabelVi(T))} · ${hhmm}</h1>
+    <p class="muted" style="margin:0 0 4px">${nDone} công đoạn có giờ thực tế (${rows.length-nDone} đang làm). Giờ thực tế = từ giờ tin Zalo "BĐ" tới giờ tin "xong", tính trong giờ làm ${SHOP_DAY.start}–${SHOP_DAY.end}, trừ nghỉ trưa ${SHOP_DAY.breaks.map(function(b){ return b[0]+'–'+b[1]; }).join(', ')}, bỏ Chủ nhật; hoặc giờ nhập tay. Cắt dây (C) là giờ máy. Thợ làm song song nhiều việc thì giờ thực tế có thể cao hơn giờ tay thật — sửa bằng ô giờ nhập tay.</p>
+    <h2 style="border-left-color:#0F766E">Tổng hợp để ước tính đơn mới — theo loại công đoạn + nhóm hàng</h2>${sumTbl}
+    <h2 style="border-left-color:#173E7C">Chi tiết từng công đoạn</h2>${detTbl}`;
+  printDoc('Gio thuc te gia cong '+T+' '+hhmm, body);
+}
 /* ==========================================================================================
    ⚡ TẠO ĐƠN NHANH (quick intake) — thêm 06-09-2026
    Một màn hình thay cho form dài: dán text / gõ mã SKU / nạp file  →  app tự dựng
@@ -6142,11 +6297,18 @@ function learnedStageHours(){
   if(_stdHoursCache) return _stdHoursCache;
   const by={};
   (DATA.orders||[]).forEach(o=>{
-    if(!o || (o.status!=='delivered' && o.status!=='done_waiting')) return;
+    if(!o) return;
+    const closed=(o.status==='delivered' || o.status==='done_waiting');
     orderAllStages(o).forEach(x=>{
       const s=x.s; if(!s) return;
-      if(s._auto) return;   // giờ do app ước lượng khi dựng hàng loạt — không dùng để học
-      const h=(s.hours!=null && s.hours!=='') ? parseFloat(s.hours) : NaN;
+      const ah=actHoursOf(s);   // ⏱ 17-12-2026: có giờ THỰC TẾ thì học theo giờ thực tế (kể cả đơn chưa đóng)
+      let h;
+      if(ah!=null && ah>0) h=ah;
+      else {
+        if(!closed) return;
+        if(s._auto) return;   // giờ do app ước lượng khi dựng hàng loạt — không dùng để học
+        h=(s.hours!=null && s.hours!=='') ? parseFloat(s.hours) : NaN;
+      }
       if(!(h>0)) return;
       const k=_codeBase(s.code); if(!k) return;
       (by[k]=by[k]||[]).push(h);
@@ -12076,16 +12238,29 @@ function ziParseSeg(seg, raw, date, sender){
   return r;
 }
 function ziParse(text, baseDate){
-  const out=[]; let date=baseDate, sender='';
+  const out=[]; let date=baseDate, sender='', tFrom=0;
   String(text||'').replace(/\r/g,'').split('\n').forEach(function(rawLine){
     const line=rawLine.trim(); if(!line) return;
     const n=tfNorm(line);
-    if(n==='hom qua'){ date=ziAddDays(baseDate,-1); return; }
-    if(n==='hom nay'){ date=baseDate; return; }
+    if(n==='hom qua'){ date=ziAddDays(baseDate,-1); tFrom=out.length; return; }
+    if(n==='hom nay'){ date=baseDate; tFrom=out.length; return; }
+    // ⏱ 17-12-2026: dòng ngăn của Zalo "14:12 Hôm nay" / "16:30 15/12/2026" → đổi ngày
+    let mz=n.match(/^\d{1,2}:\d{2}\s+(hom nay|hom qua)$/);
+    if(mz){ date= mz[1]==='hom qua' ? ziAddDays(baseDate,-1) : baseDate; tFrom=out.length; return; }
+    mz=n.match(/^\d{1,2}:\d{2}\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+    if(mz){ date=(mz[3]||baseDate.slice(0,4))+'-'+ziPad(mz[2])+'-'+ziPad(mz[1]); tFrom=out.length; return; }
     let m=n.match(/^(?:[a-z0-9 ]+,\s*)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
     if(m){ date=(m[3]||baseDate.slice(0,4))+'-'+ziPad(m[2])+'-'+ziPad(m[1]); return; }
-    if(/^\d{1,2}:\d{2}( (am|pm))?$/.test(n)) return;
+    if(/^\d{1,2}:\d{2}( (am|pm))?$/.test(n)){
+      // ⏱ giờ của tin (Zalo in giờ SAU nội dung tin) → gán cho các dòng vừa đọc chưa có giờ
+      const tm=n.match(/^(\d{1,2}):(\d{2})(?: (am|pm))?/); let hh=+tm[1];
+      if(tm[3]==='pm' && hh<12) hh+=12; if(tm[3]==='am' && hh===12) hh=0;
+      const t=ziPad(hh)+':'+tm[2];
+      for(let k=tFrom;k<out.length;k++){ if(!out[k].time) out[k].time=t; }
+      tFrom=out.length; return;
+    }
     const segs=ziSegments(line);
+    if(!segs.length && staffByZalo(line)){ sender=line; tFrom=out.length; return; }   // tên Zalo có số (vd "Mr. Đoan CK368")
     if(!segs.length){
       if(n.length<=32 && !/\d/.test(n) && n.split(' ').length<=5){ sender=line; return; }
       out.push({raw:line, date:date, sender:sender, err:'Không có mã đơn (#…) — app không biết là đơn nào', on:false, notes:[], meas:[], skip:true});
@@ -12129,7 +12304,7 @@ function ziRender(keepText){
       const upd = r.err ? '' : ((a?'<span class="zi-tag" style="background:'+a[1]+'">'+a[0]+'</span>':'')+(r.meas.length?'<span class="zi-tag" style="background:#0369a1">📐 '+r.meas.length+' số đo'+(r.meas.some(function(m){ return (m.pass||r.pass)==='fail'; })?' · CHƯA ĐẠT':'')+'</span>':'')
         +(r.act==='done'||r.act==='start'?'<div class="muted small">ngày '+fmtDate(r.date)+'</div>':''));
       return '<tr class="'+(r.err?'bad':'')+'"><td><input type="checkbox" '+(r.on&&!r.err?'checked':'')+' '+(r.err?'disabled':'')+' onchange="ziToggle('+i+',this.checked)"></td>'
-        +'<td style="max-width:330px"><div>'+esc(r.raw)+'</div><div class="muted small">'+fmtDate(r.date)+(r.sender?' · '+esc(r.sender):'')+'</div></td>'
+        +'<td style="max-width:330px"><div>'+esc(r.raw)+'</div><div class="muted small">'+fmtDate(r.date)+(r.time?' '+r.time:'')+(r.sender?' · '+esc(r.sender):'')+(r.sender&&staffByZalo(r.sender)?' → 👤 '+esc(staffByZalo(r.sender).name):'')+'</div></td>'
         +'<td style="white-space:nowrap">'+(r.o?'<b>'+esc(r.o.code)+'</b>'+(r.o.importCritical?' 🛃':'')+'<div class="muted small" style="white-space:normal;max-width:180px">'+esc(truncate(r.o.name||'',50))+'</div>':'—')+'</td>'
         +'<td>'+(s?'<b>'+esc(s.code||'')+'</b> '+esc(s.name||'')+(r.x.it?'<div class="muted small">'+esc(truncate(r.x.it.name||'',30))+'</div>':'')+(outQuick(s)?'<div class="muted small">🏭 '+esc(outQuick(s))+'</div>':(s.assignee?'<div class="muted small">👤 '+esc(staffName(s.assignee))+'</div>':'')):'—')+'</td>'
         +'<td>'+upd+'</td>'
@@ -12168,7 +12343,20 @@ function ziApply(){
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
       if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;
       if(r.act==='wait') n.wait=(n.wait||0)+1;
-      s.reports=(s.reports||[]).concat([{date:r.date, by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', act:r.act, qty:r.qty||null, at:new Date().toISOString()}]).slice(-12);
+      // ⏱ 17-12-2026: người THỰC SỰ làm + giờ BĐ/xong theo giờ tin
+      const _iso=r.time ? r.date+'T'+r.time : '';
+      const _who=staffByZalo(r.sender);
+      if(r.act==='start' || r.act==='done'){
+        if(_who && _who.type!=='outsource' && !_who.isAI && s.assignee && !isOutsourceStaff(s.assignee) && s.assignee!==_who.id){
+          zlog[r.o.id].push('Người làm thực tế '+(s.code||'')+': '+staffName(s.assignee)+' → '+_who.name);
+          s.assignee=_who.id; n.who=(n.who||0)+1;
+        }
+        if(_iso || _who){
+          const _h=recordStageActual(s, r.act, _iso, (_who && _who.type!=='outsource') ? _who.id : null);
+          if(r.act==='done' && _h!=null){ zlog[r.o.id].push('⏱ '+(s.code||'')+' thực tế '+actFmtH(_h)+(s.hours!=null&&s.hours!==''?' (KH '+s.hours+'h)':'')); n.act=(n.act||0)+1; }
+        }
+      }
+      s.reports=(s.reports||[]).concat([{date:r.date, time:r.time||'', by:r.sender||'', text:r.raw.slice(0,300), via:'zalo', act:r.act, qty:r.qty||null, at:(_iso ? new Date(_iso).toISOString() : new Date().toISOString())}]).slice(-12);
     }
     if(r.act==='orderdone'){
       const open=orderAllStages(r.o).filter(function(z){ return stageState(z.s)!=='done'; });
@@ -12189,6 +12377,7 @@ function ziApply(){
     r.o.updatedAt=new Date().toISOString(); touched[r.o.id]=1;
   });
   Object.keys(zlog).forEach(function(id){ if(!zlog[id].length) return; const o=(DATA.orders||[]).find(function(x){ return x&&x.id===id; }); logOrderChange(o, zlog[id], 'Zalo'); });
+  if(n.who) Object.keys(touched).forEach(function(id){ const o=(DATA.orders||[]).find(function(x){ return x&&x.id===id; }); if(o){ try{ syncAssignmentsFromOrder(o); }catch(e){} } });   // đổi người làm → lịch phân công theo người thật
   save();
   ZI.rows=null; ZI.text='';
   ziRender();

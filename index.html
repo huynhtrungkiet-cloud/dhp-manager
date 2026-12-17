@@ -533,6 +533,7 @@ function gateCheck(){
       <div class="field"><label>Mã số / Badge (tùy chọn)</label><input id="st_badge" placeholder="VD: 80213"></div>
       <div class="field"><label>Họ tên / Tên đối tác</label><input id="st_name" placeholder="VD: Nguyễn Văn A — hoặc — CK Tuyết Vinh"></div>
     </div>
+    <div class="field"><label>Thứ tự trên lịch phân công / phiếu giao việc <span class="muted small">(1 = trên cùng · trống = xếp cuối)</span></label><input id="st_sort" type="number" min="0" step="1" style="max-width:160px"></div>
     <div class="row2">
       <div class="field"><label>Loại</label>
         <select id="st_type" onchange="renderStaffTasksField(null, true)">
@@ -2370,7 +2371,7 @@ function renderGrid(){
 
   const nDays = daysInMonth(gridMonth);
   const [gy,gm] = gridMonth.split('-').map(Number);
-  const staffList = DATA.staff.filter(s=>s.active!==false);
+  const staffList = staffSorted(DATA.staff.filter(s=>s.active!==false));
   const internalStaff = staffList.filter(s=>s.type!=='outsource');
   const outsourceStaff = staffList.filter(s=>s.type==='outsource');
   // Đối tác: giữ hết trong dữ liệu, chỉ HIỆN bên có việc trong tuần đang xem (hoặc cả tháng / tất cả — tùy nút chọn)
@@ -2583,6 +2584,11 @@ function clearAssign(){
 }
 
 /* ---- Modal: quản lý danh sách nhân sự / đối tác ---- */
+// 17-12-2026 (Kiet): thứ tự nhân sự trên lịch phân công / phiếu giao việc theo ô "Thứ tự" (staff.sortOrder); chưa đặt → xếp sau, giữ thứ tự cũ
+function staffSorted(list){
+  const k=s=>{ const v=Number(s&&s.sortOrder); return v>0?v:9999; };
+  return (list||[]).map((s,i)=>({s,i})).sort((a,b)=>(k(a.s)-k(b.s)) || (a.i-b.i)).map(x=>x.s);
+}
 function openStaffModal(){
   renderStaffList();
   openModal('modalStaff');
@@ -2591,8 +2597,8 @@ function renderStaffList(){
   const wrap = document.getElementById('staffListWrap');
   if(!DATA.staff.length){ wrap.innerHTML = '<div class="empty">Chưa có ai trong danh sách.</div>'; return; }
   wrap.innerHTML = `<table><thead><tr><th>Mã số</th><th>Họ tên / Đối tác</th><th>Loại</th><th>Vai trò / Ghi chú</th><th>Hiển thị</th><th></th></tr></thead><tbody>
-    ${DATA.staff.map(s=>`<tr>
-      <td>${esc(s.badge||'—')}</td>
+    ${staffSorted(DATA.staff).map(s=>`<tr>
+      <td>${(Number(s.sortOrder)>0?'<b>'+s.sortOrder+'.</b> ':'')}${esc(s.badge||'—')}</td>
       <td><b>${esc(s.name)}</b></td>
       <td>${s.type==='outsource' ? '<span class="badge-out">OUTSOURCE</span>' : 'Nội bộ'}</td>
       <td class="small">${esc(s.role||'—')}${staffTasks(s).length?`<div style="margin-top:2px;line-height:1.6">${staffTasks(s).map(k=>`<span style="display:inline-block;font-size:10px;background:#eef2ff;color:#3730a3;border-radius:4px;padding:0 5px;margin:0 3px 0 0">${esc(staffTaskLabel(k))}</span>`).join('')}${Array.isArray(s.tasks)?'':' <span class="muted" style="font-size:10px">(mặc định theo vai trò)</span>'}</div>`:''}</td>
@@ -2617,6 +2623,7 @@ function openStaffEdit(id){
     document.getElementById('st_role').value = s.role||'';
     document.getElementById('st_active').checked = s.active!==false;
     document.getElementById('st_measreq').checked = !!s.measReq;
+    document.getElementById('st_sort').value = (Number(s.sortOrder)>0) ? s.sortOrder : '';
   } else {
     document.getElementById('staffEditTitle').textContent = 'Thêm người / đối tác';
     document.getElementById('st_badge').value='';
@@ -2626,6 +2633,7 @@ function openStaffEdit(id){
     document.getElementById('st_role').value='';
     document.getElementById('st_active').checked = true;
     document.getElementById('st_measreq').checked = false;
+    document.getElementById('st_sort').value = '';
   }
   onOrgRolePick();
   renderStaffTasksField(id ? DATA.staff.find(x=>x.id===id) : null);
@@ -2645,6 +2653,7 @@ function saveStaff(){
     role: document.getElementById('st_role').value.trim() || orgRoleName(document.getElementById('st_orgrole').value),
     active: document.getElementById('st_active').checked,
     measReq: !!(document.getElementById('st_measreq')||{}).checked,
+    sortOrder: (function(){ const v=parseInt((document.getElementById('st_sort')||{}).value,10); return v>0?v:null; })(),
   };
   if(rec.type!=='outsource') rec.tasks = readStaffTasksField();
   const idx = DATA.staff.findIndex(x=>x.id===rec.id);
@@ -5820,7 +5829,7 @@ function finishPanelHtml(){
 // Dữ liệu phiếu giao việc 1 ngày — dùng chung cho bản in và tin Zalo
 function dailyJobsData(ds){
   ds=normDate(ds)||todayStr();
-  const staff=(DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s));
+  const staff=staffSorted((DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s)));
   const isOff=k=>!!WL_OFF_KINDS[k];
   const people=staff.map(s=>{
     const jobs=assignmentsForCell(s.id, ds);
@@ -6955,8 +6964,8 @@ function renderAssign(){
   const nSkip=chosen.reduce(function(s,o){ return s+(PA.plans[o.id].nSkip||0); },0);
 
   const staffOpts=function(cur){
-    const inh=(DATA.staff||[]).filter(function(s){ return s&&s.active!==false&&s.type!=='outsource'&&!isAiStaff(s); });
-    const out=(DATA.staff||[]).filter(function(s){ return s&&s.active!==false&&s.type==='outsource'; });
+    const inh=staffSorted((DATA.staff||[]).filter(function(s){ return s&&s.active!==false&&s.type!=='outsource'&&!isAiStaff(s); }));
+    const out=staffSorted((DATA.staff||[]).filter(function(s){ return s&&s.active!==false&&s.type==='outsource'; }));
     const mk=function(s){ return '<option value="'+esc(s.id)+'"'+(cur===s.id?' selected':'')+'>'+esc(s.name)+'</option>'; };
     return '<option value=""'+(cur?'':' selected')+'>— bỏ qua —</option>'
       + (inh.length?'<optgroup label="Nhân sự xưởng">'+inh.map(mk).join('')+'</optgroup>':'')

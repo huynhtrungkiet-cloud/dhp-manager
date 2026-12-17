@@ -658,6 +658,11 @@ function gateCheck(){
         </div>
       </div>
       <div class="row3" style="margin-top:6px">
+        <div class="field" style="margin:0"><label>Thứ tự ưu tiên (1 = làm trước)</label><input id="ord_prioRank" type="number" min="0" step="1" placeholder="trống = chưa xếp"></div>
+        <div class="field" style="margin:0"><label>Nhóm ưu tiên</label><input id="ord_prioGroup" list="dl_prioGroup" placeholder="vd: ƯU TIÊN 1 — Giao hôm nay"><datalist id="dl_prioGroup"></datalist></div>
+        <div class="field" style="margin:0"><label>Việc cần làm (in báo cáo ưu tiên)</label><input id="ord_prioNote" placeholder="vd: C 18/12 → P 19/12"></div>
+      </div>
+      <div class="row3" style="margin-top:6px">
         <div class="field" style="margin:0"><label>Ngày nhận đơn</label><input id="ord_received" type="date" onchange="updateG0Days()"></div>
         <div class="field" style="margin:0"><label>Hạn giao hàng</label><input id="ord_due" type="date" onchange="updateG0Days()"></div>
         <div class="field" style="margin:0;display:flex;flex-direction:column;justify-content:flex-end">
@@ -2875,6 +2880,7 @@ function ordersSectionHtml(){
       ${canEdit()?`<button class="ghost sm" onclick="paOpen()" style="border-color:#b45309;color:#b45309;font-weight:700" title="Rải người + ngày cho các công đoạn đang thiếu — thợ phải có đủ hai thứ này mới thấy việc">⚡ Gán người &amp; ngày${(function(){try{const n=(DATA.orders||[]).filter(o=>o&&o.status!=='delivered'&&((o.stages||[]).concat(...(o.items||[]).map(i=>i.stages||[]))).some(st=>st&&st.status!=='done'&&st.status!=='doing'&&!st.doneDate&&(!st.assignee||!st.startDate))).length;return n?` <span style="background:#b45309;color:#fff;border-radius:99px;padding:0 5px;font-size:10px">${n}</span>`:'';}catch(e){return '';}})()}</button>`:''}
       <button class="ghost sm" onclick="openCocPicker()" style="border-color:#4338ca;color:#4338ca;font-weight:700" title="Chọn đơn → xuất giấy chứng nhận xuất xưởng / phiếu đo (Word)">📜 Chứng nhận / Phiếu đo</button>
       <button class="ghost sm" onclick="printStatusReport()" style="border-color:#173E7C;color:#173E7C;font-weight:700" title="In / lưu PDF danh sách đơn CHƯA GIAO gom theo trạng thái (mới nhận, đã phân công, đang gia công, chờ QC, chờ giao…) — theo bộ lọc đang chọn">🖨 Báo cáo theo trạng thái</button>
+      <button class="ghost sm" onclick="printPriorityReport()" style="border-color:#C8102E;color:#C8102E;font-weight:700" title="In / lưu PDF đơn CHƯA GIAO theo THỨ TỰ ƯU TIÊN (ô Thứ tự / Nhóm / Việc cần làm trong đơn), có giờ xuất để cập nhật nhiều lần trong ngày">🖨 Báo cáo theo ưu tiên</button>
       ${canAdmin()?`<button class="ghost sm" onclick="openRptMonth()" style="border-color:#6366F1;color:#6366F1;font-weight:700" title="Báo cáo tháng (Word + soạn mail) · Sai phạm theo quý">📊 Báo cáo</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="openZaloImport()" style="border-color:#0068ff;color:#0068ff;font-weight:700" title="Dán tin báo cáo của nhóm Zalo (#mã-đơn công-đoạn xong/bắt đầu/lỗi) → app cập nhật công đoạn, số đo, NCR">📥 Nhập từ Zalo</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="openRefBulk()" style="border-color:#0f766e;color:#0f766e;font-weight:700" title="Gắn Mã báo giá / Mã đơn hàng cho nhiều đơn một lúc — dán danh sách 'mã đơn  BGDHP…  PO'">🏷 Mã báo giá hàng loạt</button>`:''}
@@ -2959,7 +2965,7 @@ function ordersTable(){
     }
     const rowBg = overdue ? 'background:#fff5f5' : urgentToday ? 'background:#fffbeb' : '';
     return `<tr style="${rowBg}">
-      <td><b>${esc(o.code)}</b>${o.assignment==='outsource'?'<span class="badge-out" title="Gia công ngoài">'+esc(o.outsourcePartner||'OUT')+'</span>':''}</td>
+      <td><b>${esc(o.code)}</b>${o.assignment==='outsource'?'<span class="badge-out" title="Gia công ngoài">'+esc(o.outsourcePartner||'OUT')+'</span>':''}${prioBadgeHtml(o)}</td>
       <td>${quoteCellHtml(o)}</td>
       <td style="min-width:220px;white-space:normal;word-break:break-word">${(o.orderType&&o.orderType!=='Gia công')?`<span style="display:inline-block;font-size:9px;font-weight:800;color:#fff;background:#6366F1;border-radius:4px;padding:1px 5px;margin-right:5px">${esc(o.orderType)}</span>`:''}${esc(o.name)}${(function(){
         let bits=[];
@@ -4598,6 +4604,7 @@ function openOrderModal(id){
     document.getElementById('ord_qty').value = o.qty||'';
     document.getElementById('ord_unit').value = o.unit||'';
     document.getElementById('ord_priority').value = o.priority||'';
+    setPrioFields(o);
     document.getElementById('ord_received').value = o.receivedDate||'';
     document.getElementById('ord_requested').value = o.requestedDate||'';
     document.getElementById('ord_due').value = o.dueDate||'';
@@ -4648,6 +4655,7 @@ function openOrderModal(id){
     document.getElementById('ord_inspectDate').value = '';
     document.getElementById('ord_priority').value = '';
     document.getElementById('ord_target').value = '';
+    setPrioFields({});
     document.getElementById('ord_type').value = 'Gia công';
     document.getElementById('ord_status').value = 'new';
     document.getElementById('ord_assignment').value = 'inhouse';
@@ -4734,6 +4742,9 @@ function saveOrder(){
     qty: parseFloat(document.getElementById('ord_qty').value)||null,
     unit: document.getElementById('ord_unit').value.trim(),
     priority: document.getElementById('ord_priority').value,
+    prioRank: (function(){ const v=parseInt(document.getElementById('ord_prioRank').value,10); return v>0?v:null; })(),
+    prioGroup: document.getElementById('ord_prioGroup').value.trim(),
+    prioNote: document.getElementById('ord_prioNote').value.trim(),
     receivedDate: document.getElementById('ord_received').value || null,
     requestedDate: document.getElementById('ord_requested').value || null,
     dueDate: document.getElementById('ord_due').value || null,
@@ -5997,6 +6008,68 @@ function printStatusReport(){
     <p class="muted" style="margin:0 0 4px">${wantDelivered?'Gồm cả đơn đã giao (theo lọc).':'Chỉ đơn CHƯA GIAO.'}${filt.length?' Bộ lọc: '+esc(filt.join(' · '))+'.':''} Trong mỗi nhóm xếp theo hạn KH gần nhất.</p>
     ${summary}${grpHtml}`;
   printDoc('Bao cao don theo trang thai '+T, body);
+}
+// 17-12-2026 (Kiet): báo cáo đơn CHƯA GIAO theo THỨ TỰ ƯU TIÊN — ô Thứ tự / Nhóm / Việc cần làm trong đơn; in kèm giờ xuất để cập nhật nhiều lần trong ngày
+function setPrioFields(o){
+  const g=id=>document.getElementById(id);
+  if(g('ord_prioRank')) g('ord_prioRank').value = (parseInt(o.prioRank,10)>0) ? o.prioRank : '';
+  if(g('ord_prioGroup')) g('ord_prioGroup').value = o.prioGroup||'';
+  if(g('ord_prioNote')) g('ord_prioNote').value = o.prioNote||'';
+  const dl=g('dl_prioGroup');
+  if(dl){ const seen={}, opts=[]; (DATA.orders||[]).forEach(x=>{ if(x&&x.status!=='delivered'&&x.prioGroup&&!seen[x.prioGroup]){ seen[x.prioGroup]=1; opts.push(x.prioGroup); } }); dl.innerHTML=opts.map(v=>'<option value="'+esc(v)+'">').join(''); }
+}
+function prioBadgeHtml(o){
+  const r=parseInt(o&&o.prioRank,10); if(!(r>0) || o.status==='delivered') return '';
+  const tip='Thứ tự ưu tiên '+r+(o.prioGroup?' · '+o.prioGroup:'')+(o.prioNote?' · '+o.prioNote:'');
+  return `<span title="${esc(tip)}" style="display:inline-block;margin-left:4px;font-size:10px;font-weight:800;color:#fff;background:#C8102E;border-radius:8px;padding:0 6px">Ư${r}</span>`;
+}
+function printPriorityReport(){
+  const T=todayStr(); const now=new Date(); const hhmm=now.getHours()+'h'+String(now.getMinutes()).padStart(2,'0');
+  const list=(DATA.orders||[]).filter(o=>o && o.status!=='delivered');
+  if(!list.length){ alert('Không có đơn chưa giao.'); return; }
+  const rk=o=>{ const r=parseInt(o.prioRank,10); return r>0?r:0; };
+  const ref=o=>o.requestedDate||o.dueDate||'';
+  const byDue=(a,b)=>((a.priority==='Cao'?0:1)-(b.priority==='Cao'?0:1)) || String(ref(a)||'9999').localeCompare(String(ref(b)||'9999'));
+  const COLORS=['#C8102E','#D97706','#B45309','#173E7C','#64748B','#0F766E','#7C3AED'];
+  const groups=[];
+  list.filter(rk).sort((a,b)=>rk(a)-rk(b) || byDue(a,b)).forEach(o=>{
+    const t=String(o.prioGroup||'').trim()||'Đã xếp thứ tự'; const last=groups[groups.length-1];
+    if(last && last.t===t) last.rows.push(o); else groups.push({t, rows:[o]});
+  });
+  groups.forEach((g,i)=>{ g.c=COLORS[Math.min(i,COLORS.length-1)]; });
+  const restWork=list.filter(o=>!rk(o) && o.status!=='done_waiting').sort(byDue);
+  const restDone=list.filter(o=>!rk(o) && o.status==='done_waiting').sort(byDue);
+  if(restWork.length) groups.push({t:'Chưa xếp thứ tự — theo độ ưu tiên + hạn khách hàng', c:'#94A3B8', rows:restWork});
+  if(restDone.length) groups.push({t:'Hàng đã xong — chờ giao', c:'#15803D', rows:restDone});
+  const late=o=>{ const r=ref(o); return o.status!=='hold' && r && r<T; };
+  const progTxt=o=>{ const r=ref(o); if(o.status==='hold') return 'HOLD'+(o.holdReason?': '+o.holdReason:''); if(!r) return ''; const d=daysBetween(T,r); return d<0?'Quá hạn '+(-d)+' ngày':(d===0?'Hạn hôm nay':'Còn '+d+' ngày'); };
+  const curTxt=o=>{ const g=orderProgressInfo(o); if(!g.total) return 'Chưa khai công đoạn'; if(!g.current) return 'Xong hết CĐ';
+    const c=g.current; const who=c.assignee?staffName(c.assignee):(c.location||''); return (c.code||'')+' '+(c.name||'')+(g.currentItem?' ('+truncate(g.currentItem,20)+')':'')+(who?' · '+who:''); };
+  const qtyTxt=o=>{ const q=parseFloat(o.qty); return (!isNaN(q)&&q>0) ? (String(q)+' '+(o.unit||'')).trim() : '—'; };
+  const qtySum=rows=>{ const m={}, ord=[]; rows.forEach(o=>{ const q=parseFloat(o.qty); if(isNaN(q)||q<=0) return; const u=String(o.unit||'').trim().toLowerCase()||'đv'; if(!(u in m)){ m[u]=0; ord.push(u); } m[u]+=q; }); return ord.map(u=>(Math.round(m[u]*100)/100)+' '+u).join(', '); };
+  const nm=s=>{ s=String(s||'').replace(/\s*\n\s*/g,' · '); return s.length>95 ? s.slice(0,94)+'…' : s; };
+  const efTxt=o=>{ const g=orderProgressInfo(o); const ef=expectedFinishDate(o);
+    if(o.status==='new') return '<span class="muted">Chưa xếp lịch</span>';
+    if(!ef) return '';
+    return (g.total && !g.current) ? fmtDate(ef)+'<br><span class="muted">(đã xong)</span>' : fmtDate(ef); };
+  const all=groups.reduce((a,g)=>a.concat(g.rows),[]);
+  const summary=`<table class="otbl"><thead><tr><th>Nhóm ưu tiên</th><th style="width:60px">Số đơn</th><th style="width:150px">Số lượng</th><th style="width:80px">Quá hạn KH</th><th>Mã đơn</th></tr></thead><tbody>
+    ${groups.map(g=>`<tr><td><span class="box" style="background:${g.c};border-color:${g.c}"></span><b>${esc(g.t)}</b></td><td>${g.rows.length}</td><td>${esc(qtySum(g.rows))}</td><td class="${g.rows.filter(late).length?'fail':''}">${g.rows.filter(late).length||''}</td><td>${g.rows.map(o=>'#'+esc(o.code||'')).join(' ')}</td></tr>`).join('')}
+    <tr class="grp"><td>Tổng</td><td>${all.length}</td><td>${esc(qtySum(all))}</td><td>${all.filter(late).length||''}</td><td></td></tr></tbody></table>`;
+  let n=0;
+  const grpHtml=groups.map(g=>`<h2 style="border-left-color:${g.c}">${esc(g.t)} — ${g.rows.length} đơn${qtySum(g.rows)?' · '+esc(qtySum(g.rows)):''}</h2>
+    <table class="otbl"><thead><tr><th style="width:24px">TT</th><th style="width:66px">Mã đơn</th><th style="width:96px">BG / PO</th><th>Tên hàng</th><th style="width:44px">SL</th><th style="width:118px">Khách hàng</th><th style="width:72px">Hạn KH</th><th style="width:62px">Dự kiến HT</th><th style="width:48px">% · CĐ</th><th style="width:120px">Công đoạn hiện tại</th><th style="width:165px">Việc cần làm / ghi chú</th></tr></thead><tbody>
+    ${g.rows.map(o=>{ n++; const g2=orderProgressInfo(o); const ef=expectedFinishDate(o); const r=ref(o);
+      return `<tr><td style="text-align:center;font-weight:700">${n}</td><td><b>${esc(o.code||'')}</b>${o.priority==='Cao'?'<br><span class="fail" style="font-weight:700">● Cao</span>':''}<br><span class="muted">${esc(stLabel(statusByKey(o.status||'new')).replace(/^\d+\.\s*/,''))}</span>${o.assignment==='outsource'?'<br><span class="muted">OUT '+esc(o.outsourcePartner||'')+'</span>':''}</td>
+      <td>${esc(o.quoteNo||'')}${o.poNo?'<br>PO '+esc(o.poNo):''}</td><td>${esc(nm(o.name))}</td><td style="text-align:center;font-weight:700">${esc(qtyTxt(o))}</td><td>${esc(o.company||'')}</td>
+      <td>${r?fmtDate(r):''}<br><span class="${late(o)?'fail':'muted'}">${esc(progTxt(o))}</span></td><td class="${ef&&r&&ef>r&&g2.current&&o.status!=='new'?'fail':''}">${efTxt(o)}</td>
+      <td>${g2.pct}%${g2.total?'<br>'+g2.done+'/'+g2.total+' CĐ':''}</td><td>${esc(curTxt(o))}</td><td>${esc(o.prioNote||'')}</td></tr>`; }).join('')}
+    </tbody></table>`).join('');
+  const body=docHeader('BÁO CÁO TIẾN ĐỘ ĐƠN HÀNG THEO THỨ TỰ ƯU TIÊN')+`<!--LAND-->
+    <h1 style="text-align:center;margin-top:6px">Báo cáo đơn hàng theo thứ tự ưu tiên — ${esc(dayLabelVi(T))} · ${hhmm}</h1>
+    <p class="muted" style="margin:0 0 4px">Chỉ đơn CHƯA GIAO (${all.length} đơn) · tình trạng theo app lúc ${hhmm} ngày ${fmtDate(T)}. Thứ tự theo ô "Thứ tự ưu tiên" trong đơn; đơn chưa xếp thứ tự đứng sau (Cao trước, rồi hạn KH gần nhất). Cột TT = thứ tự làm.</p>
+    ${summary}${grpHtml}`;
+  printDoc('Bao cao don theo thu tu uu tien '+T+' '+hhmm, body);
 }
 /* ==========================================================================================
    ⚡ TẠO ĐƠN NHANH (quick intake) — thêm 06-09-2026

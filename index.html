@@ -2052,6 +2052,55 @@ function wlState(busy, cap){
   if(busy>=cap) return 'full';
   return 'part';
 }
+// 17-12-2026 (Kiet): Workload dạng BIỂU ĐỒ ĐƯỜNG — mỗi thợ 1 đường giờ đã gán theo ngày, vạch nét đứt = sức chứa; nút "▦ Bảng ô" xem lại dạng ô màu
+let wlView = (function(){ try{ return localStorage.getItem('dhp_wl_view')||'line'; }catch(e){ return 'line'; } })();
+function setWlView(v){ wlView = v==='grid' ? 'grid' : 'line'; try{ localStorage.setItem('dhp_wl_view', wlView); }catch(e){} renderGrid(); }
+const WL_SERIES = ['#257de0','#f47230','#00b894','#6a4ce2','#ee7fac','#008a17','#f2a600','#ec4647'];   // thứ tự cố định theo thứ tự nhân sự, không xoay vòng
+function wlLineChartHtml(staff, days){
+  const TODAY = todayStr(), r1 = v => Math.round(v*10)/10;
+  const W=900, H=300, ML=40, MR=118, MT=22, MB=38, PW=W-ML-MR, PH=H-MT-MB, cw=PW/days.length;
+  const data = staff.map((s,si)=>{ const pts=days.map((ds,i)=>{ const L=staffDayLoad(s.id, ds); return {i, ds, L, busy:r1(L.busy), cap:L.cap, st:wlState(L.busy, L.cap)}; });
+    const sb=pts.reduce((t,p)=>t+p.L.busy,0), sc=pts.reduce((t,p)=>t+p.cap,0);
+    return {s, color:WL_SERIES[Math.min(si, WL_SERIES.length-1)], pts, sb:r1(sb), sc:r1(sc)}; });
+  const maxV = Math.max(8, ...data.reduce((a,d)=>a.concat(d.pts.map(p=>Math.max(p.busy,p.cap))),[]));
+  const step = maxV>16 ? 4 : 2, yMax = Math.ceil((maxV+1)/step)*step;
+  const X = i => ML + cw*(i+0.5), Y = v => MT + PH*(1 - v/yMax);
+  let g = '';
+  // nền: hôm nay + ngày nghỉ (CN)
+  days.forEach((ds,i)=>{ const x0=ML+cw*i;
+    if(dayCapHours(ds)<=0) g+=`<rect x="${x0+1}" y="${MT}" width="${cw-2}" height="${PH}" fill="url(#wlHatch)"/>`;
+    if(ds===TODAY) g+=`<rect x="${x0+1}" y="${MT}" width="${cw-2}" height="${PH}" fill="#EEF3FA"/>`; });
+  // lưới ngang + nhãn trục y
+  for(let v=0; v<=yMax; v+=step) g+=`<line x1="${ML}" x2="${ML+PW}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e7e7e7" stroke-width="1"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="#666">${v}h</text>`;
+  // nhãn trục x
+  days.forEach((ds,i)=>{ const d=new Date(ds+'T00:00:00'); const today=ds===TODAY;
+    g+=`<text x="${X(i)}" y="${H-MB+16}" text-anchor="middle" font-size="11.5" font-weight="${today?800:600}" fill="${today?'#173E7C':'#191919'}">${DOW_VI[d.getDay()]}${today?' · hôm nay':''}</text><text x="${X(i)}" y="${H-MB+30}" text-anchor="middle" font-size="10.5" fill="#666">${ds.slice(8,10)}/${ds.slice(5,7)}</text>`; });
+  // vạch sức chứa chuẩn (bậc thang theo ngày)
+  let cp=''; days.forEach((ds,i)=>{ const c=dayCapHours(ds); if(c<=0) return; const x0=ML+cw*i, x1=x0+cw; cp+=`M${x0},${Y(c)}H${x1}`; });
+  const lastCap = days.slice().reverse().find(ds=>dayCapHours(ds)>0);
+  g+=`<path d="${cp}" fill="none" stroke="#666" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  // đường từng người
+  const ends=[];
+  data.forEach(d=>{ const P=d.pts.filter(p=>p.cap>0 || p.busy>0); if(!P.length) return;
+    g+=`<path d="${P.map((p,k)=>(k?'L':'M')+X(p.i)+','+Y(p.busy)).join('')}" fill="none" stroke="${d.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last=P[P.length-1]; ends.push({d, x:X(last.i), y:Y(last.busy), v:last.busy}); });
+  // điểm + vùng rê chuột (vẽ sau để nằm trên các đường)
+  data.forEach(d=>{ d.pts.filter(p=>p.cap>0 || p.busy>0).forEach(p=>{ const x=X(p.i), y=Y(p.busy), over=p.st==='over';
+    const dow=DOW_VI[new Date(p.ds+'T00:00:00').getDay()];
+    const tip=`${d.s.name} · ${dow} ${fmtDate(p.ds)}\n`+(p.cap<=0?'Ngày nghỉ':`Đã gán ${p.busy}h / ${p.cap}h`+(p.L.ot?` (gồm ${p.L.ot}h OT đã duyệt)`:'')+(p.st==='idle'?' — TRỐNG':p.st==='part'?` — còn trống ${r1(p.cap-p.busy)}h`:p.st==='full'?' — ĐẦY':' — QUÁ TẢI'))+(p.L.off?`\n(Nghỉ ${p.L.off}h)`:'')+(p.L.mach?`\n⚙ Máy cắt dây tự chạy ${p.L.mach}h (thợ chỉ tính 5′ set up)`:'')+'\nBấm để xem/gán việc';
+    g+=`<g style="cursor:pointer" onclick="openDayModal('${d.s.id}','${p.ds}')"><title>${esc(tip)}</title><circle cx="${x}" cy="${y}" r="11" fill="transparent"/><circle cx="${x}" cy="${y}" r="${over?5.5:4.5}" fill="${over?'#dc3c3d':d.color}" stroke="#fff" stroke-width="2"/></g>`;
+    if(over) g+=`<text x="${x}" y="${y-10}" text-anchor="middle" font-size="11" font-weight="800" fill="#b91c1c">⚠ ${p.busy}h</text>`; }); });
+  // nhãn cuối đường (tên + giờ) — bỏ nhãn trùng chỗ, chú giải + tooltip vẫn đủ
+  ends.sort((a,b)=>a.y-b.y); let lastY=-99;
+  ends.forEach(e=>{ if(e.y-lastY<13) return; lastY=e.y; const nm=String(e.d.s.name||'').trim().split(/\s+/).pop();
+    g+=`<circle cx="${e.x+12}" cy="${e.y}" r="3.5" fill="${e.d.color}"/><text x="${e.x+19}" y="${e.y+4}" font-size="11.5" fill="#191919"><tspan font-weight="700">${esc(nm)}</tspan> ${e.v}h</text>`; });
+  if(lastCap) g+=`<text x="${ML+PW+4}" y="${Y(dayCapHours(lastCap))-5}" font-size="10.5" fill="#666">sức chứa ${dayCapHours(lastCap)}h</text>`;
+  const legend = data.map(d=>{ const p=d.sc>0?Math.round(d.sb/d.sc*100):0, over=d.sb>d.sc, free=r1(Math.max(0,d.sc-d.sb));
+    return `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px;font-size:12.5px"><i style="display:inline-block;width:18px;height:3px;border-radius:2px;background:${d.color}"></i><b>${esc(d.s.name)}</b> <span class="muted">${d.sb}h / ${d.sc}h ·</span> <b style="color:${over?'#b91c1c':'#191919'}">${p}%</b> <span class="muted">${over?'⚠ vượt '+r1(d.sb-d.sc)+'h':(free>0?'còn trống '+free+'h':'đầy tuần')}</span></span>`; }).join('');
+  return `<div style="margin:2px 0 6px;display:flex;flex-wrap:wrap;row-gap:4px">${legend}</div>
+    <div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:640px;height:auto;display:block;background:#fff" role="img" aria-label="Biểu đồ giờ đã gán từng thợ theo ngày, tuần ${esc(weekLabel(days[0]))}">
+      <defs><pattern id="wlHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f6f7f9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#dfe3e8" stroke-width="2"/></pattern></defs>${g}</svg></div>`;
+}
 function workloadChartHtml(staff){
   const ws = gridWeekStart(), TODAY = todayStr();
   const days = Array.from({length:7}, (_,i)=>addDaysStr(ws,i));
@@ -2085,25 +2134,7 @@ function workloadChartHtml(staff){
         <div class="wl-bar"><i style="width:${Math.min(100,p)}%;background:${WL_COL[st]}"></i></div>
         <span class="muted">${sb>sc?'⚠ vượt '+(Math.round((sb-sc)*10)/10)+'h':(free>0?'còn trống '+free+'h':'đầy tuần')}</span></div>`;
   }).join('');
-  // ⚙ Máy cắt dây EDM (16-12-2026): giờ máy tự chạy — KHÔNG tính vào giờ thợ; sức chứa = số máy × giờ làm trong ngày
-  let mB=0, mC=0;
-  const mCells = days.map(ds=>{
-    const mh = Math.round(staff.reduce((t,s)=>t+(staffDayLoad(s.id, ds).mach||0),0)*10)/10;
-    const mc = EDM_MACHINES*dayCapHours(ds); mB+=mh; mC+=mc;
-    const st = wlState(mh, mc), MS = EDM_MACHINES*SCALE;
-    const pct = Math.min(100, mh/MS*100), capPct = mc>0 ? Math.min(100, mc/MS*100) : null;
-    const tip = `Máy cắt dây EDM (${EDM_MACHINES} máy) · ${fmtDate(ds)}\n`+(mc<=0&&mh<=0?'Chủ nhật':`Giờ máy ${mh}h / ${mc}h (${EDM_MACHINES} máy × ${dayCapHours(ds)}h)`)+'\nThợ chỉ tính 5′ set up mỗi lần chạy máy';
-    return `<div class="wl-day${st==='off'?' off':''}${ds===TODAY?' today':''}" title="${esc(tip)}">
-        ${capPct!=null?`<div class="cap" style="bottom:${capPct}%"></div>`:''}
-        ${mh>0?`<div class="f" style="height:${pct}%;background:${st==='over'?WL_COL.over:'#06B6D4'}"></div>`:''}
-        <div class="t">${mh>0?mh+'h':''}</div>
-      </div>`;
-  }).join('');
-  const mp = mC>0 ? Math.round(mB/mC*100) : 0;
-  const edmRow = mB>0 ? `<div class="wl-name">⚙ Máy cắt dây EDM<small>${EDM_MACHINES} máy · tự chạy, thợ chỉ set up 5′</small></div>${mCells}
-      <div class="wl-sum"><b>${Math.round(mB*10)/10}h</b> / ${mC}h máy · <b>${mp}%</b>
-        <div class="wl-bar"><i style="width:${Math.min(100,mp)}%;background:${mB>mC?WL_COL.over:'#06B6D4'}"></i></div>
-        <span class="muted">không tính vào giờ thợ</span></div>` : '';
+  // 17-12-2026 (Kiet): bỏ hàng ⚙ Máy cắt dây EDM khỏi Workload (giờ máy vẫn xem trong tooltip từng ô)
   const tp = tCap>0 ? Math.round(tBusy/tCap*100) : 0;
   const head = `<div></div>${days.map(ds=>{ const d=new Date(ds+'T00:00:00'); return `<div class="wl-h${ds===TODAY?' today':''}">${DOW_VI[d.getDay()]}<br><span style="font-weight:400">${ds.slice(8,10)}/${ds.slice(5,7)}</span></div>`; }).join('')}<div class="wl-h" style="text-align:left">Cả tuần (đã gán / sức chứa)</div>`;
   return `
@@ -2113,18 +2144,20 @@ function workloadChartHtml(staff){
         <button class="ghost sm" onclick="shiftWlWeek(-1)">‹ Tuần trước</button>
         <button class="ghost sm" onclick="thisWlWeek()">Tuần này</button>
         <button class="ghost sm" onclick="shiftWlWeek(1)">Tuần sau ›</button>
+        <span style="display:inline-flex;gap:0;margin-left:6px"><button class="${wlView==='grid'?'ghost ':''}sm" onclick="setWlView('line')" title="Biểu đồ đường: mỗi người 1 đường giờ đã gán theo ngày">📈 Biểu đồ</button><button class="${wlView==='grid'?'':'ghost '}sm" onclick="setWlView('grid')" title="Bảng ô màu từng ngày (có số giờ từng ô)">▦ Bảng ô</button></span>
         <span style="margin-left:10px;font-size:12.5px">Cả xưởng: <b>${Math.round(tBusy*10)/10}h / ${tCap}h</b> · lấp đầy <b>${tp}%</b>
           · <span style="color:${idleDays?'#B45309':'var(--muted)'}">${idleDays} ngày-người trống</span>
           · <span style="color:${overDays?WL_COL.over:'var(--muted)'}">${overDays} ngày quá tải</span></span>
       </div>
-      ${staff.length ? `<div style="overflow-x:auto"><div class="wl-grid" style="min-width:760px">${head}${rows}${edmRow}</div></div>` : '<div class="empty">Chưa có nhân sự nội bộ.</div>'}
-      <div class="wl-legend">
+      ${staff.length ? (wlView==='grid' ? `<div style="overflow-x:auto"><div class="wl-grid" style="min-width:760px">${head}${rows}</div></div>` : wlLineChartHtml(staff, days)) : '<div class="empty">Chưa có nhân sự nội bộ.</div>'}
+      ${wlView==='grid' ? '' : `<div class="wl-legend"><span>┄ vạch nét đứt = sức chứa chuẩn (8h T2–T6, 7h T7; tăng ca OT đã duyệt cộng riêng từng người) · <b style="color:#b91c1c">⚠</b> = quá tải · rê chuột vào điểm để xem chi tiết, bấm để gán việc ngày đó · cắt dây EDM: thợ chỉ tính 5′ set up</span></div>`}
+      <div class="wl-legend" style="${wlView==='grid'?'':'display:none'}">
         <span><i style="background:${WL_COL.full}"></i>Đầy (đủ giờ: 8h T2–T6, 7h T7)</span>
         <span><i style="background:${WL_COL.part}"></i>Còn trống một phần</span>
         <span><i style="background:#f3f4f6;border:1px solid #d1d5db"></i>Trống (chưa gán việc)</span>
         <span><i style="background:${WL_COL.over}"></i>Quá tải (vượt giờ)</span>
         <span><i style="background:repeating-linear-gradient(45deg,#f3f4f6 0 3px,#d1d5db 3px 4px)"></i>Nghỉ / Chủ nhật</span>
-        <span>┄ vạch nét đứt = sức chứa (8h T2–T6, 7h T7, + Tăng ca OT đã duyệt Syno Chat) · cắt dây EDM: thợ chỉ tính 5′ set up, giờ máy ở hàng ⚙ · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
+        <span>┄ vạch nét đứt = sức chứa (8h T2–T6, 7h T7, + Tăng ca OT đã duyệt) · cắt dây EDM: thợ chỉ tính 5′ set up · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
       </div>
     </div>`;
 }

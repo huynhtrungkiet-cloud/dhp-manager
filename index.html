@@ -2664,7 +2664,8 @@ function deleteStaff(id){
 /* ============================================================
    ORDERS
    ============================================================ */
-let orderFilter = { statuses:[], q:'', assignment:'', missingRef:false, sortKey:'dueDate', sortDir:'desc', cols:{} };
+let orderFilter = { statuses:[], q:'', assignment:'', missingRef:false, sortKey:'dueDate', sortDir:'desc', cols:{},
+  hideDelivered: (function(){ try{ return localStorage.getItem('dhp_hideDelivered')!=='0'; }catch(e){ return true; } })() };  // 17-12-2026 (Kiet): mặc định ẨN đơn đã giao
 /* ---- LỌC THEO TỪNG CỘT (thêm 14-12-2026): mỗi tiêu đề cột bảng đơn có 1 ô tìm riêng ----
    Gõ không dấu cũng được ("khop noi" khớp "Khớp nối"); nhiều chữ = phải chứa đủ các chữ. */
 /* 15-12-2026 (Kiet): "để số lượng vào app 1 cột nho nhỏ — SL rất quan trọng cho đơn gia công lâu hay nhanh"
@@ -2798,6 +2799,7 @@ function toggleStatusFilter(k){
   refreshOrders();
 }
 function clearStatusFilter(){ orderFilter.statuses=[]; refreshOrders(); }
+function toggleHideDelivered(){ orderFilter.hideDelivered=!orderFilter.hideDelivered; try{ localStorage.setItem('dhp_hideDelivered', orderFilter.hideDelivered?'1':'0'); }catch(e){} refreshOrders(); }
 // Giá trị dùng để so sánh/sắp xếp cho từng cột — cho phép người xem bấm vào tiêu đề cột
 // để sắp xếp theo ý mình (mã đơn, tên hàng, khách hàng, hạn giao, trạng thái, thực hiện, tiến độ...)
 function orderSortValue(o, key){
@@ -2898,6 +2900,7 @@ function ordersSectionHtml(){
     <div class="legend" style="align-items:center">
       <span class="small muted" style="font-weight:700;margin-right:2px">Lọc trạng thái (chọn nhiều):</span>
       <span class="chip" onclick="clearStatusFilter()" style="cursor:pointer;${orderFilter.statuses.length===0?'outline:2px solid var(--brand);font-weight:800':''}" title="Xem tất cả">⭐ Tất cả</span>
+      ${(function(){ const n=(DATA.orders||[]).filter(o=>o&&o.status==='delivered').length; const on=!!orderFilter.hideDelivered; const pick=(orderFilter.statuses||[]).includes('delivered'); return `<span class="chip" onclick="toggleHideDelivered()" style="cursor:pointer;color:#15803D;${on?'outline:2px solid #15803D;font-weight:800;background:#f0fdf4':''}" title="${on?(pick?'Đang chọn \'8. Đã giao\' nên vẫn hiện đơn đã giao. ':'')+'Bấm để HIỆN lại '+n+' đơn đã giao':'Bấm để ẩn '+n+' đơn đã giao khỏi danh sách'}">${on?'✓ 🙈 Đang ẩn ':'👁 Đang hiện '}${n} đơn đã giao</span>`; })()}
       ${ORDER_STATUSES.map(s=>{ const on=orderFilter.statuses.includes(s.k); return `<span class="chip" onclick="toggleStatusFilter('${s.k}')" style="cursor:pointer;${on?'outline:2px solid '+s.color+';font-weight:800;background:'+s.color+'1a':''}" title="${on?'Bỏ chọn':'Thêm vào lọc'}">${on?'✓ ':''}<i style="background:${s.color}"></i>${esc(stLabel(s))}</span>`; }).join('')}
       ${(function(){ const n=(DATA.orders||[]).filter(orderMissingRef).length; const on=!!orderFilter.missingRef; if(!n && !on) return ''; return `<span class="chip" onclick="orderFilter.missingRef=!orderFilter.missingRef;refreshOrders()" style="cursor:pointer;color:#B91C1C;${on?'outline:2px solid #B91C1C;font-weight:800;background:#fef2f2':''}" title="Đơn chưa có Mã báo giá lẫn Mã đơn hàng / PO">${on?'✓ ':''}⚠ Thiếu mã BG/PO (${n})</span>`; })()}
     </div>
@@ -2914,6 +2917,7 @@ function filteredOrders(){
   const colKeys = ordColActive();
   return DATA.orders.filter(o=>{
     if(orderFilter.statuses && orderFilter.statuses.length && !orderFilter.statuses.includes(o.status)) return false;
+    if(orderFilter.hideDelivered && o.status==='delivered' && !(orderFilter.statuses||[]).includes('delivered')) return false;
     if(orderFilter.assignment && (o.assignment||'inhouse')!==orderFilter.assignment) return false;
     if(orderFilter.missingRef && !orderMissingRef(o)) return false;
     if(q && !((o.code||'')+' '+(o.quoteNo||'')+' '+(o.poNo||'')+' '+(o.name||'')+' '+(o.company||'')).toLowerCase().includes(q)) return false;

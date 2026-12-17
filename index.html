@@ -6134,22 +6134,27 @@ function printPriorityReport(){
      actHours           giờ thực tế nhập tay; để trống = app tự tính actStart→actEnd theo giờ làm xưởng (trừ nghỉ trưa, bỏ CN)
    Cắt dây EDM (C, C2…): giờ thực tế là GIỜ MÁY chạy — thợ vẫn chỉ tính 5′ set up.
    Giờ thực tế được dùng để: (1) học định mức giờ (stdStageHours), (2) gợi ý giờ cho đơn mới theo hàng giống, (3) báo cáo ⏱. */
-const SHOP_DAY = {start:'08:00', end:'17:00', breaks:[['12:00','13:00']]};   // giờ làm xưởng CK368 — sửa ở đây nếu khác
+// Giờ làm xưởng CK368 (Kiet 17-12-2026): 7h30–11h30, nghỉ trưa, 13h–17h. Thứ 7: 15h30–16h dọn dẹp rồi nghỉ sớm.
+const SHOP_DAY = {start:'07:30', end:'17:00', breaks:[['11:30','13:00']]};
+const SHOP_SAT = {start:'07:30', end:'16:00', breaks:[['11:30','13:00'],['15:30','16:00']]};
+function shopOf(ds){ return new Date(String(ds).slice(0,10)+'T00:00:00').getDay()===6 ? SHOP_SAT : SHOP_DAY; }
+const SHOP_TXT = '7h30–11h30 + 13h–17h (T7 tới 15h30), bỏ Chủ nhật';
 function actMin(t){ const m=String(t||'').match(/(\d{1,2}):(\d{2})/); return m ? (+m[1])*60+(+m[2]) : null; }
 function actSplit(iso){ const m=String(iso||'').match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{1,2}:\d{2}))?/); return m ? {d:m[1], t:m[2]||''} : null; }
 function actWorkHours(startIso, endIso){
   const a=actSplit(startIso), b=actSplit(endIso);
   if(!a || !b || !a.t || !b.t) return null;
   if(b.d<a.d || (b.d===a.d && actMin(b.t)<actMin(a.t))) return null;
-  const S=actMin(SHOP_DAY.start), E=actMin(SHOP_DAY.end);
   let min=0, d=a.d, guard=0;
   while(d<=b.d && guard++<62){
     if(d===a.d || d===b.d || dayCapHours(d)>0){
-      const lo = d===a.d ? actMin(a.t) : S;
+      const SH=shopOf(d), S=actMin(SH.start), E=actMin(SH.end);
+      let lo = d===a.d ? actMin(a.t) : S;
+      if(lo<S) lo=S;   // báo "BĐ" trước giờ vào ca → tính từ đầu ca
       const hi = d===b.d ? actMin(b.t) : Math.max(E, lo);
       if(hi>lo){
         let m=hi-lo;
-        SHOP_DAY.breaks.forEach(function(br){ const x=Math.max(lo, actMin(br[0])), y=Math.min(hi, actMin(br[1])); if(y>x) m-=(y-x); });
+        SH.breaks.forEach(function(br){ const x=Math.max(lo, actMin(br[0])), y=Math.min(hi, actMin(br[1])); if(y>x) m-=(y-x); });
         min+=Math.max(0,m);
       }
     }
@@ -6220,7 +6225,7 @@ function actRowHtml(s,i){
     <select style="width:150px" onchange="updStage(${i},'actBy',this.value);renderStagesEditor()" title="Ai THỰC SỰ làm (để trống = đúng người được giao)"><option value="">— như người giao —</option>${staffOpts}</select>
     <span class="small muted">BĐ</span><input type="datetime-local" style="width:172px" value="${esc(s.actStart||'')}" onchange="updStage(${i},'actStart',this.value);renderStagesEditor()" title="Giờ bắt đầu thật (giờ tin Zalo 'BĐ')">
     <span class="small muted">xong</span><input type="datetime-local" style="width:172px" value="${esc(s.actEnd||'')}" onchange="updStage(${i},'actEnd',this.value);renderStagesEditor()" title="Giờ xong thật (giờ tin Zalo 'xong')">
-    <input type="number" style="width:64px" min="0" step="0.05" value="${s.actHours!=null?s.actHours:''}" placeholder="${auto!=null?auto:'giờ'}" oninput="updStage(${i},'actHours',this.value)" onchange="renderStagesEditor()" title="Giờ thực tế nhập tay. Để trống = app tự tính từ BĐ → xong theo giờ làm ${SHOP_DAY.start}–${SHOP_DAY.end}, trừ nghỉ trưa ${SHOP_DAY.breaks.map(b=>b[0]+'–'+b[1]).join(', ')}, bỏ Chủ nhật">
+    <input type="number" style="width:64px" min="0" step="0.05" value="${s.actHours!=null?s.actHours:''}" placeholder="${auto!=null?auto:'giờ'}" oninput="updStage(${i},'actHours',this.value)" onchange="renderStagesEditor()" title="Giờ thực tế nhập tay. Để trống = app tự tính từ BĐ → xong theo giờ làm xưởng ${SHOP_TXT}">
     <span class="small muted">giờ${edm?' máy':''}</span>
     ${h!=null?`<span class="small" style="font-weight:700;color:${diff!=null&&diff>20?'#B91C1C':(diff!=null&&diff<-20?'#15803D':'#334155')}">= ${actFmtH(h)}${plan!=null?' · KH '+plan+'h'+(diff!=null?' ('+(diff>0?'+':'')+diff+'%)':''):''}</span>`:''}
     ${est}
@@ -6269,7 +6274,7 @@ function printActualReport(){
   const nDone=rows.filter(function(r){ return r.h!=null; }).length;
   const body=docHeader('BÁO CÁO GIỜ THỰC TẾ GIA CÔNG')+`<!--LAND-->
     <h1 style="text-align:center;margin-top:6px">Giờ thực tế gia công — ${esc(dayLabelVi(T))} · ${hhmm}</h1>
-    <p class="muted" style="margin:0 0 4px">${nDone} công đoạn có giờ thực tế (${rows.length-nDone} đang làm). Giờ thực tế = từ giờ tin Zalo "BĐ" tới giờ tin "xong", tính trong giờ làm ${SHOP_DAY.start}–${SHOP_DAY.end}, trừ nghỉ trưa ${SHOP_DAY.breaks.map(function(b){ return b[0]+'–'+b[1]; }).join(', ')}, bỏ Chủ nhật; hoặc giờ nhập tay. Cắt dây (C) là giờ máy. Thợ làm song song nhiều việc thì giờ thực tế có thể cao hơn giờ tay thật — sửa bằng ô giờ nhập tay.</p>
+    <p class="muted" style="margin:0 0 4px">${nDone} công đoạn có giờ thực tế (${rows.length-nDone} đang làm). Giờ thực tế = từ giờ tin Zalo "BĐ" tới giờ tin "xong", tính trong giờ làm xưởng ${SHOP_TXT}; hoặc giờ nhập tay. Cắt dây (C) là giờ máy. Thợ làm song song nhiều việc thì giờ thực tế có thể cao hơn giờ tay thật — sửa bằng ô giờ nhập tay.</p>
     <h2 style="border-left-color:#0F766E">Tổng hợp để ước tính đơn mới — theo loại công đoạn + nhóm hàng</h2>${sumTbl}
     <h2 style="border-left-color:#173E7C">Chi tiết từng công đoạn</h2>${detTbl}`;
   printDoc('Gio thuc te gia cong '+T+' '+hhmm, body);

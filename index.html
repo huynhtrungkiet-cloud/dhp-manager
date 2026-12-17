@@ -2058,7 +2058,7 @@ function setWlView(v){ wlView = v==='grid' ? 'grid' : 'line'; try{ localStorage.
 const WL_SERIES = ['#257de0','#f47230','#00b894','#6a4ce2','#ee7fac','#008a17','#f2a600','#ec4647'];   // thứ tự cố định theo thứ tự nhân sự, không xoay vòng
 function wlLineChartHtml(staff, days){
   const TODAY = todayStr(), r1 = v => Math.round(v*10)/10;
-  const W=900, H=300, ML=40, MR=118, MT=22, MB=38, PW=W-ML-MR, PH=H-MT-MB, cw=PW/days.length;
+  const W=760, H=230, ML=36, MR=96, MT=18, MB=34, PW=W-ML-MR, PH=H-MT-MB, cw=PW/days.length;
   const data = staff.map((s,si)=>{ const pts=days.map((ds,i)=>{ const L=staffDayLoad(s.id, ds); return {i, ds, L, busy:r1(L.busy), cap:L.cap, st:wlState(L.busy, L.cap)}; });
     const sb=pts.reduce((t,p)=>t+p.L.busy,0), sc=pts.reduce((t,p)=>t+p.cap,0);
     return {s, color:WL_SERIES[Math.min(si, WL_SERIES.length-1)], pts, sb:r1(sb), sc:r1(sc)}; });
@@ -2096,10 +2096,12 @@ function wlLineChartHtml(staff, days){
     g+=`<circle cx="${e.x+12}" cy="${e.y}" r="3.5" fill="${e.d.color}"/><text x="${e.x+19}" y="${e.y+4}" font-size="11.5" fill="#191919"><tspan font-weight="700">${esc(nm)}</tspan> ${e.v}h</text>`; });
   if(lastCap) g+=`<text x="${ML+PW+4}" y="${Y(dayCapHours(lastCap))-5}" font-size="10.5" fill="#666">sức chứa ${dayCapHours(lastCap)}h</text>`;
   const legend = data.map(d=>{ const p=d.sc>0?Math.round(d.sb/d.sc*100):0, over=d.sb>d.sc, free=r1(Math.max(0,d.sc-d.sb));
-    return `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px;font-size:12.5px"><i style="display:inline-block;width:18px;height:3px;border-radius:2px;background:${d.color}"></i><b>${esc(d.s.name)}</b> <span class="muted">${d.sb}h / ${d.sc}h ·</span> <b style="color:${over?'#b91c1c':'#191919'}">${p}%</b> <span class="muted">${over?'⚠ vượt '+r1(d.sb-d.sc)+'h':(free>0?'còn trống '+free+'h':'đầy tuần')}</span></span>`; }).join('');
-  return `<div style="margin:2px 0 6px;display:flex;flex-wrap:wrap;row-gap:4px">${legend}</div>
-    <div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:640px;height:auto;display:block;background:#fff" role="img" aria-label="Biểu đồ giờ đã gán từng thợ theo ngày, tuần ${esc(weekLabel(days[0]))}">
-      <defs><pattern id="wlHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f6f7f9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#dfe3e8" stroke-width="2"/></pattern></defs>${g}</svg></div>`;
+    return `<div style="padding:6px 0;border-bottom:1px solid #eef0f3;font-size:12.5px"><div style="display:flex;align-items:center;gap:6px"><i style="display:inline-block;width:16px;height:3px;border-radius:2px;background:${d.color}"></i><b>${esc(d.s.name)}</b></div>
+      <div style="margin-left:22px"><b>${d.sb}h</b> <span class="muted">/ ${d.sc}h ·</span> <b style="color:${over?'#b91c1c':'#191919'}">${p}%</b> <span class="muted">· ${over?'⚠ vượt '+r1(d.sb-d.sc)+'h':(free>0?'còn trống '+free+'h':'đầy tuần')}</span></div></div>`; }).join('');
+  return `<div style="display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-start">
+    <div style="flex:0 1 760px;min-width:0;overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:760px;min-width:520px;height:auto;display:block;background:#fff" role="img" aria-label="Biểu đồ giờ đã gán từng thợ theo ngày, tuần ${esc(weekLabel(days[0]))}">
+      <defs><pattern id="wlHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f6f7f9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#dfe3e8" stroke-width="2"/></pattern></defs>${g}</svg></div>
+    <div style="flex:0 0 250px"><div class="muted small" style="font-weight:700;margin-bottom:2px">Cả tuần (đã gán / sức chứa)</div>${legend}</div></div>`;
 }
 function workloadChartHtml(staff){
   const ws = gridWeekStart(), TODAY = todayStr();

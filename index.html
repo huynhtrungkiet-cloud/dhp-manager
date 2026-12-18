@@ -6085,7 +6085,7 @@ function printDailyStageSheets(ds, staffId){
 // Tin Zalo giao việc 1 ngày — bản chữ gọn của phiếu giao việc (thêm 14-12-2026)
 // 15-12-2026 (Kiet): "giao việc kèm yêu cầu Tuấn Kiệt gửi thông số đo" → nhân sự tick "📏 Bắt buộc gửi thông số đo" (staff.measReq)
 // thì phiếu + tin Zalo giao việc ghi rõ yêu cầu, kèm số việc cần gửi số đo.
-const MEAS_REQ_TXT='📏 BẮT BUỘC: xong việc nào gửi THÔNG SỐ ĐO việc đó lên nhóm BAO CAO (ghi tên số theo dòng 📐).';
+const MEAS_REQ_TXT='📏 BẮT BUỘC: xong việc nào gửi THÔNG SỐ ĐO việc đó lên nhóm BAO CAO (chép dòng ✍ của việc, thay _ bằng số).';
 function measReqJobs(p){ return (p.rows||[]).filter(r=>!r.other && r.st && measHintPairs(r.st).length).length; }
 function dailyJobsZaloText(ds){
   const D=dailyJobsData(ds); ds=D.ds;
@@ -6108,9 +6108,14 @@ function dailyJobsZaloText(ds){
       const what=truncate(String((r.it&&r.it.name)||(o&&o.name)||'').replace(/\s+/g,' ').trim(),45);
       L.push('   '+(i+1)+') #'+(o?o.code:'?')+' '+stTxt+(qty.trim()?' · '+qty.trim():'')+' · '+(r.edm?'máy '+r.h+'h (set up 5′)':r.h+'h')+(r.last?' · ⏰ phải xong hôm nay':''));
       if(what) L.push('      '+what);
+      // 19-12-2026 (Kiet "ra template sao cho dễ nhắn nhất"): dòng ✍ chép sẵn — thợ chỉ thay _ bằng số.
+      // Dùng MÃ công đoạn + tên số để bộ đọc tin Zalo (ziParseSeg) nhận đúng công đoạn và đúng số đo.
       const mp=measHintPairs(st);
       const mpx=mp.filter(x=>/\d$/.test(x.lbl));   // tên có số (lỗ2, kt1…) mới cần giải thích
-      if(mp.length) L.push('      📐 đo '+mp.map(x=>x.lbl+' …').join(' ')+(mpx.length?'  ('+mpx.map(x=>x.lbl+' = '+truncate(x.param,24)).join('; ')+')':''));
+      const qn=parseFloat(r.it&&r.it.qty!=null?r.it.qty:(o?o.qty:NaN)); const qs=(qn>0?qn+'/'+qn:'_/_');
+      const isTaro=!!(st&&/^P/i.test(String(st.code||'')));   // khoan taro: thợ ghi thêm cỡ ren (M8…)
+      L.push('      ✍ #'+(o?o.code:'?')+(st&&st.code?' '+st.code:'')+' xong '+qs+(isTaro?' M_':'')+(mp.length?' đo '+mp.map(x=>x.lbl+' _').join(' '):''));
+      if(mpx.length) L.push('         ('+mpx.map(x=>x.lbl+' = '+truncate(x.param,24)).join('; ')+')');
     });
   });
   if(D.outJobs.length){
@@ -6119,7 +6124,10 @@ function dailyJobsZaloText(ds){
       L.push('   • '+staffName(a.staffId)+': #'+(o?o.code:'?')+' '+(f.stage?((f.stage.code||'')+' '+(f.stage.name||'')).trim():(a.stage||''))); });
   }
   if(D.fin.length){ L.push(''); L.push('✅ Đơn dự kiến xong trong ngày: '+D.fin.map(o=>'#'+o.code).join(', ')); }
-  L.push(''); L.push('📣 Trước khi làm: #số + công đoạn + BĐ + tên. Xong: #số + công đoạn + xong a/b + đo + TÊN SỐ (vd: #284 cắt dây xong 1/1 đo rộng 14.02 dt2 48.81 lệch 0.02). Khoan taro: ren M8 đo số lỗ 2 cách 15 sâu 12. Vượt dung sai: ghi "không đạt" sau số đó.');
+  L.push(''); L.push('📣 CÁCH NHẮN (không cần ghi tên, app biết ai nhắn):');
+  L.push('• Bắt đầu: #số + mã công đoạn + bđ (vd #262 C bđ)');
+  L.push('• Xong: chép dòng ✍ của việc, thay _ bằng số đo (vd #262 C xong 8/8 đo rộng 6.01 dt2 22.8 lệch 0.02; khoan taro: #262 P xong 8/8 M8 đo số lỗ 2 cách 15 sâu 12)');
+  L.push('• Xong một phần: sửa 8/8 thành số đã xong (vd 3/8) · Số vượt dung sai: thêm "ko đạt" ngay sau số đó · Xong cả đơn: #262 xong đơn');
   L.push('🤖 AI giao việc — HT Kiệt duyệt');
   return L.join('\n');
 }

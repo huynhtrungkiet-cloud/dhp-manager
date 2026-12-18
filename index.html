@@ -1947,8 +1947,9 @@ function jobInfo(a){
       shortCode: truncate(code,6),
       color: colorForOrder(ord),
       label: `${ord.code} — ${truncate(ord.name,46)}`,
-      sub: `${stage?'Công đoạn: '+stage+' · ':''}${statusByKey(ord.status).label.replace(/^\d+\.\s*/,'')} · ${a.hours||8}h${a.note?' · '+a.note:''}`,
-      title: `${ord.code} — ${ord.name}${stage?'\nCông đoạn: '+stage:''}\nTrạng thái: ${statusByKey(ord.status).label}\nGiờ công: ${a.hours||8}h${a.note?'\nGhi chú: '+a.note:''}`,
+      sub: `${stage?'Công đoạn: '+stage+' · ':''}${statusByKey(ord.status).label.replace(/^\d+\.\s*/,'')} · ${a.hours||8}h${a.actual?' · ⏱ giờ thật '+(a.actTxt||''):''}${a.late?' · ⏰ trễ kế hoạch':''}${a.note?' · '+a.note:''}`,
+      title: `${ord.code} — ${ord.name}${stage?'\nCông đoạn: '+stage:''}\nTrạng thái: ${statusByKey(ord.status).label}\nGiờ công: ${a.hours||8}h${a.actual?'\n⏱ Giờ thật (tin Zalo): '+(a.actTxt||''):''}${a.late?'\n⏰ Trễ kế hoạch — chưa ai báo BĐ, dời về hôm nay':''}${a.note?'\nGhi chú: '+a.note:''}`,
+      late: !!a.late, actual: !!a.actual,
     };
   }
   const k = ASSIGN_KINDS[a.kind] || ASSIGN_KINDS.other;
@@ -1961,7 +1962,20 @@ function jobInfo(a){
   };
 }
 // HTML danh sách rút gọn xếp chồng trong 1 ô lịch — mỗi việc 1 dòng nhỏ màu riêng
+// Dòng "AI claude — Điều phối": mỗi ngày hiện đơn XONG (✅ hoàn thành chờ giao) và đơn ĐÃ GIAO (🚚) — Kiet 19-12-2026
+function isCoordAiStaff(id){ const s=(DATA.staff||[]).find(x=>x&&x.id===id); return !!(s && /^\s*AI\b|claude/i.test(String(s.name||''))); }
+function coordEventsHtml(dateStr){
+  const done=[], dlv=[];
+  (DATA.orders||[]).forEach(o=>{ if(!o) return;
+    if(normDate(o.deliveredDate)===dateStr) dlv.push(o);
+    else if(normDate(o.completedDate)===dateStr) done.push(o);
+  });
+  if(!done.length && !dlv.length) return null;
+  const chip=(o,ic,bg,lbl)=>`<div class="jobchip" style="background:${bg}" title="${esc(lbl+' '+fmtDate(dateStr)+': '+o.code+' — '+(o.name||'')+(o.qcWaived?'\n⚠ QC: '+(o.qcWaived.reason||''):''))}">${ic}${esc(truncate(String(o.code||'').replace(/^CK368-?/i,''),6))}</div>`;
+  return `<div class="joblist">${done.map(o=>chip(o,'✅','#16A34A','Xong đơn (chờ giao)')).join('')}${dlv.map(o=>chip(o,'🚚','#0369A1','Đã giao')).join('')}</div>`;
+}
 function cellStackHtml(staffId, dateStr){
+  if(isCoordAiStaff(staffId)){ const ev=coordEventsHtml(dateStr); if(ev && !assignmentsForCell(staffId, dateStr).length) return ev; }
   const jobs = assignmentsForCell(staffId, dateStr);
   if(!jobs.length) return null;
   // GOM theo đơn (kind=order) để khỏi "nhảy quá trời": 1 đơn = 1 chip + số việc trong ngày
@@ -1970,15 +1984,15 @@ function cellStackHtml(staffId, dateStr){
   jobs.forEach(a=>{
     const info = jobInfo(a); if(!info) return;
     if(a.kind==='order' && a.orderId){
-      const g = groups[a.orderId] = groups[a.orderId] || {color:info.color, shortCode:info.shortCode, count:0, titles:[]};
-      g.count++; g.titles.push(info.title);
+      const g = groups[a.orderId] = groups[a.orderId] || {color:info.color, shortCode:info.shortCode, count:0, titles:[], late:false};
+      g.count++; g.titles.push(info.title); if(info.late) g.late=true;
     } else {
       others.push(info);
     }
   });
   let items = Object.keys(groups).map(oid=>{
     const g = groups[oid];
-    return `<div class="jobchip" style="background:${g.color}" title="${esc(g.titles.join('\n— '))}">${esc(g.shortCode)}${g.count>1?' ×'+g.count:''}</div>`;
+    return `<div class="jobchip" style="background:${g.color}${g.late?';outline:2px dashed #DC2626;outline-offset:-2px':''}" title="${esc(g.titles.join('\n— '))}">${g.late?'⏰':''}${esc(g.shortCode)}${g.count>1?' ×'+g.count:''}</div>`;
   });
   others.forEach(info=> items.push(`<div class="jobchip" style="background:${info.color}" title="${esc(info.title)}">${esc(info.shortCode)}</div>`));
   // Tổng giờ công trong ngày so với sức chứa (8h T2–T6, 7h T7, + OT đã duyệt). Cắt dây EDM: thợ chỉ tính 5′ set up.
@@ -3831,40 +3845,147 @@ function deleteTemplate(){
   save(); renderStagesEditor();
 }
 // TỰ tạo ô việc trên Lịch phân công từ công đoạn có người làm + ngày (gỡ nhập tay 2 lần)
+// Các ngày làm THẬT của 1 công đoạn theo giờ BĐ/xong (actStart/actEnd). Trả [{d, h, who, txt}] hoặc null nếu chưa đủ giờ thật.
+// - Đã xong (có actStart + actEnd): từng ngày từ BĐ → xong, giờ = giờ xưởng thực tế trong ngày đó (trừ nghỉ trưa).
+// - Đang làm (có actStart, chưa xong): ngày BĐ tính giờ thật tới hết ca; các ngày đã qua có tin báo → ghi nhận;
+//   từ HÔM NAY trở đi: phần giờ kế hoạch còn lại.
+function stageRealDays(st){
+  if(!st) return null;
+  const a = actSplit(st.actStart); if(!a || !a.t) return null;
+  const who = st.actBy || st.assignee; if(!who) return null;
+  const TD = todayStr();
+  const done = stageState(st)==='done';
+  const b = actSplit(st.actEnd);
+  const seg = function(d, from, to){ const h = actWorkHours(d+'T'+from, d+'T'+to); return h==null ? 0 : h; };
+  const out = [];
+  if(done && b && b.t && b.d>=a.d){
+    const days = workingDaysInRange(a.d, b.d);
+    if(days.indexOf(a.d)<0) days.unshift(a.d);
+    if(days.indexOf(b.d)<0) days.push(b.d);
+    days.forEach(function(d){
+      const SH = shopOf(d);
+      const from = d===a.d ? a.t : SH.start, to = d===b.d ? b.t : SH.end;
+      out.push({d:d, h:seg(d, from, to), who:who, txt:from+'–'+to});
+    });
+    const man = parseFloat(st.actHours);
+    if(out.length===1 && !isNaN(man) && man>0) out[0].h = man;   // giờ thật nhập tay
+    out.forEach(function(r){ if(!(r.h>0)) r.h = 0.1; });
+    return out;
+  }
+  if(done) return null;                                  // xong mà thiếu giờ xong → để luật ③ lo
+  // đang làm
+  const rep = {}; (st.reports||[]).forEach(function(r){ if(r && r.date) rep[normDate(r.date)] = 1; });
+  let past = 0;
+  if(a.d<TD){
+    const SH = shopOf(a.d), h = seg(a.d, a.t, SH.end);
+    out.push({d:a.d, h:h>0?h:0.1, who:who, txt:'BĐ '+a.t}); past += h;
+    workingDaysInRange(ziAddDays(a.d,1), ziAddDays(TD,-1)).forEach(function(d){
+      if(!rep[d]) return;
+      const h2 = Math.min(dayCapHours(d), Math.max(0.5, (stageHours(st)-past)));
+      out.push({d:d, h:h2, who:who, txt:'có tin báo'}); past += h2;
+    });
+  }
+  const end = normDate(st.endDate);
+  let fut = workingDaysInRange(a.d>TD ? a.d : TD, end && end>TD ? end : (a.d>TD ? a.d : TD));
+  if(!fut.length) fut = [a.d>TD ? a.d : TD];
+  const remain = Math.max(0.5, stageHours(st) - past);
+  const per = Math.min(HOURS_PER_DAY, Math.round(remain/fut.length*10)/10);
+  fut.forEach(function(d){ out.push({d:d, h:(d===a.d ? Math.min(per, Math.max(0.1, seg(d, a.t, shopOf(d).end))) : per), who:who, txt:(d===a.d?'BĐ '+a.t:'kế hoạch')}); });
+  return out;
+}
+// Tổng giờ THẬT (đã xong, có giờ BĐ + xong) của 1 người trong 1 ngày — dùng để không cộng trùng giờ khi công đoạn thiếu giờ thật
+function staffRealHoursOn(staffId, d, exceptStageId){
+  let h = 0;
+  (DATA.orders||[]).forEach(function(o){
+    if(!o) return;
+    orderAllStages(o).forEach(function(x){
+      const s = x.s; if(!s || s.id===exceptStageId || stageState(s)!=='done') return;
+      if((s.actBy||s.assignee)!==staffId) return;
+      const a = actSplit(s.actStart), b = actSplit(s.actEnd);
+      if(!a || !a.t || !b || !b.t || d<a.d || d>b.d) return;
+      if(/^C\d*$/i.test(String(s.code||''))) return;   // cắt dây EDM: máy chạy, thợ không bận
+      const SH = shopOf(d);
+      const v = actWorkHours(d+'T'+(d===a.d?a.t:SH.start), d+'T'+(d===b.d?b.t:SH.end));
+      if(v>0) h += v;
+    });
+  });
+  return h;
+}
+// Mỗi ngày 1 lần (máy có quyền sửa): dựng lại ô lịch tự sinh từ công đoạn để ngày đã qua = việc thật, việc chưa làm dời về hôm nay
+function realignAssignmentsDaily(force){
+  if(!force){ try{ if(localStorage.getItem('dhp_realign_day')===todayStr()) return 0; }catch(e){} }
+  if(typeof canEdit==='function' && !canEdit()) return 0;
+  const lim = ziAddDays(todayStr(), -45);
+  const key = a => JSON.stringify([a.id,a.staffId,a.date,a.hours,a.stage,!!a.late,!!a.actual]);
+  const before = (DATA.assignments||[]).filter(a=>a&&a.fromStage).map(key).sort().join('|');
+  (DATA.orders||[]).forEach(o=>{ if(!o) return; if(o.status==='delivered' && (normDate(o.deliveredDate)||'')<lim) return; try{ syncAssignmentsFromOrder(o); }catch(e){} });
+  const after = (DATA.assignments||[]).filter(a=>a&&a.fromStage).map(key).sort().join('|');
+  try{ localStorage.setItem('dhp_realign_day', todayStr()); }catch(e){}
+  if(before!==after){ try{ save(); }catch(e){} return 1; }
+  return 0;
+}
 function syncAssignmentsFromOrder(o){
   if(!o || !o.id) return;
   // Xóa các việc CŨ do công đoạn của đơn này tự sinh (giữ lại việc gán tay)
   const _oldAuto = {}; (DATA.assignments||[]).forEach(a => { if(a && a.fromStage && a.orderId===o.id) _oldAuto[a.id] = a; });
   DATA.assignments = (DATA.assignments||[]).filter(a => !(a && a.fromStage && a.orderId===o.id));
+  /* 19-12-2026 (Kiet): "update theo thời gian thực … check công việc phải luôn thực tế với xưởng".
+     Lịch NGÀY ĐÃ QUA = việc THẬT: công đoạn có giờ BĐ/xong (actStart/actEnd) → nằm đúng ngày, đúng người làm, đúng giờ thật.
+     Công đoạn chưa ai báo BĐ mà ngày kế hoạch đã qua → KHÔNG hiện ở ngày cũ, dời về HÔM NAY và gắn "⏰ trễ".
+     Đối tác outsource giữ nguyên theo kế hoạch (gửi → nhận về). */
+  const TD = todayStr();
+  const push = (st, label, itemId, staffId, dy, di, n, dayH, extra)=>{
+    DATA.assignments.push(Object.assign({
+      id: 'PCS-'+o.id+'-'+st.id+'-'+(di+1),   // 19-10-2026: id cố định → 2 máy dựng lại không nhân đôi ô lịch
+      staffId: staffId,
+      date: dy,
+      kind: 'order',
+      orderId: o.id,
+      stageId: st.id,
+      stageCode: st.code||'',
+      itemId: itemId||'',
+      stage: (st.code? st.code+' · ':'') + (st.name||'') + (label?' ['+label+']':'') + (n>1?' ('+(di+1)+'/'+n+')':''),
+      hours: Math.round(dayH*100)/100,
+      otHours: di===0 ? (parseFloat(st.otHours)||0) : 0,   // OT ghi ở ngày đầu
+      note: '',
+      fromStage: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }, extra||{}));
+  };
   const mk = (st, label, itemId)=>{
     if(!st || !st.assignee || !st.startDate) return;
     if(!st.id) st.id = localId('ST');   // đảm bảo có id để công nhân tick đúng công đoạn
     const totH = stageHours(st);                       // tổng giờ công của công đoạn
-    const days = stageWorkingDays(st);                 // ưu tiên khoảng từ→tới, nếu trống thì dàn theo giờ
+    const outS = isOutsourceStaff(st.assignee) || (typeof outStageIsOut==='function' && outStageIsOut(o, st));
+    const real = outS ? null : stageRealDays(st);
+    if(real){                                          // ① có giờ thật → đặt đúng ngày / người / giờ thật
+      real.forEach((r,di)=>push(st, label, itemId, r.who, r.d, di, real.length, r.h, r.txt==='kế hoạch' ? null : {actual:true, actTxt:r.txt}));
+      return;
+    }
+    let days = stageWorkingDays(st);                   // ưu tiên khoảng từ→tới, nếu trống thì dàn theo giờ
+    let late = false;
+    const isDone = stageState(st)==='done';
+    if(!outS && !isDone){                              // ② chưa xong, chưa báo BĐ: bỏ ngày đã qua (không ai làm)
+      const rep = {}; (st.reports||[]).forEach(r=>{ if(r && r.date) rep[normDate(r.date)] = 1; });
+      const keep = days.filter(d=>d>=TD || rep[d]);
+      if(!keep.some(d=>d>=TD)){ late = days.length>0 && days[days.length-1]<TD; keep.push(TD); }
+      days = keep;
+    } else if(!outS && isDone){                        // ③ xong nhưng thiếu giờ thật: không để quá ngày xong
+      const dd = normDate(st.doneDate) || normDate(st.endDate);
+      if(dd){ const k = days.filter(d=>d<=dd); days = k.length ? k : [dd]; }
+    }
     const n = days.length || 1;
     // Có khoảng từ→tới: chia ĐỀU tổng giờ cho số ngày (≤8h/ngày). Không có: 8h/ngày, ngày cuối nhận phần lẻ.
     const evenH = st.endDate ? Math.min(HOURS_PER_DAY, Math.round((totH/n)*10)/10) : null;
     let remain = totH;
-    const ot = parseFloat(st.otHours)||0;               // giờ tăng ca → dồn vào NGÀY ĐẦU
     days.forEach((dy,di)=>{
       let dayH; if(evenH!=null){ dayH=evenH; } else { dayH=Math.min(HOURS_PER_DAY, remain); remain-=dayH; }
-      DATA.assignments.push({
-        id: 'PCS-'+o.id+'-'+st.id+'-'+(di+1),   // 19-10-2026: id cố định → 2 máy dựng lại không nhân đôi ô lịch
-        staffId: st.assignee,
-        date: dy,
-        kind: 'order',
-        orderId: o.id,
-        stageId: st.id,
-        stageCode: st.code||'',
-        itemId: itemId||'',
-        stage: (st.code? st.code+' · ':'') + (st.name||'') + (label?' ['+label+']':'') + (n>1?' ('+(di+1)+'/'+n+')':''),
-        hours: dayH,
-        otHours: di===0 ? ot : 0,                        // OT ghi ở ngày đầu
-        note: '',
-        fromStage: true,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+      if(!outS && isDone && dy<TD){                    // ngày đã qua, xong mà không rõ giờ: chỉ lấp phần giờ còn trống của người đó
+        const free = Math.max(0.25, dayCapHours(dy) - staffRealHoursOn(st.assignee, dy, st.id));
+        if(dayH>free) dayH = free;
+      }
+      push(st, label, itemId, st.assignee, dy, di, n, dayH, late ? {late:true} : null);
     });
   };
   (o.stages||[]).filter(Boolean).forEach(st=>mk(st, '', ''));
@@ -9061,6 +9182,7 @@ async function _supaPullCore(){
     list.forEach(function(o){ try{ syncAssignmentsFromOrder(o); }catch(e){} });
   }
   _syncReady = true; _lastCatchUp = _lastFullScan = Date.now();
+  try{ realignAssignmentsDaily(); }catch(e){ console.warn('[dhp] realign', e); }
   _ckSince = new Date(pullStart - 15 * 60000).toISOString();
   persistSyncSnap(); persistDirtyBases();
   _lastPullKept = kept;

@@ -4896,12 +4896,20 @@ function qcWaiveAuto(g){
   if(g.miss) p.push(g.miss+' kích thước chưa có số đo');
   return (p.join(' · ')||'Chưa có kết luận QC cuối')+' — vẫn giao';
 }
+/* 18-12-2026 (Kiet): "Ko đạt vẫn ghi là ko đạt, app nên đi tiếp chỉ lưu lại thông số và ghi nhận thành cảnh báo".
+   → KHÔNG hỏi (prompt) nữa: app tự ghi qcWaived (số đo chưa đạt / thiếu số đo) và hiện cảnh báo vàng, việc vẫn đi tiếp. */
+function qcWarnToast(msg){
+  try{
+    const d=document.createElement('div'); d.className='qc-warn-toast'; d.textContent=msg;
+    d.style.cssText='position:fixed;right:16px;bottom:16px;z-index:99999;max-width:440px;background:#FFFBEB;color:#92400E;border:1px solid #F59E0B;border-radius:8px;padding:10px 14px;font-size:13px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.15);white-space:pre-line;cursor:pointer';
+    d.onclick=function(){ d.remove(); };
+    document.body.appendChild(d); setTimeout(function(){ if(d.parentNode) d.remove(); }, 9000);
+  }catch(e){}
+}
 function qcWaivePrompt(code, g){
   const auto=qcWaiveAuto(g);
-  const why=prompt('Đơn '+(code||'')+' chưa có QC = ĐẠT.\n'+(g.fail.length?'Số đo CHƯA ĐẠT:\n— '+g.fail.slice(0,8).join('\n— ')+'\n':'')+(g.miss?g.miss+' kích thước chưa có số đo.\n':'')
-    +'\nApp VẪN CHO GIAO và ghi lại thông số chưa đạt (không ghi QC Đạt).\nSửa ghi chú nếu cần rồi bấm OK:', auto);
-  if(why===null) return null;
-  return {by:(typeof currentActor==='function'?currentActor():''), at:new Date().toISOString(), reason:(why||'').trim()||auto, fail:g.fail.slice(0,30), miss:g.miss};
+  qcWarnToast('⚠ Đơn '+(code||'')+' giao khi QC chưa ĐẠT — app vẫn cho đi tiếp, đã lưu cảnh báo:\n'+auto);
+  return {by:(typeof currentActor==='function'?currentActor():''), at:new Date().toISOString(), reason:auto, fail:g.fail.slice(0,30), miss:g.miss, auto:true};
 }
 function orderAllStages(o){
   const all=[];

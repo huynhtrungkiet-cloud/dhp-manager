@@ -1394,9 +1394,9 @@ const STAGE_PRESETS = [
 ];
 // Quy đổi GIỜ ↔ NGÀY: 1 ngày công = 8h. Tự dàn công đoạn qua nhiều ngày, mỗi ngày tối đa 8h.
 const HOURS_PER_DAY = 8;
-// 16-12-2026 (Kiet): giờ làm T2–T6 = 8h, T7 = 7h, CN = 0. Tăng ca CHỈ tính khi đã duyệt trên Syno Chat (kênh DHP_Overtime-work)
+// 16-12-2026 (Kiet): giờ làm T2–T6 = 8h, T7 = 6.5h (21-12-2026: 7h30–11h30 + 13h–15h30, đúng giờ xưởng SHOP_SAT), CN = 0. Tăng ca CHỈ tính khi đã duyệt trên Syno Chat (kênh DHP_Overtime-work)
 // → nhập trên lịch bằng loại việc "Tăng ca (OT đã duyệt)" (kind 'ot'): giờ đó CỘNG VÀO SỨC CHỨA của ngày, không phải là việc.
-const SAT_HOURS = 7;
+const SAT_HOURS = 6.5;
 function dayCapHours(ds){ const wd=new Date(String(ds||'').slice(0,10)+'T00:00:00').getDay(); return wd===0?0:(wd===6?SAT_HOURS:HOURS_PER_DAY); }
 // 16-12-2026 (Kiet): máy cắt dây EDM (2 máy dây molypden) TỰ CHẠY — thợ chỉ set up ~5 phút lúc bắt đầu rồi làm việc khác.
 // → công đoạn cắt dây (mã C, C2…) chỉ tính 5 phút/ngày vào giờ của thợ; giờ máy tính riêng (hàng "Máy cắt dây EDM" ở Workload).
@@ -1995,7 +1995,7 @@ function cellStackHtml(staffId, dateStr){
     return `<div class="jobchip" style="background:${g.color}${g.late?';outline:2px dashed #DC2626;outline-offset:-2px':''}" title="${esc(g.titles.join('\n— '))}">${g.late?'⏰':''}${esc(g.shortCode)}${g.count>1?' ×'+g.count:''}</div>`;
   });
   others.forEach(info=> items.push(`<div class="jobchip" style="background:${info.color}" title="${esc(info.title)}">${esc(info.shortCode)}</div>`));
-  // Tổng giờ công trong ngày so với sức chứa (8h T2–T6, 7h T7, + OT đã duyệt). Cắt dây EDM: thợ chỉ tính 5′ set up.
+  // Tổng giờ công trong ngày so với sức chứa (8h T2–T6, 6.5h T7, + OT đã duyệt). Cắt dây EDM: thợ chỉ tính 5′ set up.
   let load='', fill='';
   if(isOutsourceStaff(staffId)){ return `<div class="joblist">${items.join('')}</div>`; }   // outsource: không quản giờ/ngày → không hiện tải, không cảnh báo
   const L = staffDayLoad(staffId, dateStr);
@@ -2040,7 +2040,7 @@ function weekLabel(ws){ const we=addDaysStr(ws,6); const f=d=>d.slice(8,10)+'/'+
 
 // Giờ bận / sức chứa của 1 người trong 1 ngày.
 // Bận = việc đơn hàng + việc khác có giờ. "Có mặt — chờ việc" KHÔNG tính là bận.
-// 16-12-2026 (Kiet): sức chứa = 8h T2–T6, 7h T7, 0 CN; trừ nghỉ phép/lễ; CỘNG giờ "Tăng ca — OT đã duyệt Syno Chat" (kind 'ot').
+// 16-12-2026 (Kiet): sức chứa = 8h T2–T6, 6.5h T7, 0 CN; trừ nghỉ phép/lễ; CỘNG giờ "Tăng ca — OT đã duyệt Syno Chat" (kind 'ot').
 // Cắt dây EDM (mã C…): máy tự chạy → thợ chỉ tính 5′ set up/ngày; giờ máy trả riêng ở .mach.
 const WL_IDLE_KINDS = {available:1};
 const WL_OFF_KINDS  = {leave:1, holiday:1};
@@ -2167,14 +2167,14 @@ function workloadChartHtml(staff){
           · <span style="color:${overDays?WL_COL.over:'var(--muted)'}">${overDays} ngày quá tải</span></span>
       </div>
       ${staff.length ? (wlView==='grid' ? `<div style="overflow-x:auto"><div class="wl-grid" style="min-width:760px">${head}${rows}</div></div>` : wlLineChartHtml(staff, days)) : '<div class="empty">Chưa có nhân sự nội bộ.</div>'}
-      ${wlView==='grid' ? '' : `<div class="wl-legend"><span>┄ vạch nét đứt = sức chứa chuẩn (8h T2–T6, 7h T7; tăng ca OT đã duyệt cộng riêng từng người) · <b style="color:#b91c1c">⚠</b> = quá tải · rê chuột vào điểm để xem chi tiết, bấm để gán việc ngày đó · cắt dây EDM: thợ chỉ tính 5′ set up</span></div>`}
+      ${wlView==='grid' ? '' : `<div class="wl-legend"><span>┄ vạch nét đứt = sức chứa chuẩn (8h T2–T6, 6.5h T7; tăng ca OT đã duyệt cộng riêng từng người) · <b style="color:#b91c1c">⚠</b> = quá tải · rê chuột vào điểm để xem chi tiết, bấm để gán việc ngày đó · cắt dây EDM: thợ chỉ tính 5′ set up</span></div>`}
       <div class="wl-legend" style="${wlView==='grid'?'':'display:none'}">
-        <span><i style="background:${WL_COL.full}"></i>Đầy (đủ giờ: 8h T2–T6, 7h T7)</span>
+        <span><i style="background:${WL_COL.full}"></i>Đầy (đủ giờ: 8h T2–T6, 6.5h T7)</span>
         <span><i style="background:${WL_COL.part}"></i>Còn trống một phần</span>
         <span><i style="background:#f3f4f6;border:1px solid #d1d5db"></i>Trống (chưa gán việc)</span>
         <span><i style="background:${WL_COL.over}"></i>Quá tải (vượt giờ)</span>
         <span><i style="background:repeating-linear-gradient(45deg,#f3f4f6 0 3px,#d1d5db 3px 4px)"></i>Nghỉ / Chủ nhật</span>
-        <span>┄ vạch nét đứt = sức chứa (8h T2–T6, 7h T7, + Tăng ca OT đã duyệt) · cắt dây EDM: thợ chỉ tính 5′ set up · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
+        <span>┄ vạch nét đứt = sức chứa (8h T2–T6, 6.5h T7, + Tăng ca OT đã duyệt) · cắt dây EDM: thợ chỉ tính 5′ set up · "Có mặt — chờ việc" tính là trống · nghỉ phép/lễ trừ vào sức chứa</span>
       </div>
     </div>`;
 }
@@ -10431,8 +10431,8 @@ function kpiScores(){
     // TRỄ CẬP NHẬT: công đoạn quá hạn chưa báo "Xong" → CÔNG TY (ngoài dự kiến, không trừ cá nhân)
     if(end && end>=S && end<today && st!=='done' && !o.forceMajeure){ cause.lateUpd++; causeDet.lateUpd.push({code:oCode(o),stage:sn,due:end,note:'chưa báo Xong'}); }
   });
-  // THIẾU GIỜ (từ KPI_START..hôm qua) → điều phối: mỗi ngày-người nội bộ có tổng giờ < chuẩn (8h T2-6, 7h T7, CN 0)
-  const needHours = ds=>{ const wd=new Date(ds+'T00:00:00').getDay(); return wd===0?0:(wd===6?7:8); };
+  // THIẾU GIỜ (từ KPI_START..hôm qua) → điều phối: mỗi ngày-người nội bộ có tổng giờ < chuẩn (8h T2-6, 6.5h T7, CN 0)
+  const needHours = ds=>dayCapHours(ds);
   const internal = staff.filter(s=>s.type!=='outsource' && !isAiStaff(s));
   const dh={}; (DATA.assignments||[]).forEach(a=>{ if(!a||!a.staffId||!a.date||a.date<S||a.date>=today) return;
     const h=(WL_OT_KINDS[a.kind]||WL_IDLE_KINDS[a.kind]) ? (WL_OT_KINDS[a.kind]?(parseFloat(a.hours)||0):0) : asgWorkerHours(a);   // 16-12-2026: cắt dây EDM chỉ tính 5′ set up cho thợ
@@ -10558,14 +10558,14 @@ function renderKpi(){
       ${kpiCard('Tỷ lệ đơn có NCR', ncrRate==null?'—':ncrRate+'%', ordersWithNcr.size+'/'+total+' đơn · mục tiêu ≤3%', ncrRate!=null&&ncrRate>3?'var(--st-late)':'var(--st-done)')}
     </div>
 
-    ${(kHourShort||kHourOver)?`<div class="card" style="border-left:4px solid #D97706;background:#fffbeb;margin-top:12px"><b style="color:#b45309">⚠ Cảnh báo điều phối:</b> ${kHourShort?`<b>${kHourShort}</b> lượt ngày-người <b>thiếu giờ</b> (chưa đủ 8h T2–6 / 7h T7) — cần gán thêm việc (thiết kế/lập trình/phụ trợ kho/chờ việc). `:''}${kHourOver?`<b style="color:#b91c1c">${kHourOver}</b> lượt <b>khai giờ VƯỢT chuẩn quá 1h</b> (nhập sai chưa sửa) — sửa lại giờ trên lịch để hết trừ. `:''}<span class="muted small">Thiếu giờ −1, vượt giờ −2 mỗi lượt (cảnh báo, không chặn thao tác).</span></div>`:''}
+    ${(kHourShort||kHourOver)?`<div class="card" style="border-left:4px solid #D97706;background:#fffbeb;margin-top:12px"><b style="color:#b45309">⚠ Cảnh báo điều phối:</b> ${kHourShort?`<b>${kHourShort}</b> lượt ngày-người <b>thiếu giờ</b> (chưa đủ 8h T2–6 / 6.5h T7) — cần gán thêm việc (thiết kế/lập trình/phụ trợ kho/chờ việc). `:''}${kHourOver?`<b style="color:#b91c1c">${kHourOver}</b> lượt <b>khai giờ VƯỢT chuẩn quá 1h</b> (nhập sai chưa sửa) — sửa lại giờ trên lịch để hết trừ. `:''}<span class="muted small">Thiếu giờ −1, vượt giờ −2 mỗi lượt (cảnh báo, không chặn thao tác).</span></div>`:''}
     ${((KC.out||0)+(KC.ship||0))?`<div class="card" style="border-left:4px solid #b45309;background:#fffbeb;margin-top:8px"><b style="color:#b45309">⚠ Trễ do bên khác — quy đúng trách nhiệm:</b> ${KC.out?`<b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('out')">${KC.out}</b> đơn trễ do <b>OUTSOURCE</b> → tính vào KPI đối tác (xem hàng có nhãn OUT). `:''}${KC.ship?`<b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('ship')">${KC.ship}</b> đơn xưởng xong ĐÚNG HẠN nhưng <b>giao trễ</b> → <b>Kho/Giao vận${KC.khoName?' ('+esc(KC.khoName)+')':' chịu trách nhiệm'}</b>. `:''}<span class="muted small">(bấm số để xem đơn)</span></div>`:''}
     ${((KC.overload||0)+(KC.stale||0)+(KC.lateUpd||0)+(KC.company||0))?`<div class="card" style="border-left:4px solid #64748B;background:#f8fafc;margin-top:8px"><b>🏢 Ngoài dự kiến — trách nhiệm CÔNG TY (KHÔNG trừ cá nhân):</b> ${KC.overload?`<b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('overload')">${KC.overload}</b> đơn trễ do <b>xưởng QUÁ TẢI</b> (nhận việc ~${Math.round((KC.overloadRatio||0)*100)}% năng lực — cần tăng người/ca). `:''}${KC.stale?`<b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('stale')">${KC.stale}</b> đơn admin <b>ra chậm/chưa xử lý</b>. `:''}${KC.lateUpd?`<b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('lateUpd')">${KC.lateUpd}</b> công đoạn <b>trễ cập nhật</b> trạng thái. `:''}${KC.company?`<b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('company')">${KC.company}</b> đơn trễ chưa gán rõ người. `:''}<span class="muted small">(bấm số để xem đơn) · Xưởng hết trách nhiệm tại mốc "7. Hoàn thành — chờ giao".</span></div>`:''}
     ${(KC.fm||0)?`<div class="card" style="border-left:4px solid #0891b2;background:#ecfeff;margin-top:8px"><b style="color:#0e7490">🛑 Bất khả kháng — ĐÃ LOẠI khỏi KPI (sự cố máy / thiên tai):</b> <b style="cursor:pointer;border-bottom:1.5px dotted" onclick="kpiCauseDetail('fm')">${KC.fm}</b> đơn trễ do bất khả kháng — <b>không trừ điểm ai</b>, chỉ ghi nhận cho BGĐ. <span class="muted small">(bấm số để xem đơn)</span></div>`:''}
     ${incidentsListHtml()}
     <h2 class="sec"><span class="bar"></span>🏆 Bảng điểm KPI tự động <span class="muted small" style="font-weight:400">(app tính — KHÔNG sửa tay)</span></h2>
     <div class="card" style="padding:0;overflow:auto">
-      ${kpiRows.length? `<table><thead><tr><th>Nhân sự</th><th>Vai</th><th title="Công đoạn xong đúng hạn/sớm">⏱ Đúng hạn</th><th title="Công đoạn mọi kích thước đạt">✓ Chất lượng</th><th title="Đơn trễ do CHÍNH người/đối tác này (nút thắt) — tính tới mốc Hoàn thành chờ giao">⚠ Trễ đơn</th><th title="Ngày-người nội bộ thiếu giờ (chưa đủ 8h T2-6 / 7h T7) — quy về điều phối">⏳ Thiếu giờ</th><th title="Khai giờ thường VƯỢT chuẩn quá 1h/ngày mà chưa sửa (nhập sai) — quy về điều phối">⏫ Vượt giờ</th><th title="Số kích thước đo KHÔNG đạt (sai dung sai)">📏 Sai KT</th><th title="Hàng hư còn dùng được">🔧 Hư-sửa</th><th title="Hàng hư mất khả năng phục hồi (phế)">✕ Phế</th><th>Điểm</th><th>Hạng</th></tr></thead><tbody>
+      ${kpiRows.length? `<table><thead><tr><th>Nhân sự</th><th>Vai</th><th title="Công đoạn xong đúng hạn/sớm">⏱ Đúng hạn</th><th title="Công đoạn mọi kích thước đạt">✓ Chất lượng</th><th title="Đơn trễ do CHÍNH người/đối tác này (nút thắt) — tính tới mốc Hoàn thành chờ giao">⚠ Trễ đơn</th><th title="Ngày-người nội bộ thiếu giờ (chưa đủ 8h T2-6 / 6.5h T7) — quy về điều phối">⏳ Thiếu giờ</th><th title="Khai giờ thường VƯỢT chuẩn quá 1h/ngày mà chưa sửa (nhập sai) — quy về điều phối">⏫ Vượt giờ</th><th title="Số kích thước đo KHÔNG đạt (sai dung sai)">📏 Sai KT</th><th title="Hàng hư còn dùng được">🔧 Hư-sửa</th><th title="Hàng hư mất khả năng phục hồi (phế)">✕ Phế</th><th>Điểm</th><th>Hạng</th></tr></thead><tbody>
         ${kpiRows.map(x=>{ const g=kpiGrade(x.score); return `<tr>
           <td><b>${esc(x.s.name)}</b>${x.s.type==='outsource'?' <span class="badge-out">OUT</span>':''}</td>
           <td class="small muted">${x.s.type==='outsource' ? 'Đối tác ngoài' : (orgRoleShort(x.s.orgRole) || (x.dispatcher?'Điều phối':'Thợ'))}</td>
@@ -11569,7 +11569,7 @@ function rptMonthDoc(E, y, m){
   }
 
   B.push(wH('V. NHÂN SỰ XƯỞNG'));
-  B.push(wP('Giờ lấy từ lịch phân công. "Có mặt — chờ việc" là giờ người thợ có mặt nhưng chưa được giao việc — phản ánh khâu xếp việc, không phải lỗi của thợ. Năng lực = 8 giờ T2–T6, 7 giờ T7, trừ ngày lễ và ngày nghỉ phép.',{sz:20}));
+  B.push(wP('Giờ lấy từ lịch phân công. "Có mặt — chờ việc" là giờ người thợ có mặt nhưng chưa được giao việc — phản ánh khâu xếp việc, không phải lỗi của thợ. Năng lực = 8 giờ T2–T6, 6,5 giờ T7, trừ ngày lễ và ngày nghỉ phép.',{sz:20}));
   B.push(wTable([2.2,1.25,1.25,1.25,1.0,1.1,1.25,1.0,0.8,0.9],[[ 'Người','Gia công đơn (h · % năng lực)','Chờ việc (h · %)','Công đoạn xong · đúng KH','Trễ TB (ngày)','Quá KH chưa báo xong','"Đạt" không ghi số đo','Lịch ghi trễ ≥2 ngày','NCR','Ngày trễ đơn quy về']]
     .concat(M.people.map(function(p){ return [p.name+(p.r==='coordinator'?'\n(điều phối + máy)':'\n'+(p.role||'')), rN(p.orderH,0)+' · '+rPct(p.util), rN(p.waitH,0)+' · '+rPct(p.waitPct),
       p.stDone+' · '+rPct(p.onPct), p.slipN?rN(p.slipMed):'—', rN(p.openOver,0), p.noMeas+'/'+p.dimN, p.entLate+'/'+p.entN, rN(p.ncr,0)+(p.ncrScrap?' ('+p.ncrScrap+' phế)':''), rN(p.lateShare)]; })),

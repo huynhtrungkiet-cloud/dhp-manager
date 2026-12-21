@@ -12835,17 +12835,21 @@ function balIds(o, s, it){
   balLines(o, s, it).forEach(function(L){
     const q = Math.min(Math.round(_balNum(L.qty)) || 0, 300), code = _ot(L.code), model = _ot(L.model);
     const MODEL = model.toUpperCase().replace(/[^A-Z0-9]+/g, '');
-    for(let k = 1; k <= q; k++){
-      const nn = String(k).padStart(q >= 100 ? 3 : 2, '0');
+    // 21-12-2026 (STD 11.2): "Từ bộ số" — đánh số bộ tiếp theo dòng trước (VD puly 297-02); "Chữ CT" A/B — mỗi hub 1 mã (287-01A / 287-01B)
+    let st = Math.round(_balNum(L.from)); const ex = st >= 1; if(!ex) st = 1;
+    const parts = _ot(L.parts).toUpperCase().split(/[\s\/,;+]+/).map(function(x){ return x.replace(/[^A-Z0-9]/g, ''); }).filter(Boolean);
+    const sfx = function(m){ return parts.length ? parts.map(function(p){ return m + p; }).join(' / ') : m; };
+    for(let k = st; k < st + q; k++){
+      const nn = String(k).padStart(st + q - 1 >= 100 ? 3 : 2, '0');
       let id, mark, src;
       if(base){
         const b = base + (code ? '-' + code : '');
-        id = q >= 2 ? b + '-' + nn : b; mark = (code || oc) + (q >= 2 ? '-' + nn : ''); src = b;
+        id = (q >= 2 || ex) ? b + '-' + nn : b; mark = sfx((code || oc) + ((q >= 2 || ex) ? '-' + nn : '')); src = b;
       } else {
         id = 'DHP-' + _balPad4(oc) + (MODEL ? '-' + MODEL : '') + (code ? '-' + code : '') + '-' + nn;
-        mark = (code ? code : oc) + '-' + nn; src = 'Đơn DHP ' + oc;
+        mark = sfx((code ? code : oc) + '-' + nn); src = 'Đơn DHP ' + oc;
       }
-      out.push({ id: id, mark: mark, src: src, model: model || code, d1: _ot(L.d1), d2: _ot(L.d2), single: q === 1 });
+      out.push({ id: id, mark: mark, src: src, model: model || code, d1: _ot(L.d1), d2: _ot(L.d2), single: q === 1 && !ex, parts: parts });
     }
   });
   return out;
@@ -12877,7 +12881,7 @@ function _outBalIdListHtml(o, r0, no, sup){
     + '<h1 style="text-align:center;margin:1mm 0 1mm;font-size:17px">Mã cân bằng động / Balancing ID list</h1>'
     + '<div style="text-align:center;font-size:11px;font-style:italic;color:#374151;margin-bottom:2mm">Đơn DHP ' + esc(oc) + ' · ' + esc(no) + ' · ' + esc(_ot(r.zone) || (it && it.name) || o.name || '') + ' · ' + ids.length + ' bộ'
     + (dwg ? ' · Bản vẽ ' + esc(dwg) : '') + (sup ? ' · NCC: ' + esc(sup) : '') + '</div>'
-    + '<table style="margin:0"><thead><tr>' + th('STT<br>No.', '26px') + th('Mã CBĐ (tên in report)<br><i>Balancing ID</i>') + th('Mã đánh dấu trên hàng<br><i>Mark on part</i>', '62px')
+    + '<table style="margin:0"><thead><tr>' + th('STT<br>No.', '26px') + th('Mã CBĐ (tên in report)<br><i>Balancing ID</i>') + th('Mã đánh dấu trên hàng<br><i>Mark on part</i>', ids.some(function(x){ return x.parts && x.parts.length > 1; }) ? '104px' : '62px')
     + th('Mã gốc theo bản vẽ / đơn<br><i>Drawing / order code</i>') + th('Model', '50px') + th('Lỗ phía bơm / d1<br><i>Pump bore</i>', '78px') + th('Lỗ phía motor / d2<br><i>Motor bore</i>', '78px')
     + th('Cấp CB<br>(ISO 21940-11)', '46px') + th('Tốc độ<br>n (v/p)', '38px')
     + (hubs ? th('HUB BƠM<br>m (kg)', '40px') + th('HUB BƠM<br>Uper (g·mm)', '46px') + th('HUB BƠM<br>U dư đo (g·mm)', '46px') + th('HUB MOTOR<br>m (kg)', '40px') + th('HUB MOTOR<br>Uper (g·mm)', '46px') + th('HUB MOTOR<br>U dư đo (g·mm)', '46px')
@@ -12896,7 +12900,7 @@ function _outBalIdListHtml(o, r0, no, sup){
   h += '<div style="font-size:9.6px;line-height:1.45;margin-top:2mm">'
     + (base ? 'Quy tắc: giữ mã bản vẽ ' + esc(base) + '; mã có SL ≥ 2 bộ thêm -01, -02…; mã SL 1 bộ giữ nguyên. <i>Rule: drawing code kept; -01, -02… added only where qty ≥ 2.</i>'
             : 'Quy tắc: DHP - số đơn DHP ' + esc(_balPad4(oc)) + ' - model - số thứ tự bộ 01…' + String(ids.length).padStart(2, '0') + '. <i>Rule: DHP - DHP order - model - set no.</i>')
-    + '<br>' + esc(ncc) + ': đánh dấu "Mã đánh dấu" lên cả 2 hub của cùng 1 bộ; tên report dùng đúng cột "Mã CBĐ". Ô vàng do ' + esc(ncc) + ' điền (m hub, U dư đo). <i>Mark the short ID on both hubs of the same set; name each report with the Balancing ID column. Yellow cells: filled in by the supplier.</i>'
+    + '<br>' + esc(ncc) + ': ' + (ids.some(function(x){ return x.parts && x.parts.length; }) ? 'mỗi hub mang đúng mã của nó (chữ A, B… theo chi tiết CT1, CT2 trên bản vẽ / cột lỗ d1, d2), giữ đúng bộ' : 'đánh dấu "Mã đánh dấu" lên cả 2 hub của cùng 1 bộ') + '; tên report dùng đúng cột "Mã CBĐ". Ô vàng do ' + esc(ncc) + ' điền (m hub, U dư đo). <i>Mark the short ID on both hubs of the same set; name each report with the Balancing ID column. Yellow cells: filled in by the supplier.</i>'
     + '<br>Tiêu chuẩn áp dụng / Standard: ISO 21940-11:2016 (thay ISO 1940-1)' + (G ? ' — cấp ' + esc(G) : '') + '.'
     + ' Uper (g·mm) = 9549 × G × m / n, với m = khối lượng ' + (hubs ? 'hub' : 'chi tiết') + ' (kg), n = ' + esc(N) + ' v/p.'
     + (p ? ' ' + esc(p.jig) : '') + ' Then: quy ước nửa then theo ISO 21940-32 (CB hub có lắp nửa then, hoặc không then và ghi rõ trên report).'
@@ -12940,11 +12944,11 @@ function _balListEditorHtml(i, s, o){
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">'
     + '<label class="small">Số bản vẽ / Rev ' + inp(s.balDwg, '11JW-RGF-TNME-0097-001 Rev.00 (trống = không có bản vẽ)', 'balSet(' + i + ',\'balDwg\',this.value)') + '</label>'
     + '<label class="small">Mã gốc dùng trong mã CBĐ ' + inp(s.balBase, _balBase(Object.assign({}, s, { balBase: '' })) || 'tự lấy từ số bản vẽ', 'balSet(' + i + ',\'balBase\',this.value)') + '</label></div>'
-    + '<div style="display:grid;grid-template-columns:90px 90px 56px 1fr 1fr 22px;gap:4px;margin-top:6px;font-size:10.5px;color:#0e7490;font-weight:700"><span>Mã trên bản vẽ</span><span>Model</span><span>SL bộ</span><span>Lỗ phía bơm / d1</span><span>Lỗ phía motor / d2</span><span></span></div>';
+    + '<div style="display:grid;grid-template-columns:84px 90px 48px 56px 56px 1fr 1fr 22px;gap:4px;margin-top:6px;font-size:10.5px;color:#0e7490;font-weight:700"><span>Mã trên bản vẽ</span><span>Model</span><span>SL bộ</span><span>Từ bộ số</span><span>Chữ CT</span><span>Lỗ phía bơm / d1</span><span>Lỗ phía motor / d2</span><span></span></div>';
   (list.length ? list : [{}]).forEach(function(L, ri){
     const on = function(k){ return 'balListUpd(' + i + ',' + ri + ',\'' + k + '\',this.value)'; };
-    h += '<div style="display:grid;grid-template-columns:90px 90px 56px 1fr 1fr 22px;gap:4px;margin-top:3px">'
-      + inp(L.code, 'AA1', on('code')) + inp(L.model, 'M200', on('model')) + inp(L.qty, '2', on('qty')) + inp(L.d1, '7/8" (22.225)', on('d1')) + inp(L.d2, '1 3/8" (34.925)', on('d2'))
+    h += '<div style="display:grid;grid-template-columns:84px 90px 48px 56px 56px 1fr 1fr 22px;gap:4px;margin-top:3px">'
+      + inp(L.code, 'AA1', on('code')) + inp(L.model, 'M200', on('model')) + inp(L.qty, '2', on('qty')) + inp(L.from, '1', on('from')) + inp(L.parts, 'A/B', on('parts')) + inp(L.d1, '7/8" (22.225)', on('d1')) + inp(L.d2, '1 3/8" (34.925)', on('d2'))
       + '<a onclick="balListRm(' + i + ',' + ri + ')" style="color:var(--st-late);cursor:pointer;font-weight:800;text-align:center;align-self:center" title="Xoá dòng">✕</a></div>';
   });
   const ids = balIds(o, s, it), tot = ids.length;
@@ -13546,7 +13550,7 @@ function _outStageSecHtml(o, r, imgMap, tt){
   if(r.warn) h += '<div style="font-size:11px;color:#b91c1c;margin:-2px 0 3px">⚠ ' + esc(r.warn) + '</div>';
   if(tk !== 'bal'){
     const mk = mkIds(o, s, r.it);
-    if(mk.length) h += '<div style="font-size:10.5px;color:#173E7C;margin:-2px 0 3px">🏷 Đánh dấu + báo cáo theo mã: <b>' + mk.slice(0, 6).map(function(x){ return esc(x.mark); }).join(', ') + (mk.length > 6 ? ' … ' + esc(mk[mk.length - 1].mark) : '') + '</b> — xem <b>Bảng mã DHP-MK-' + esc(o.code || '') + '</b> kèm phiếu.</div>';
+    if(mk.length) h += '<div style="font-size:10.5px;color:#173E7C;margin:-2px 0 3px">🏷 Đánh dấu + báo cáo theo mã: <b>' + mk.slice(0, 6).map(function(x){ return esc(x.mark); }).join(', ') + (mk.length > 6 ? ' … ' + esc(mk[mk.length - 1].mark) : '') + '</b> — xem <b>Bảng mã + biên bản ' + esc(mkDocNo(o, _mkKind(s), s)) + '</b> kèm phiếu.</div>';
   }
   if(!t.cols) h += _outMachTable(ck.length ? ck : [{}, {}], tt);
   else {
@@ -13563,18 +13567,32 @@ function _outStageSecHtml(o, r, imgMap, tt){
   }).join('') + '</div>';
   return h;
 }
-/* ---------- BẢNG MÃ ĐÁNH DẤU CHI TIẾT + BÁO CÁO KẾT QUẢ (DHP-MK-<đơn>) ----------
+/* ---------- BẢNG MÃ ĐÁNH DẤU CHI TIẾT + BIÊN BẢN KẾT QUẢ (DHP-<LOẠI>-<đơn>) ----------
+   21-12-2026: theo DHP-DWG-STD-01 R00A mục 11 — số biên bản DHP-<LOẠI>-<đơn> (CBD, MAI, NL, NHUOM, MA, CNC, HAN; không thuộc loại nào = GC),
+   cách ghi mã theo loại việc (11.3), cột biên bản theo loại (11.4), nhận hàng đối chiếu mã (11.5).
    Kiet 21-12-2026: MỌI hàng gửi gia công ngoài phải có bảng mã để NCC đánh dấu lên chi tiết + báo cáo (report) theo đúng mã.
    Mã theo STD DHP: <đơn>-<số bộ 2 số>[chữ chi tiết A, B, C… theo balloon CT1, CT2, CT3…] — VD 290-01A, 168-05.
    Cân bằng động dùng danh sách DHP-CBD riêng (balIds) — cùng kiểu mã <đơn>-<số bộ>. */
 const MK_RULES = {
-  mach:  { mark: 'bút sơn hoặc đóng số nhỏ ở mặt KHÔNG gia công, không lắp ghép (không lên mặt lắp, lỗ H7, rãnh then, ren)', res: 'KT đo: ________', rep: 'kích thước đo thực theo bảng kích thước của phiếu' },
-  grind: { mark: 'bút sơn ở mặt bên / mặt không mài; mài xong đánh dấu lại nếu mất', res: 'Dày: ______ · Phẳng: ______', rep: 'chiều dày + độ phẳng (đo ≥ 8 điểm), ngoại quan (không cháy, không vết)' },
-  heat:  { mark: 'đóng số hoặc buộc thẻ thép theo mã (KHÔNG dùng bút sơn — cháy khi nung)', res: 'HRC: _____ / _____ / _____', rep: 'độ cứng đo ≥ 3 điểm mỗi vùng, lớp tôi / thấm (nếu có)' },
-  surf:  { mark: 'treo thẻ / dán nhãn theo mã (lớp nhuộm, mạ che dấu cũ); xử lý xong ghi lại mã bằng bút sơn ở mặt không lắp ghép', res: 'Lớp: _____ µm · Ngoại quan: _____', rep: 'độ dày lớp phủ, màu / ngoại quan' },
-  weld:  { mark: 'đóng số cạnh mối hàn (cách vùng hàn ≥ 20 mm) hoặc bút sơn chịu nhiệt', res: 'VT / PT: ________', rep: 'kết quả kiểm mối hàn (VT / PT / MT / UT), thợ hàn, WPS' },
-  other: { mark: 'bút sơn hoặc đóng số ở mặt không gia công, không lắp ghép', res: '________________', rep: 'kết quả kiểm tra' }
+  mach:  { L: 'CNC', mark: 'bút sơn hoặc đóng số 3–5 mm', res: 'KT đo theo balloon BV: ________ · Dụng cụ đo: ______', rep: 'kích thước đo thật theo balloon bản vẽ MD + dụng cụ đo' },
+  grind: { L: 'MAI', mark: 'bút sơn hoặc đóng số 3–5 mm ở mặt bên / vành ngoài (không lên mặt mài)', res: 'KT / dày: ______ · Phẳng / đảo: ______ · Cháy mài: có / không', rep: 'kích thước sau mài theo balloon, độ phẳng / độ đảo, nhám nếu bản vẽ yêu cầu, vết cháy mài (có / không)' },
+  heat:  { L: 'NL', mark: 'ĐÓNG SỐ (bút sơn cháy mất khi nung)', res: 'Quy trình: ____ · HRC / HV: ___ / ___ / ___ · Lớp thấm: ___ · Cong vênh: ___', rep: 'quy trình (tôi, ram, thấm), độ cứng đo (HRC / HV, số điểm, vị trí), chiều sâu lớp thấm nếu có, cong vênh' },
+  surf:  { L: 'NHUOM', mark: 'THẺ KIM LOẠI buộc dây thép (sơn bị bóc ở bước tẩy dầu, tẩy gỉ)', res: 'Lớp: ______ · ____ µm · Ngoại quan: ____ · Ren, mặt lắp đã che: có / không', rep: 'loại lớp phủ, độ dày (µm) nếu đo được, ngoại quan (đều, không loang, không gỉ), lỗ ren / mặt lắp đã che' },
+  weld:  { L: 'HAN', mark: 'đóng số cạnh mối hàn (cách vùng hàn ≥ 20 mm)', res: 'WPS: ____ · VL hàn: ____ · Thợ: ____ · VT / PT / UT: ____', rep: 'WPS, vật liệu hàn, thợ hàn, kiểm tra (VT / PT / UT) và kết quả' },
+  other: { L: 'GC', mark: 'bút sơn hoặc đóng số 3–5 mm', res: '________________', rep: 'kết quả kiểm tra' }
 };
+const MK_NO_MARK = 'Cấm ghi / đóng số trên lỗ, rãnh then, mặt lắp ghép, mặt ma sát, rãnh puly, mặt mài';
+// LOẠI trong số biên bản: xử lý bề mặt → MA nếu là mạ, còn lại NHUOM
+function mkLoai(kind, s){
+  if(kind === 'bal') return 'CBD';
+  if(kind === 'surf'){
+    const t = _outNorm([(s && s.name) || ''].concat(_outRowsOf(s || {}).map(function(r){ return _ot(r.proc); })).join(' '));
+    if(!/nhuom/.test(t) && /\bma\b|ma kem|xi ma|ma crom|ma niken/.test(t)) return 'MA';
+    return 'NHUOM';
+  }
+  return (MK_RULES[kind] || MK_RULES.other).L;
+}
+function mkDocNo(o, kind, s){ return 'DHP-' + mkLoai(kind, s) + '-' + String((o && o.code) || ''); }
 function _mkKind(s){
   const tk = outTypeOf(s);
   if(tk === 'mach' && /\bmai\b/.test(_outNorm((s && s.name) || ''))) return 'grind';
@@ -13589,12 +13607,15 @@ function _mkLines(o, s, it){
 // danh sách mã của 1 công đoạn: { mark, name, st, sname, kind, guess }
 function mkIds(o, s, it){
   const oc = String((o && o.code) || ''), lines = _mkLines(o, s, it), out = [];
+  const anyFrom = lines.some(function(L){ return _balNum(L.from) >= 1; });
   lines.forEach(function(L, li){
     let q = Math.round(_balNum(L.qty)); const guess = !(q >= 1); if(guess) q = 1; q = Math.min(q, 300);
+    let st = Math.round(_balNum(L.from)); if(!(st >= 1)) st = 1;   // số bộ bắt đầu (VD đĩa của bộ 04 → 4)
     let p = _ot(L.part).toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if(!p && lines.length > 1) p = li < 26 ? String.fromCharCode(65 + li) : String(li + 1);   // nhiều chi tiết mà chưa ghi chữ → A, B, C… theo thứ tự dòng
-    for(let k = 1; k <= q; k++){
-      out.push({ mark: oc + '-' + String(k).padStart(q >= 100 ? 3 : 2, '0') + p, name: _ot(L.name), st: String((s && s.code) || ''), sname: (s && s.name) || '', kind: _mkKind(s), guess: guess });
+    if(!p && lines.length > 1 && !anyFrom) p = li < 26 ? String.fromCharCode(65 + li) : String(li + 1);   // nhiều chi tiết mà chưa ghi chữ → A, B, C… theo thứ tự dòng
+    const pcs = Math.round(_balNum(L.pcs)) >= 1 ? Math.round(_balNum(L.pcs)) : 1;
+    for(let k = st; k < st + q; k++){
+      out.push({ mark: oc + '-' + String(k).padStart(st + q - 1 >= 100 ? 3 : 2, '0') + p, name: _ot(L.name), pcs: pcs, st: String((s && s.code) || ''), sname: (s && s.name) || '', kind: _mkKind(s), loai: mkLoai(_mkKind(s), s), guess: guess });
     }
   });
   return out;
@@ -13609,46 +13630,49 @@ function _outMkAnnexHtml(o, rows, no, sup){
   const oc = String(o.code || ''), ids = [];
   rows.forEach(function(r){ mkIds(o, r.s, r.it).forEach(function(x){ ids.push(x); }); });
   if(!ids.length) return '';
-  const kinds = []; ids.forEach(function(x){ if(kinds.indexOf(x.kind) < 0) kinds.push(x.kind); });
+  const kinds = [], loais = []; ids.forEach(function(x){ if(kinds.indexOf(x.kind) < 0) kinds.push(x.kind); if(loais.indexOf(x.loai) < 0) loais.push(x.loai); });
+  const docNos = loais.map(function(L){ return 'DHP-' + L + '-' + oc; }), forms = loais.map(function(L){ return 'BM-' + L + '-00/01'; });
   const multiSt = rows.length > 1, y = 'background:#FFF7CC';
   const fs = ids.length > 16 ? 'font-size:9.5px;padding:2px 3px' : 'font-size:10.5px;padding:3px 4px';
-  const th = function(t, w){ return '<th style="font-size:9.5px;padding:3px;text-align:center;vertical-align:middle' + (w ? ';width:' + w : '') + '">' + t + '</th>'; };
+  const th = function(t, w){ return '<th style="font-size:9px;padding:3px;text-align:center;vertical-align:middle' + (w ? ';width:' + w : '') + '">' + t + '</th>'; };
   const td = function(v, st){ return '<td style="' + fs + (st ? ';' + st : '') + '">' + v + '</td>'; };
   const ncc = sup || 'NCC';
-  let h = docHeader('MÃ ĐÁNH DẤU CHI TIẾT')
-    + '<h1 style="text-align:center;margin:2mm 0 0;font-size:17px">Bảng mã đánh dấu chi tiết &amp; báo cáo kết quả</h1>'
-    + '<div style="text-align:center;font-size:11px;color:#5A6675;margin:1mm 0 0">Số: <b style="color:#173E7C">DHP-MK-' + esc(oc) + '</b> / Rev.00 &nbsp;·&nbsp; Kèm phiếu <b style="color:#173E7C">' + esc(no) + '</b> &nbsp;·&nbsp; Ngày lập: ' + fmtDate(todayStr()) + '</div>'
+  const kn = function(k){ return k === 'grind' ? 'Mài' : OUT_TYPE_BY[k] ? OUT_TYPE_BY[k].n : 'Khác'; };
+  let h = docHeader('MÃ ĐÁNH DẤU CHI TIẾT').replace('Form DHP-MK /', 'Form ' + esc(forms.join(' · ')) + ' /')
+    + '<h1 style="text-align:center;margin:2mm 0 0;font-size:17px">Bảng mã đánh dấu chi tiết &amp; biên bản kết quả</h1>'
+    + '<div style="text-align:center;font-size:11px;color:#5A6675;margin:1mm 0 0">Số biên bản: <b style="color:#173E7C">' + esc(docNos.join(' · ')) + '</b> &nbsp;·&nbsp; Kèm phiếu <b style="color:#173E7C">' + esc(no) + '</b> &nbsp;·&nbsp; Ngày lập: ' + fmtDate(todayStr()) + '</div>'
     + '<div style="text-align:center;font-size:11px;font-style:italic;color:#374151;margin-bottom:2mm">Part marking IDs &amp; result report — Đơn DHP ' + esc(oc) + ' · ' + ids.length + ' mã' + (sup ? ' · NCC: ' + esc(sup) : '') + '</div>'
-    + '<table style="margin:0"><thead><tr>' + th('STT<br>No.', '26px') + th('Mã đánh dấu trên hàng<br>= tên dòng trong report<br><i>Mark / report ID</i>', '96px')
-    + (multiSt ? th('Công đoạn<br><i>Operation</i>', '92px') : '') + th('Chi tiết<br><i>Part</i>')
-    + th('Kết quả NCC đo / ghi<br><i>Supplier result</i>', '168px') + th('Đạt / Không đạt<br><i>OK / NG</i>', '58px') + th('DHP kiểm<br><i>DHP check</i>', '58px') + th('Ghi chú<br><i>Note</i>', '70px') + '</tr></thead><tbody>'
+    + '<table style="margin:0"><thead><tr>' + th('STT<br>No.', '24px') + th('Có trong chuyến<br><i>Shipped</i>', '40px') + th('Mã đánh dấu trên hàng<br>= tên dòng biên bản<br><i>Mark / report ID</i>', '84px')
+    + (multiSt ? th('Công đoạn<br><i>Operation</i>', '80px') : '') + th('Chi tiết<br><i>Part</i>') + th('SL<br><i>Qty</i>', '26px')
+    + th('Kết quả đo thật<br><i>Measured result</i>', '160px') + th('Đạt / Không đạt<br><i>OK / NG</i>', '50px') + th('Người làm · Ngày<br><i>By · Date</i>', '62px') + th('DHP nhận<br><i>Received</i>', '48px') + '</tr></thead><tbody>'
     + ids.map(function(x, k){
-        return '<tr>' + td(k + 1, 'text-align:center') + td('<b style="font-size:12px">' + esc(x.mark) + '</b>', 'text-align:center;white-space:nowrap')
-          + (multiSt ? td(esc(x.st + ' ' + x.sname), 'font-size:9.5px') : '') + td(esc(x.name))
-          + td('<span style="color:#8A93A0;font-size:9.5px">' + esc(MK_RULES[x.kind].res) + '</span>', y) + td('', y) + td('') + td('') + '</tr>';
+        return '<tr>' + td(k + 1, 'text-align:center') + td('☐', 'text-align:center;font-size:13px') + td('<b style="font-size:12px">' + esc(x.mark) + '</b>', 'text-align:center;white-space:nowrap')
+          + (multiSt ? td(esc(x.st + ' ' + x.sname), 'font-size:9.5px') : '') + td(esc(x.name)) + td(esc(x.pcs || 1), 'text-align:center')
+          + td('<span style="color:#8A93A0;font-size:9px">' + esc(MK_RULES[x.kind].res) + '</span>', y) + td('', y) + td('', y) + td('') + '</tr>';
       }).join('')
     + '</tbody></table>';
-  h += '<div style="font-size:10.2px;line-height:1.5;margin-top:2.5mm">'
-    + '<b>Quy định / Rules</b> (STD DHP — mọi hàng gửi gia công ngoài):<br>'
-    + '1. ' + esc(ncc) + ' đánh dấu đúng <b>Mã</b> lên TỪNG chi tiết khi nhận hàng và giữ dấu đến khi giao lại. Mã = &lt;đơn DHP&gt;-&lt;số bộ&gt;[chữ chi tiết A, B, C… theo CT1, CT2, CT3… trên bản vẽ]. <i>Mark each part with its ID on receipt; keep it until return.</i><br>'
-    + '&nbsp;&nbsp;&nbsp;Cách đánh dấu: ' + kinds.map(function(k){ return (kinds.length > 1 ? '<b>' + esc(k === 'grind' ? 'Mài' : OUT_TYPE_BY[k] ? OUT_TYPE_BY[k].n : 'Khác') + ':</b> ' : '') + esc(MK_RULES[k].mark); }).join('; ') + '.<br>'
-    + '2. Báo cáo kết quả (report / biên bản / phiếu kiểm) ghi theo ĐÚNG mã, mỗi mã 1 dòng: ' + kinds.map(function(k){ return esc(MK_RULES[k].rep); }).join('; ') + '. Ô vàng ' + esc(ncc) + ' điền, ký, ghi ngày; gửi kèm khi giao hàng (hoặc ảnh qua Zalo trước khi giao). <i>One report line per ID; yellow cells filled by supplier.</i><br>'
-    + '3. Chi tiết không đạt: ghi "Không đạt" + số đo thật, báo DHP TRƯỚC khi giao; không tự đổi chi tiết giữa các mã. <i>Report NG with real values before delivery.</i><br>'
-    + '4. DHP kiểm nhận theo mã: thiếu mã / mất dấu / sai mã → chưa nhận, trả lại ' + esc(ncc) + '. <i>Missing or wrong IDs are not accepted.</i></div>'
+  h += '<div style="font-size:10px;line-height:1.48;margin-top:2.5mm">'
+    + '<b>Quy định</b> (DHP-DWG-STD-01 mục 11 — mọi hàng gửi gia công ngoài; thiếu bảng mã / biên bản thì không xuất hàng):<br>'
+    + '1. DHP ghi sẵn <b>Mã</b> lên TỪNG chi tiết trước khi giao, ở mặt không lắp ghép (vành ngoài moay-ơ, mặt bên); tích ô "Có trong chuyến". ' + esc(ncc) + ' giữ mã, mất trong lúc làm thì ghi lại đúng mã. Mã = &lt;đơn&gt;-&lt;số bộ&gt;[chữ chi tiết A = CT1, B = CT2, C = CT3, D = CT4 trở đi]. <i>DHP marks each part before shipping; supplier keeps / restores the ID.</i><br>'
+    + '&nbsp;&nbsp;&nbsp;Cách ghi: ' + kinds.map(function(k){ return (kinds.length > 1 ? '<b>' + esc(kn(k)) + ':</b> ' : '') + esc(MK_RULES[k].mark); }).join('; ') + '. ' + esc(MK_NO_MARK) + '. Chi tiết đã doa / lắp đồng bộ: không đổi chéo giữa các bộ.<br>'
+    + '2. Biên bản kết quả: mỗi mã 1 dòng, số đo THẬT — ' + kinds.map(function(k){ return (kinds.length > 1 ? esc(kn(k)) + ': ' : '') + esc(MK_RULES[k].rep); }).join('; ') + '. Ô vàng ' + esc(ncc) + ' điền, ký; gửi kèm khi giao hàng (hoặc ảnh qua Zalo trước). <i>One line per ID, real values; yellow cells by supplier.</i><br>'
+    + '3. Không đạt: ghi "Không đạt" + số đo thật, báo DHP TRƯỚC khi giao; không sửa số, không đổi chi tiết giữa các mã. <i>Report NG with real values before delivery.</i><br>'
+    + '4. Hàng về: DHP đối chiếu mã trên hàng ↔ biên bản ↔ phiếu trước khi nhập kho / lắp; thiếu biên bản hoặc sai mã thì chưa nhận. <i>Missing report or wrong ID: not accepted.</i><br>'
+    + '<span style="color:#5A6675">Giá trị yêu cầu (cấp, dung sai, độ cứng…) lấy theo bản vẽ và phiếu, không tự đặt.</span></div>'
     + '<div class="sign sign4" style="margin-top:3mm"><div><b>Người lập</b><div class="line" style="margin-top:30px">(Điều phối DHP)</div></div><div><b>Duyệt</b><div class="line" style="margin-top:30px">(Quản lý / TPKT)</div></div>'
-    + '<div><b>Nhà cung cấp</b><div class="line" style="margin-top:30px">(' + esc(ncc) + ' lập report)</div></div><div><b>Người kiểm nhận</b><div class="line" style="margin-top:30px">(QC DHP)</div></div></div>';
+    + '<div><b>Nhà cung cấp ký</b><div class="line" style="margin-top:30px">(' + esc(ncc) + ')</div></div><div><b>DHP ký nhận</b><div class="line" style="margin-top:30px">(QC DHP)</div></div></div>';
   return h;
 }
 /* form: danh sách chi tiết để ra mã (trống = 1 dòng theo tên hàng + SL đơn) */
 function _mkListEditorHtml(i, s, o){
   const it = _outItOf(s), list = (s.mkList && s.mkList.length) ? s.mkList : [];
   const inp = function(v, ph, on, w){ return '<input style="font-size:11px;min-width:0' + (w ? ';width:' + w : '') + '" value="' + esc(v || '') + '" placeholder="' + esc(ph) + '" oninput="' + on + '">'; };
-  let h = '<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #a5f3fc"><div style="font-size:11px;font-weight:700;color:#0e7490">🏷 Bảng mã đánh dấu chi tiết + báo cáo (DHP-MK-' + esc(o.code || '') + ') <span style="font-weight:400;color:#64748b">— in kèm phiếu; NCC đánh dấu mã lên hàng, báo cáo theo mã. Trống = 1 dòng theo tên hàng + SL đơn</span></div>'
-    + '<div style="display:grid;grid-template-columns:1fr 92px 70px 22px;gap:4px;margin-top:4px;font-size:10.5px;color:#0e7490;font-weight:700"><span>Chi tiết (tên ghi trên phiếu)</span><span>Chữ CT (A, B…)</span><span>Số bộ / SL</span><span></span></div>';
+  let h = '<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #a5f3fc"><div style="font-size:11px;font-weight:700;color:#0e7490">🏷 Bảng mã đánh dấu chi tiết + biên bản (' + esc(mkDocNo(o, _mkKind(s), s)) + ') <span style="font-weight:400;color:#64748b">— in kèm phiếu (STD mục 11); DHP ghi mã lên hàng, NCC báo kết quả theo mã. Trống = 1 dòng theo tên hàng + SL đơn</span></div>'
+    + '<div style="display:grid;grid-template-columns:1fr 70px 64px 64px 52px 22px;gap:4px;margin-top:4px;font-size:10.5px;color:#0e7490;font-weight:700"><span>Chi tiết (tên ghi trên phiếu)</span><span>Chữ CT</span><span>Số bộ</span><span>Từ bộ số</span><span>SL / mã</span><span></span></div>';
   (list.length ? list : [{}]).forEach(function(L, ri){
     const on = function(k){ return 'mkListUpd(' + i + ',' + ri + ',\'' + k + '\',this.value)'; };
-    h += '<div style="display:grid;grid-template-columns:1fr 92px 70px 22px;gap:4px;margin-top:3px">'
-      + inp(L.name, 'Hub 1b (lỗ kẹp) · đĩa phanh Ø450×20…', on('name')) + inp(L.part, 'A = CT1', on('part')) + inp(L.qty, '1', on('qty'))
+    h += '<div style="display:grid;grid-template-columns:1fr 70px 64px 64px 52px 22px;gap:4px;margin-top:3px">'
+      + inp(L.name, 'Hub 1b (lỗ kẹp) · đĩa phanh Ø450×20…', on('name')) + inp(L.part, 'A = CT1', on('part')) + inp(L.qty, '1', on('qty')) + inp(L.from, '1', on('from')) + inp(L.pcs, '1', on('pcs'))
       + '<a onclick="mkListRm(' + i + ',' + ri + ')" style="color:var(--st-late);cursor:pointer;font-weight:800;text-align:center;align-self:center" title="Xoá dòng">✕</a></div>';
   });
   h += '<div style="margin-top:4px;display:flex;gap:12px;flex-wrap:wrap;align-items:center"><a onclick="mkListAdd(' + i + ')" style="cursor:pointer;font-size:11px;font-weight:700;color:#0e7490">＋ Thêm chi tiết</a>'

@@ -2821,8 +2821,8 @@ function ordIdBand(o, opt){
   const miss=need?'<i class="miss">chưa có — hỏi điều phối</i>':'<i>— (đơn nội bộ)</i>';
   return `<div class="idband${opt.noReport?' nr':''}">
     <div><span>Mã đơn</span><b>${esc(o.code||'—')}</b></div>
-    <div><span>Mã báo giá</span><b>${q?esc(q):miss}</b></div>
-    <div><span>Mã đơn hàng KH / PO</span><b>${p?esc(p):miss}</b></div>
+    ${opt.out?'':`<div><span>Mã báo giá</span><b>${q?esc(q):miss}</b></div>
+    <div><span>Mã đơn hàng KH / PO</span><b>${p?esc(p):miss}</b></div>`}
     ${opt.noReport?'':`<div class="rk"><span>Báo cáo Zalo ghi</span><b>#${esc(ordReportKey(o))}</b><small>+ công đoạn + số lượng</small></div>`}
   </div>`;
 }
@@ -8136,7 +8136,7 @@ function outMsgDefaults(rec){
   (o.stages || []).forEach(function(s){ if(s && ids.indexOf(s.id) >= 0) sts.push(s); });
   (o.items || []).forEach(function(it){ (it && it.stages || []).forEach(function(s){ if(s && ids.indexOf(s.id) >= 0) sts.push(s); }); });
   if(!sts.length && rec.partner){ const k = _outNorm(rec.partner); (o.stages || []).forEach(function(s){ if(s && s.status !== 'done' && _outNorm(outQuick(s)) === k) sts.push(s); }); }
-  if(sts.length) d.job = sts.map(function(s){ return ((s.code || '') + ' ' + (s.name || '')).trim() + (s.note ? ': ' + truncate(String(s.note).replace(/\s+/g, ' '), 140) : ''); }).join('\n');
+  if(sts.length) d.job = sts.map(function(s){ return ((s.code || '') + ' ' + (s.name || '')).trim() + (_ot(s.outNote) ? ': ' + truncate(String(s.outNote).replace(/\s+/g, ' '), 160) : ''); }).join('\n');
   if(o.qty != null && o.qty !== '') d.qty = o.qty + ' ' + (o.unit || '');
   const dw = (o.attachments || []).filter(function(a){ return a && (a.label || '').trim(); }).map(function(a){ return a.label.trim(); });
   if(dw.length) d.dwg = dw.join('; ');
@@ -8184,7 +8184,7 @@ function outZaloText(r){
   L.push('🚚 Gửi hàng: ' + (OUT_SHIP_LBL[r.ship] || '') + (r.shipInfo ? ' — ' + r.shipInfo : '') + ' · ngày gửi ' + dl(r.sentDate));
   L.push('⏰ Hẹn trả: ' + dl(r.committedReturnDate));
   L.push('❓ Chỗ nào chưa rõ anh/chị nhắn lại trước khi gia công giúp DHP. Cảm ơn!');
-  return L.join('\n');
+  return outRedactText(L.join('\n'), o, r.partner);
 }
 function _outMsgFormRec(){
   return Object.assign({
@@ -13155,6 +13155,8 @@ function outStageBlockHtml(i){
       + '</div>';
     h += (t.cols ? _outReqEditorHtml(i, s, t, o) + (tk === 'bal' ? _balListEditorHtml(i, s, o) : '')
       : '<div class="small muted" style="margin-top:4px">Ghi kích thước cần gia công + dung sai ở bảng 📐 bên dưới — in lên phiếu gửi NCC.</div>');
+    h += '<label class="small" style="display:block;margin-top:6px;color:#0e7490;font-weight:700">📝 Yêu cầu kỹ thuật gửi NCC <span style="font-weight:400;color:#b45309">(in lên phiếu — KHÔNG ghi tên khách hàng, PO, giá)</span>'
+      + '<textarea rows="2" style="width:100%;font-size:11.5px;margin-top:2px" placeholder="VD: phay 2 hốc đối xứng 90°, dài 24 từ mặt ngoài, đáy Ø40.3 · nhuộm đen toàn bộ, che ren M8 · làm theo bản vẽ kèm" oninput="outSetNote(' + i + ',this.value)">' + esc(s.outNote || '') + '</textarea></label>';
     h += '<div class="small" style="margin-top:3px;color:#0e7490">⏱ Gia công ngoài <b>không cần khai giờ / người làm</b> (NCC tự lo) — chỉ cần ngày <b>gửi → nhận về</b> ở trên; app tính tiến độ & cổng "Đang gia công" theo ngày đó.</div>';
     h += _outImgsEditorHtml(i, s);
     return h + '</div>';
@@ -13246,6 +13248,85 @@ function outToInhouse(i){
   if(st && st.type === 'outsource') s.assignee = '';
   s.location = 'CK368';
   renderStagesEditor();
+}
+function outSetNote(i, v){ const s = (editingStages || [])[i]; if(s) s.outNote = v; }
+/* 21-12-2026 (Kiet): "gia công ngoài phải chuẩn bị phiếu, nếu có bản vẽ phải đính kèm và yêu cầu kỹ thuật, đặc biệt không để tên KH
+   vào trong phiếu tránh đơn vị gia công ngoài biết KH là ai". Phiếu + tin Zalo gửi NCC: chỉ mã đơn DHP; tên khách (danh bạ khách + đơn),
+   mã báo giá, PO khách bị che "•••"; ghi chú nội bộ công đoạn không in. */
+function _redNorm(str){
+  let n = '';
+  for(let i = 0; i < str.length; i++){
+    const c = str[i];
+    let d = (c === 'đ' || c === 'Đ') ? 'd' : c.normalize('NFD').charAt(0).toLowerCase();
+    n += /[a-z0-9]/.test(d) ? d : ' ';
+  }
+  return n;   // cùng độ dài với str (str đã NFC) → vị trí khớp 1–1
+}
+const _RED_LEGAL = ['cong ty','cty','tnhh','co phan','cp','mot thanh vien','mtv','trach nhiem huu han','tap doan','chi nhanh','nha may','ltd','limited','co','jsc','corp','corporation','company','inc','group'];
+const _RED_COMMON = ['viet','nam','vietnam','viet nam','steel','thep','ton','khi','co khi','ky thuat','cong nghiep','thuong mai','dich vu','san xuat','xay dung','dau tu','phat trien','engineering','technology','industrial','industry','trading','service','global','asia','international','dong','hoa','phat','dai hong phat','dhp','ck368'];
+function _redCore(name){
+  let n = ' ' + _redNorm(String(name || '').normalize('NFC')).replace(/\s+/g, ' ') + ' ';
+  _RED_LEGAL.forEach(function(w){ n = n.split(' ' + w + ' ').join(' '); });
+  return n.replace(/\s+/g, ' ').trim();
+}
+function _outRedPhrases(o, supplier){
+  const keep = ['dai hong phat', 'ck368'];   // tên NCC / đối tác / DHP không bị che
+  [supplier].concat((DATA.partners || []).map(function(x){ return x && x.name; }), (DATA.staff || []).filter(function(x){ return x && x.type === 'outsource'; }).map(function(x){ return x.name; }))
+    .forEach(function(x){ const c = _redCore(x); if(c) keep.push(c); });
+  const out = [], seen = {};
+  const add = function(ph){
+    ph = String(ph || '').replace(/\s+/g, ' ').trim();
+    if(!ph || seen[ph] || _RED_COMMON.indexOf(ph) >= 0) return;
+    const toks = ph.split(' ');
+    if(toks.length === 1 ? (ph.length < 4 || /^\d+$/.test(ph)) : ph.length < 6) return;
+    if(keep.some(function(k){ return k === ph || k.indexOf(ph) >= 0 || ph.indexOf(k) >= 0; })) return;
+    seen[ph] = 1; out.push(ph);
+  };
+  const fromName = function(name){
+    if(!name) return;
+    add(_redCore(name));
+    String(name).replace(/\(([^)]{3,40})\)/g, function(m, x){ add(_redCore(x)); return m; });   // tên viết tắt trong ngoặc: (VISSAN)
+  };
+  if(o){ fromName(o.company); [o.poNo, o.quoteNo].forEach(function(x){ if(_ot(x)) add(_redNorm(_ot(x).normalize('NFC')).replace(/\s+/g, ' ').trim()); }); }
+  (DATA.customers || []).forEach(function(c){ if(c){ fromName(c.name); if(_ot(c.shortName)) fromName(c.shortName); } });
+  out.sort(function(a, b){ return b.length - a.length; });
+  return out;
+}
+function _redRegex(ph){ return new RegExp('(?<![a-z0-9])' + ph.split(' ').map(function(t){ return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join(' +') + '(?![a-z0-9])', 'g'); }
+function outRedactText(str, o, supplier, _phr){
+  str = String(str == null ? '' : str).normalize('NFC');
+  if(!str.trim()) return str;
+  const phr = _phr || _outRedPhrases(o, supplier);
+  const n = _redNorm(str), cut = [];
+  phr.forEach(function(ph){ const re = _redRegex(ph); let m; while((m = re.exec(n))){ cut.push([m.index, m.index + m[0].length]); } });
+  n.replace(/bgdhp ?\d{4} \d{3,6}/g, function(m, i){ cut.push([i, i + m.length]); return m; });   // mã báo giá DHP (dẫn tới mail có tên khách)
+  if(!cut.length) return str;
+  cut.sort(function(a, b){ return a[0] - b[0]; });
+  let r = '', at = 0;
+  cut.forEach(function(c){ if(c[0] < at) { at = Math.max(at, c[1]); return; } r += str.slice(at, c[0]) + '•••'; at = c[1]; });
+  return r + str.slice(at);
+}
+function outRedactHtml(html, o, supplier){
+  try{
+    const phr = _outRedPhrases(o, supplier);
+    const tpl = document.createElement('template'); tpl.innerHTML = html;
+    const w = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT, null);
+    const nodes = []; let nd; while((nd = w.nextNode())) nodes.push(nd);
+    nodes.forEach(function(t){ const pn = t.parentNode && t.parentNode.nodeName; if(pn === 'STYLE' || pn === 'SCRIPT') return; const v = outRedactText(t.nodeValue, o, supplier, phr); if(v !== t.nodeValue) t.nodeValue = v; });
+    tpl.content.querySelectorAll('img[alt],figcaption').forEach(function(e){ if(e.alt) e.alt = outRedactText(e.alt, o, supplier, phr); });
+    return tpl.innerHTML;
+  }catch(e){ console.error('[dhp] che tên khách', e); return html; }
+}
+function _outDocHints(gs){
+  const h = [];
+  (gs || []).forEach(function(g){ g.rows.forEach(function(r){
+    const s = r.s, tk = outTypeOf(s), lab = ((s.code || '') + ' ' + (s.name || '')).trim() + (g.supplier ? ' → ' + g.supplier : '');
+    if((tk === 'mach' || tk === 'heat' || tk === 'weld') && !(s.outImgs || []).some(function(m){ return m && m.id; }))
+      h.push(lab + ': chưa kèm ảnh bản vẽ — có bản vẽ thì dán bản NỘI BỘ DHP (bỏ khung tên / logo khách).');
+    if(!_ot(s.outNote) && !_outRowsOf(s).length && !(s.checks || []).some(function(c){ return c && (_ot(c.param) || _ot(c.spec)); }))
+      h.push(lab + ': chưa ghi yêu cầu kỹ thuật gửi NCC.');
+  }); });
+  return h;
 }
 function outExportFromForm(i){
   const s = (editingStages || [])[i]; if(!s) return;
@@ -13440,7 +13521,8 @@ function _outStageSecHtml(o, r, imgMap, tt){
   const ck = (s.checks || []).filter(function(c){ return c && (_ot(c.param) || _ot(c.spec)); });
   let h = '<h2>' + t.ic + ' Công đoạn ' + esc(s.code || '') + ' — ' + esc(s.name || '') + ' <span style="font-weight:400">· ' + esc(t.n)
     + (r.it ? ' · chi tiết: ' + esc(r.it.name || '') : '') + '</span></h2>';
-  if(s.note) h += '<div style="font-size:11.5px;margin:-2px 0 3px">' + esc(s.note) + '</div>';
+  // 21-12-2026 (Kiet): ghi chú công đoạn là NỘI BỘ (tên khách, PO, giá, điều phối) → không in; chỉ in "Yêu cầu kỹ thuật gửi NCC"
+  if(_ot(s.outNote)) h += '<div style="font-size:11.5px;margin:-2px 0 3px"><b>Yêu cầu kỹ thuật:</b> ' + esc(_ot(s.outNote)).replace(/\n/g, '<br>') + '</div>';
   if(r.warn) h += '<div style="font-size:11px;color:#b91c1c;margin:-2px 0 3px">⚠ ' + esc(r.warn) + '</div>';
   if(!t.cols) h += _outMachTable(ck.length ? ck : [{}, {}], tt);
   else {
@@ -13483,7 +13565,7 @@ function outsourceSheetHtml(o, g, imgMap){
     <h1 style="text-align:center;margin-top:8px;margin-bottom:0">Phiếu gia công ngoài</h1>
     <div style="text-align:center;margin-bottom:1mm;font-size:11px;color:#8A93A0;font-style:italic;letter-spacing:.3px">Outsource work order — ${esc(tnames)}</div>
     <div style="text-align:center;margin-bottom:3mm;font-size:12px;color:#5A6675">Số phiếu: <b style="color:#173E7C">${esc(no)}</b> &nbsp;·&nbsp; Ngày lập: ${fmtDate(todayStr())}</div>
-    ${ordIdBand(o)}${impBannerHtml(o)}
+    ${ordIdBand(o, { out:true })}${impBannerHtml(o)}
     <table>
       <tr><th style="width:118px">Nhà cung cấp</th><td colspan="3">${supCell}</td></tr>
       <tr><th>Mã đơn DHP</th><td>${esc(o.code || '')}</td><th style="width:118px">Số lượng</th><td>${qty}</td></tr>
@@ -13505,6 +13587,8 @@ function outsourceSheetHtml(o, g, imgMap){
       <div><b>Người kiểm nhận</b><div class="line">(QC)</div></div></div>`
     + g.rows.filter(function(r){ return outTypeOf(r.s) === 'bal' && _outRowsOf(r.s).length; }).map(function(r){ return _outBalAnnexHtml(o, r, no, g.supplier); }).join('');
 }
+const _outSheetHtmlRaw = outsourceSheetHtml;
+outsourceSheetHtml = function(o, g, imgMap){ return outRedactHtml(_outSheetHtmlRaw(o, g, imgMap), o, g && g.supplier); };
 function outsourceSheetsHtml(o, opts, imgMap){
   const gs = outsourceGroups(o, opts || { ready:true });
   return gs.map(function(g){ return outsourceSheetHtml(o, g, imgMap); }).join('');
@@ -13539,6 +13623,8 @@ function exportOutsourceDoc(id, stage){
   } else printDoc(title, body({}));
   outTrackAfterPrint(o, false, opts);
   if(miss.length) setTimeout(function(){ outToast('⚠ Chưa xuất (còn thiếu thông tin):<br>' + esc(_outMissTxt(miss)).replace(/\n/g, '<br>')); }, 2500);
+  const hint = _outDocHints(gs);
+  if(hint.length) setTimeout(function(){ outToast('📎 Kiểm trước khi gửi NCC:<br>' + hint.map(esc).join('<br>')); }, miss.length ? 6000 : 1500);
 }
 function printOutsourceRequests(id){ return exportOutsourceDoc(id); }   // tên cũ
 function outsourceBtnHtml(o){

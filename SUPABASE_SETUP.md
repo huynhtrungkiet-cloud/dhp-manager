@@ -96,3 +96,16 @@ end $$;
 
 ## Bảo mật
 anon key nằm trong app (giống URL Apps Script trước đây) — đủ cho công cụ nội bộ + có lớp mật khẩu đăng nhập. Khi cần chặt hơn (mỗi người 1 tài khoản), nâng lên **Supabase Auth** sau.
+
+---
+
+## 🔔 Thông báo đẩy về điện thoại (21-12-2026)
+
+App điện thoại nhận thông báo: **6h30 sáng T2–T7** mỗi người nhận việc của mình + hàng giao; **đơn xong / đã giao / đổi hẹn giao / báo lỗi** báo ngay cho mọi máy.
+
+Cài 1 lần trên Supabase:
+1. **SQL Editor** → dán file `supabase_push_2026-12-21.sql`, thay `<PROJECT_URL>` (dòng cuối) bằng Project URL → **Run**.
+2. **Edge Functions → Deploy a new function → Via Editor**, tên `push`, dán `supabase/functions/push/index.ts` → Deploy. Vào function → **Details** → tắt **Verify JWT** (giống `kho-mail`).
+3. **Edge Functions → Secrets**: thêm `VAPID_PUBLIC_KEY` (bằng `PUSH_VAPID_PUBLIC` trong index.html), `VAPID_PRIVATE_KEY` (khóa bí mật đi cặp — không để trong repo), `VAPID_SUBJECT` = `mailto:tech.manager@dhp-corp.com.vn`.
+
+Trên điện thoại: mục **👤 Tôi → 🔔 Bật thông báo**. iPhone phải "Thêm vào MH chính" trước (iOS 16.4+), mở app từ biểu tượng rồi mới bật.

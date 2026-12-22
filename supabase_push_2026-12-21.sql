@@ -28,6 +28,9 @@ create table if not exists push_conf (
 );
 alter table push_conf enable row level security;
 revoke all on push_conf from anon, authenticated;
+-- Tin tự động gửi ai (22-12-2026, Kiet: "khoan phần tự động, chỉ cảnh báo mình"). Mở lại cho mọi người:
+--   update push_conf set v = '{"mode":"all"}' where k = 'auto';
+insert into push_conf(k, v) values ('auto', '{"mode":"only","names":["HT Kiệt"]}') on conflict (k) do nothing;
 
 create or replace function push_subscribe(p_sub jsonb, p_staff_id text, p_staff_name text, p_role text, p_ua text)
 returns jsonb language plpgsql security definer set search_path = public as $$

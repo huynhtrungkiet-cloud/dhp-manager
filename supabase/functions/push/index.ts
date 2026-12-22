@@ -93,6 +93,7 @@ Deno.serve(async (req) => {
   if (action === "digest") {
     const day = vnDay();
     if (vnNow().getUTCDay() === 0) return json({ ok: true, skipped: "Chủ nhật" });
+    if (vnNow().getUTCHours() < 6) return json({ ok: true, skipped: "chưa tới 6h sáng" });   // gọi sớm không được chiếm lượt của bản tin 6h30
     const claim = await logSend({ kind: "digest", tag: "digest-" + day, title: "", body: "", sent: 0, failed: 0 });
     if (!claim.ok) return json({ ok: true, skipped: "đã gửi hôm nay", day });
     const d = await db(`push_digest?select=data&day=eq.${day}`);

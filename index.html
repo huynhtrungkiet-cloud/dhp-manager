@@ -12,6 +12,19 @@
    Máy nào iOS bỏ mất phần sau # thì còn nút "Dán mã cài" ở màn hình mật khẩu. */
 window.dhpIsIOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 window.dhpIsApp=(function(){ try{ return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches; }catch(e){ return false; } })();
+/* 22-12-2026: mở từ trình duyệt bên trong Zalo / Facebook → không cài ra màn hình chính được, phải chuyển sang Safari / Chrome */
+window.dhpInApp=/zalo/i.test(navigator.userAgent||'')?'Zalo':(/FBAN|FBAV|Messenger|Instagram/i.test(navigator.userAgent||'')?'Facebook':'');
+/* Điện thoại đang bật "Trang web cho máy tính" (Desktop site): trình duyệt vẽ trang rộng ~980px → chữ nhỏ xíu.
+   Trả về hệ số phóng to (vd 2,4) để bản điện thoại hiện đúng cỡ; 0 = không phải trường hợp này. */
+window.dhpDeskScale=function(){
+  try{
+    if(!matchMedia('(pointer: coarse)').matches || innerWidth<=760) return 0;
+    var sw=Math.min(screen.width,screen.height);
+    if(sw>600){ if(Math.max(innerWidth,innerHeight)/Math.min(innerWidth,innerHeight)<1.7 || innerHeight<innerWidth) return 0; sw=412; }   // máy báo sai cỡ màn: dựa vào dáng màn cao của điện thoại
+    if(innerWidth>innerHeight) sw=Math.max(screen.width,screen.height)>600&&sw<=600?Math.max(screen.width,screen.height):sw;   // cầm ngang
+    var z=innerWidth/sw; return z>1.15?Math.round(z*100)/100:0;
+  }catch(e){ return 0; }
+};
 if(dhpIsIOS && !dhpIsApp && /[#&]setup=/.test(location.hash||'')) document.querySelector('link[rel="manifest"]').setAttribute('href','manifest-ios.json');
 </script>
 <meta name="theme-color" content="#C8102E">
@@ -265,6 +278,8 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
     </label>
     <button id="gatePaste" onclick="dhpPasteSetup()" style="display:none;width:100%;margin-top:12px;padding:11px;border:1px solid #C8102E;border-radius:9px;background:#fff;color:#C8102E;font-weight:700;font-size:14px">📋 Dán mã cài (đã chép ở Safari)</button>
     <script>if(window.dhpIsIOS || window.dhpIsApp) document.getElementById('gatePaste').style.display='';</script>
+    <div id="gateHint" style="display:none;margin-top:12px;padding:10px 12px;border-radius:9px;background:#eff6ff;color:#1e3a8a;font-size:12.5px;line-height:1.5;text-align:left"><b>Lần đầu mở trên điện thoại? Không cần mật khẩu.</b><br>Trên laptop, mở DHP Manager → bấm <b>📱 Điện thoại</b> ở đầu trang → dùng Camera điện thoại quét mã QR.</div>
+    <script>try{ if(matchMedia('(pointer: coarse)').matches) document.getElementById('gateHint').style.display=''; }catch(e){}</script>
     <p style="margin:10px 0 0;font-size:11px;color:#9ca3af">Mật khẩu được cấp riêng theo vai trò. Chưa có? Liên hệ quản lý.</p>
   </div>
   <p style="color:rgba(255,255,255,.7);font-size:11px;margin-top:18px">Chỉ dành cho nội bộ Đại Hồng Phát</p>
@@ -353,7 +368,7 @@ window.roleFromPass = function(v){
 (function(){
   var h=location.hash||'', m=h.match(/[#&]setup=([A-Za-z0-9_\-]+)/);
   if(!m) return;
-  var keep=window.dhpIsIOS && !window.dhpIsApp;   // Safari iPhone: giữ mã trên địa chỉ để "Thêm vào MH chính"
+  var keep=(window.dhpIsIOS && !window.dhpIsApp) || !!window.dhpInApp;   // Safari iPhone: giữ mã trên địa chỉ để "Thêm vào MH chính"; trong Zalo: giữ để "Mở bằng trình duyệt" còn mã
   if(keep) window._dhpIosCode=m[1];
   var strip=function(){ if(keep) return; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){ location.hash=''; } };
   // icon iPhone mở lại bằng đúng link có mã → đã cài rồi thì thôi, không đè tên / quyền người dùng đã đổi sau đó
@@ -471,6 +486,12 @@ function gateCheck(){
   .m-feed{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:7px;font-size:13.5px}
   .m-feed.new{border-left:4px solid #EF4444}
   .m-feed .w{font-size:12px;color:#64748b}
+  html.m-desk #mApp{min-height:0}
+  html.m-desk .m-top .t2{max-width:100%}
+  html.m-desk .m-sheet{max-height:calc(92vh / var(--mz,1))}
+  html.m-desk .modal, html.m-desk .modal.wide{max-width:100%!important;width:100%!important;min-height:0}
+  .m-steps{margin:8px 0 0;padding-left:20px;font-size:14px;line-height:1.6;color:#334155}
+  .m-steps li{margin-bottom:4px}
   .m-search{width:100%;font-size:16px;padding:11px 13px;border:1.5px solid #cbd5e1;border-radius:12px;margin:4px 0 8px}
 </style>
 <div id="mApp"></div>
@@ -505,17 +526,22 @@ function mOn(){
   if(mIsPC()) return mSs('dhp_ui_tab')==='m';
   const p=mLs('dhp_ui');
   if(p==='m') return true; if(p==='full') return false;
-  try{ return window.matchMedia('(max-width: 760px)').matches; }catch(e){ return false; }
+  try{ return window.matchMedia('(max-width: 760px)').matches || dhpDeskScale()>0; }catch(e){ return false; }
 }
-document.documentElement.classList.toggle('m-on', mOn());
+function mFit(){   // điện thoại bật "Trang web cho máy tính" → phóng bản điện thoại về đúng cỡ
+  const h=document.documentElement, z=mOn() ? dhpDeskScale() : 0;
+  h.classList.toggle('m-desk', z>0); h.style.zoom=z>0 ? String(z) : ''; h.style.setProperty('--mz', String(z||1));
+}
+document.documentElement.classList.toggle('m-on', mOn()); mFit();
 function mSetUi(v){ mUiSave(v); mApplyMode(); }
 function mApplyMode(){
   const on=mOn();
-  document.documentElement.classList.toggle('m-on', on);
+  document.documentElement.classList.toggle('m-on', on); mFit();
   try{ window.scrollTo(0,0); }catch(e){}
   try{ renderAll(); }catch(e){ console.error(e); }
 }
 try{ window.matchMedia('(max-width: 760px)').addEventListener('change', function(){ if(!mLs('dhp_ui')) mApplyMode(); }); }catch(e){}
+try{ window.matchMedia('(orientation: portrait)').addEventListener('change', function(){ setTimeout(mFit, 250); }); }catch(e){}
 
 /* ---------- người dùng của máy này ---------- */
 function mMe(){
@@ -569,8 +595,10 @@ function renderMobile(){
   const me=mMeStaff(); const role=(ROLE_INFO[getRole()]||ROLE_INFO.viewer);
   const nNew=mNewsUnseen();
   let body='';
+  const noData=!supaConfigured() && !mIsPC();   // chưa nối kho chung → nói rõ, không hiện "0 việc" như thể xưởng trống
   try{
-    if(M.tab==='jobs') body=mJobsHtml();
+    if(noData && M.tab!=='me') body='';
+    else if(M.tab==='jobs') body=mJobsHtml();
     else if(M.tab==='deliver') body=mDeliverHtml();
     else if(M.tab==='orders') body=mOrdersHtml();
     else if(M.tab==='news') body=mNewsHtml();
@@ -579,7 +607,7 @@ function renderMobile(){
   el.innerHTML='<div class="m-top"><div class="m-logo">DHP</div><div style="min-width:0"><div class="t1">DHP Manager</div><div class="t2">'
     +(me?'👤 '+esc(me.name):(mLs('dhp_actor_name')?'👤 '+esc(mLs('dhp_actor_name')):'Chưa chọn "Tôi là ai"'))+' · '+esc(role.badge)+'</div></div>'
     +(mIsPC()?'<button class="m-sync" style="margin-right:8px;background:#C8102E" onclick="mSetUi(\'full\')">🖥 Về bản đầy đủ</button><button class="m-sync" style="margin-left:0"':'<button class="m-sync"')+' onclick="mSyncNow()" title="Tải dữ liệu mới nhất">'+mSyncTxt()+'</button></div>'
-    +'<div class="m-body">'+mIosCard()+body+'</div>'
+    +'<div class="m-body">'+(noData ? mNoDataCard() : mIosCard())+body+'</div>'
     +'<div class="m-nav">'+M_TABS.map(function(t){ return '<button class="'+(M.tab===t.k?'on':'')+'" onclick="mGo(\''+t.k+'\')"><span class="i">'+t.i+'</span>'+t.t+(t.k==='news'&&nNew?'<span class="m-badge">'+(nNew>99?'99+':nNew)+'</span>':'')+'</button>'; }).join('')+'</div>';
   try{ if(navigator.setAppBadge){ if(nNew) navigator.setAppBadge(nNew); else navigator.clearAppBadge(); } }catch(e){}
 }
@@ -884,8 +912,18 @@ let mInstallEvt=null;
 window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); mInstallEvt=e; if(mOn() && M.tab==='me') renderMobile(); });
 function mInstall(){ if(!mInstallEvt) return; mInstallEvt.prompt(); mInstallEvt.userChoice.then(function(){ mInstallEvt=null; renderMobile(); }); }
 /* iPhone, đang ở Safari sau khi quét mã: còn phải đưa ra màn hình chính (chỉ app trên icon mới nhận thông báo) */
+function mNoDataCard(){
+  return '<div class="m-card" style="border-left-color:#C8102E;margin-top:12px"><b style="font-size:16px">⚠ Điện thoại này chưa nối dữ liệu xưởng</b>'
+    +'<div class="m-sub" style="margin-top:4px">Vì vậy chưa thấy đơn và việc. Chỉ cần làm 1 lần:</div>'
+    +'<ol class="m-steps"><li>Trên laptop: mở <b>DHP Manager</b> → bấm <b>📱 Điện thoại</b> ở đầu trang.</li><li>Mở <b>Camera</b> của điện thoại, đưa vào mã QR trên màn hình, bấm vào link hiện ra.</li></ol>'
+    +'<div class="m-sub">iPhone đã chép mã ở Safari rồi thì bấm nút này:</div>'
+    +'<div class="m-row"><button class="m-btn go sm" onclick="dhpPasteSetup()">📋 Dán mã cài</button></div></div>';
+}
 function mIosCard(){
   if(!window._dhpIosCode) return '';
+  if(window.dhpInApp) return '<div class="m-card" style="border-left-color:#C8102E;margin-top:8px"><b>⚠ Đang mở bên trong '+dhpInApp+', chưa cài được thành app</b>'
+    +'<ol class="m-steps"><li>Bấm nút <b>⋯</b> hoặc <b>⋮</b> ở góc màn hình.</li><li>Chọn <b>Mở bằng trình duyệt</b> ('+(dhpIsIOS?'Safari':'Chrome')+').</li></ol>'
+    +'<div class="m-sub">Không thấy nút đó: thoát ra, quét lại mã bằng app <b>Camera</b> của máy.</div></div>';
   return '<div class="m-card" style="border-left-color:#C8102E;margin-top:8px"><b>📲 Còn 3 bước để thành app iPhone</b>'
     +'<div class="m-sub" style="margin-top:6px;line-height:1.7">1. Bấm nút <b>📋 Chép mã cài</b> dưới đây.<br>2. Bấm nút <b>Chia sẻ</b> của Safari (ô vuông mũi tên lên) → <b>Thêm vào MH chính</b>.<br>3. Mở icon <b>DHP Manager</b>. Nếu app hỏi mật khẩu thì bấm <b>📋 Dán mã cài</b>.</div>'
     +'<div class="m-row"><button class="m-btn go sm" onclick="mIosCopy()">📋 Chép mã cài</button></div></div>';
@@ -938,12 +976,15 @@ function mLoadQrLib(cb){
   const sc=document.createElement('script'); sc.src='qrcode.js'; sc.onload=function(){ cb(); }; sc.onerror=function(){ alert('Không tải được thư viện mã QR (qrcode.js).'); };
   document.head.appendChild(sc);
 }
+function mPhoneBtn(){   // nút 📱 đầu trang: máy tính → mã QR đưa app sang điện thoại; điện thoại → về bản điện thoại
+  if(mIsPC() && canEdit() && supaConfigured()) mQrOpen(); else mSetUi('m');
+}
 function mQrOpen(){
   if(!requireEdit()) return;
   if(!supaConfigured()){ alert('Máy này chưa nối Supabase — không có gì để cài cho máy khác.'); return; }
   let d=document.getElementById('modalMQr');
   if(!d){ d=document.createElement('div'); d.className='modal-bg'; d.id='modalMQr'; d.innerHTML='<div class="modal" style="max-width:520px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">📲 Mã QR cài app điện thoại</h3><button class="ghost sm" onclick="closeModal(\'modalMQr\')">Đóng ✕</button></div><div id="mQrBody" style="margin-top:10px"></div></div>'; document.body.appendChild(d); }
-  M.qr=M.qr||{role:'worker', s:''};
+  M.qr=M.qr||(currentActor()==='HT Kiệt' ? {role:'editor', s:'@HT Kiệt'} : {role:'worker', s:''});
   mQrRender(); openModal('modalMQr');
 }
 function mQrRender(){
@@ -951,15 +992,18 @@ function mQrRender(){
   const Q=M.qr; const ppl=mPeople();
   el.innerHTML='<div class="row2"><div class="field"><label>Người dùng máy</label><select onchange="M.qr.s=this.value;if(this.value.charAt(0)===\'@\')M.qr.role=\'editor\';mQrRender()"><option value="">— người khác (Sale, kho, văn phòng) —</option><option value="@HT Kiệt" '+(Q.s==='@HT Kiệt'?'selected':'')+'>HT Kiệt (nhận cảnh báo tự động)</option>'+ppl.map(function(s){ return '<option value="'+esc(s.id)+'" '+(Q.s===s.id?'selected':'')+'>'+esc(s.name)+'</option>'; }).join('')+'</select></div>'
     +'<div class="field"><label>Quyền</label><select onchange="M.qr.role=this.value;mQrRender()">'+[['worker','👷 Thợ — báo bắt đầu / xong, số đo'],['viewer','👁 Chỉ xem — Sale, kho'],['editor','🛠 Điều phối — sửa đơn']].map(function(x){ return '<option value="'+x[0]+'" '+(Q.role===x[0]?'selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div></div>'
+    +'<div style="text-align:center;font-weight:700;font-size:15px;margin:4px 0">Mã dành cho: <span style="color:#C8102E">'+esc(Q.s.charAt(0)==='@' ? Q.s.slice(1) : ((ppl.find(function(x){ return x.id===Q.s; })||{}).name||'người khác'))+'</span> · '+esc((ROLE_INFO[Q.role]||ROLE_INFO.viewer).badge)+'</div>'
     +'<div id="mQrImg" style="text-align:center;margin:6px 0"><span class="muted small">Đang tạo mã…</span></div>'
     +'<p class="small" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;color:#991b1b;margin:8px 0">🔐 Mã này chứa khóa vào dữ liệu chung. Cho người trong xưởng <b>quét tại chỗ</b> bằng camera điện thoại. <b>Không chụp gửi nhóm Zalo, không gửi người ngoài.</b> Lộ mã thì đổi khóa Supabase.</p>'
-    +'<p class="small muted" style="margin:4px 0">Quét xong: điện thoại mở app, tự nối dữ liệu, tự chọn tên + quyền. Sau đó cài ra màn hình chính (Android: ⋮ → Thêm vào màn hình chính · iPhone: Safari → Chia sẻ → Thêm vào MH chính).</p>'
-    +'<div class="toolbar" style="margin:6px 0 0"><button class="ghost sm" onclick="mQrCopy()">📋 Copy link (chỉ gửi riêng 1:1)</button></div>';
+    +'<div class="small" style="margin:8px 0;line-height:1.6"><b>Android:</b> Camera quét mã → bấm link → app mở ra là dùng được. Muốn có icon: <b>⋮</b> → <b>Thêm vào màn hình chính</b>.<br>'
+    +'<b>iPhone:</b> Camera quét mã → trong Safari bấm <b>📋 Chép mã cài</b> → <b>Chia sẻ</b> → <b>Thêm vào MH chính</b> → mở icon.<br>'
+    +'Nhận cảnh báo: trong app bấm <b>👤 Tôi</b> → <b>🔔 Bật thông báo</b> → <b>Cho phép</b>.</div>'
+    +'<div class="toolbar" style="margin:6px 0 0"><button class="ghost sm" onclick="mQrCopy()">📋 Copy link (chỉ gửi riêng 1:1)</button>'+(mIsPC()?'<button class="ghost sm" onclick="closeModal(\'modalMQr\');mSetUi(\'m\')">👁 Xem thử bản điện thoại trên máy này</button>':'')+'</div>';
   const link=mSetupLink(Q.role, Q.s);
   mLoadQrLib(function(){
     try{
       const qr=qrcode(0,'L'); qr.addData(link); qr.make();
-      const box=document.getElementById('mQrImg'); if(box) box.innerHTML=qr.createSvgTag({cellSize:5, margin:4, scalable:true}).replace('<svg ','<svg style="width:min(330px,80vw);height:auto;border:1px solid #e2e8f0;border-radius:10px" ');
+      const box=document.getElementById('mQrImg'); if(box) box.innerHTML=qr.createSvgTag({cellSize:5, margin:4, scalable:true}).replace('<svg ','<svg style="width:min(380px,80vw);height:auto;border:1px solid #e2e8f0;border-radius:10px" ');
     }catch(e){ const box=document.getElementById('mQrImg'); if(box) box.innerHTML='<b style="color:#b91c1c">Không tạo được mã: '+esc(e.message)+'</b>'; }
   });
 }
@@ -1176,7 +1220,7 @@ window.addEventListener('DOMContentLoaded', function(){
       <a class="ghost sm" href="dhp_tools.html" title="Advisor — tư vấn khớp nối &amp; báo giá (DHP Tools)" style="text-decoration:none;padding:4px 9px;border:1px solid rgba(255,255,255,.5);border-radius:8px;color:#fff;font-weight:700">🧭 Advisor</a>
       <a class="ghost sm" href="dhp_coding.html" title="Catalogue sản phẩm &amp; Sinh mã SKU (DHP Coding)" style="text-decoration:none;padding:4px 9px;border:1px solid rgba(255,255,255,.5);border-radius:8px;color:#fff;font-weight:700">🏷 Coding</a>
       <button class="ghost sm" onclick="uiMenu(this)" title="Bố cục màn hình: bề ngang trang · khoảng cách dòng · cỡ chữ · cột bảng">🖥 Bố cục</button>
-      <button class="ghost sm" onclick="mSetUi('m')" title="Bản điện thoại: việc hôm nay, hàng giao, tin mới">📱 Điện thoại</button>
+      <button class="ghost sm" onclick="mPhoneBtn()" title="Đưa app sang điện thoại: hiện mã QR để quét">📱 Điện thoại</button>
       <button class="ghost sm" onclick="toggleLang()" title="Đổi ngôn ngữ / Switch language"><span id="langLabel">EN</span></button>
       <button class="ghost sm" onclick="lockApp()" title="Đăng xuất">⎋</button>
     </div>

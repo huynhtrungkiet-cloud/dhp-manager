@@ -6,6 +6,14 @@
 <title>DHP Manager — Quản lý sản xuất CK368</title>
 <!-- ===== PWA: cài ra màn hình chính như app ===== -->
 <link rel="manifest" href="manifest.json">
+<script>
+/* 22-12-2026 iPhone: app mở từ icon KHÔNG dùng chung bộ nhớ với Safari (WebKit 181849) → cấu hình quét từ mã QR bị mất.
+   Khi đang mở bằng mã cài trong Safari: dùng manifest không có start_url + giữ nguyên #setup trên địa chỉ → icon mở đúng link có mã.
+   Máy nào iOS bỏ mất phần sau # thì còn nút "Dán mã cài" ở màn hình mật khẩu. */
+window.dhpIsIOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+window.dhpIsApp=(function(){ try{ return navigator.standalone===true||matchMedia('(display-mode: standalone)').matches; }catch(e){ return false; } })();
+if(dhpIsIOS && !dhpIsApp && /[#&]setup=/.test(location.hash||'')) document.querySelector('link[rel="manifest"]').setAttribute('href','manifest-ios.json');
+</script>
 <meta name="theme-color" content="#C8102E">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -255,6 +263,8 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
     <label style="display:flex;align-items:center;gap:6px;justify-content:center;margin-top:12px;font-size:11.5px;color:#6b7280;cursor:pointer">
       <input type="checkbox" id="gateRemember" checked> Ghi nhớ trên thiết bị này
     </label>
+    <button id="gatePaste" onclick="dhpPasteSetup()" style="display:none;width:100%;margin-top:12px;padding:11px;border:1px solid #C8102E;border-radius:9px;background:#fff;color:#C8102E;font-weight:700;font-size:14px">📋 Dán mã cài (đã chép ở Safari)</button>
+    <script>if(window.dhpIsIOS || window.dhpIsApp) document.getElementById('gatePaste').style.display='';</script>
     <p style="margin:10px 0 0;font-size:11px;color:#9ca3af">Mật khẩu được cấp riêng theo vai trò. Chưa có? Liên hệ quản lý.</p>
   </div>
   <p style="color:rgba(255,255,255,.7);font-size:11px;margin-top:18px">Chỉ dành cho nội bộ Đại Hồng Phát</p>
@@ -343,6 +353,11 @@ window.roleFromPass = function(v){
 (function(){
   var h=location.hash||'', m=h.match(/[#&]setup=([A-Za-z0-9_\-]+)/);
   if(!m) return;
+  var keep=window.dhpIsIOS && !window.dhpIsApp;   // Safari iPhone: giữ mã trên địa chỉ để "Thêm vào MH chính"
+  if(keep) window._dhpIosCode=m[1];
+  var strip=function(){ if(keep) return; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){ location.hash=''; } };
+  // icon iPhone mở lại bằng đúng link có mã → đã cài rồi thì thôi, không đè tên / quyền người dùng đã đổi sau đó
+  if(localStorage.getItem('dhp_setup_last')===m[1] && localStorage.getItem('dhp_gate_ok')==='1'){ strip(); return; }
   try{
     var b=m[1].replace(/-/g,'+').replace(/_/g,'/'); while(b.length%4) b+='=';
     var p=JSON.parse(decodeURIComponent(escape(atob(b))));
@@ -353,9 +368,19 @@ window.roleFromPass = function(v){
     localStorage.setItem('dhp_ui','m');
     if(p.s){ localStorage.setItem('dhp_me', String(p.s)); } else { localStorage.removeItem('dhp_me'); }
     if(p.n) localStorage.setItem('dhp_actor_name', String(p.n));
+    localStorage.setItem('dhp_setup_last', m[1]);
   }catch(e){ window._dhpSetupErr=(e&&e.message)||'mã lỗi'; }
-  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){ location.hash=''; }
+  strip();
 })();
+// 📋 Dán mã cài: app trên icon (iPhone) chưa có cấu hình → lấy mã đã chép từ Safari
+window.dhpPasteSetup=async function(){
+  var find=function(t){ var x=String(t||'').match(/setup=([A-Za-z0-9_\-]{40,})/); return x?x[1]:''; };
+  var c=''; try{ c=find(await navigator.clipboard.readText()); }catch(e){}
+  if(!c){ var t=prompt('Dán mã cài vào đây (giữ ngón tay vào ô → Dán):',''); if(t===null) return; c=find(t); }
+  if(!c){ alert('Chưa thấy mã cài. Quét lại mã QR bằng camera, bấm "📋 Chép mã cài" trong Safari, rồi quay lại đây bấm Dán.'); return; }
+  localStorage.removeItem('dhp_setup_last');
+  location.hash='setup='+c; location.reload();
+};
 window.dhpApplySetup=function(){
   var raw=localStorage.getItem('dhp_setup_cfg'); if(!raw) return false;
   localStorage.removeItem('dhp_setup_cfg');
@@ -544,9 +569,9 @@ function renderMobile(){
     else body=mMeHtml();
   }catch(e){ console.error('mobile', e); body='<div class="m-card" style="border-left-color:#EF4444"><b>⚠ Lỗi hiển thị:</b> '+esc(e.message)+'<div class="m-row"><button class="m-btn gh sm" onclick="renderMobile()">Thử lại</button><button class="m-btn gh sm" onclick="mSetUi(\'full\')">Bản đầy đủ</button></div></div>'; }
   el.innerHTML='<div class="m-top"><div class="m-logo">DHP</div><div style="min-width:0"><div class="t1">DHP Manager</div><div class="t2">'
-    +(me?'👤 '+esc(me.name):'Chưa chọn "Tôi là ai"')+' · '+esc(role.badge)+'</div></div>'
+    +(me?'👤 '+esc(me.name):(mLs('dhp_actor_name')?'👤 '+esc(mLs('dhp_actor_name')):'Chưa chọn "Tôi là ai"'))+' · '+esc(role.badge)+'</div></div>'
     +(mIsPC()?'<button class="m-sync" style="margin-right:8px;background:#C8102E" onclick="mSetUi(\'full\')">🖥 Về bản đầy đủ</button><button class="m-sync" style="margin-left:0"':'<button class="m-sync"')+' onclick="mSyncNow()" title="Tải dữ liệu mới nhất">'+mSyncTxt()+'</button></div>'
-    +'<div class="m-body">'+body+'</div>'
+    +'<div class="m-body">'+mIosCard()+body+'</div>'
     +'<div class="m-nav">'+M_TABS.map(function(t){ return '<button class="'+(M.tab===t.k?'on':'')+'" onclick="mGo(\''+t.k+'\')"><span class="i">'+t.i+'</span>'+t.t+(t.k==='news'&&nNew?'<span class="m-badge">'+(nNew>99?'99+':nNew)+'</span>':'')+'</button>'; }).join('')+'</div>';
   try{ if(navigator.setAppBadge){ if(nNew) navigator.setAppBadge(nNew); else navigator.clearAppBadge(); } }catch(e){}
 }
@@ -849,6 +874,18 @@ function mNewsHtml(){
 let mInstallEvt=null;
 window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); mInstallEvt=e; if(mOn() && M.tab==='me') renderMobile(); });
 function mInstall(){ if(!mInstallEvt) return; mInstallEvt.prompt(); mInstallEvt.userChoice.then(function(){ mInstallEvt=null; renderMobile(); }); }
+/* iPhone, đang ở Safari sau khi quét mã: còn phải đưa ra màn hình chính (chỉ app trên icon mới nhận thông báo) */
+function mIosCard(){
+  if(!window._dhpIosCode) return '';
+  return '<div class="m-card" style="border-left-color:#C8102E;margin-top:8px"><b>📲 Còn 3 bước để thành app iPhone</b>'
+    +'<div class="m-sub" style="margin-top:6px;line-height:1.7">1. Bấm nút <b>📋 Chép mã cài</b> dưới đây.<br>2. Bấm nút <b>Chia sẻ</b> của Safari (ô vuông mũi tên lên) → <b>Thêm vào MH chính</b>.<br>3. Mở icon <b>DHP Manager</b>. Nếu app hỏi mật khẩu thì bấm <b>📋 Dán mã cài</b>.</div>'
+    +'<div class="m-row"><button class="m-btn go sm" onclick="mIosCopy()">📋 Chép mã cài</button></div></div>';
+}
+function mIosCopy(){
+  const t=location.origin+location.pathname+'#setup='+window._dhpIosCode;
+  const ok=function(){ mToast('✓ Đã chép. Giờ bấm Chia sẻ → Thêm vào MH chính', 5000); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function(){ prompt('Chép mã cài:', t); }); else prompt('Chép mã cài:', t);
+}
 function mIsStandalone(){ try{ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true; }catch(e){ return false; } }
 function mMeHtml(){
   const me=mMe(); const role=getRole();
@@ -868,7 +905,7 @@ function mMeHtml(){
              :'Android: mở bằng <b>Chrome</b> → menu <b>⋮</b> → <b>Thêm vào màn hình chính</b> / <b>Cài đặt ứng dụng</b>.')))
     +'</div>';
   const sc=(typeof supaConfigured==='function' && supaConfigured());
-  h+='<div class="m-h">🔄 Dữ liệu</div><div class="m-card">'+(sc?'Đã nối dữ liệu chung — thay đổi hiện ngay trên mọi máy. Trạng thái: <b>'+esc(mSyncTxt())+'</b>':'<b style="color:#b91c1c">Máy này chưa nối dữ liệu chung.</b><div class="m-sub">Nhờ anh Kiệt / điều phối mở app trên máy tính → 👤 Tôi (hoặc tab Dữ liệu) → <b>Mã QR cài app</b>, rồi dùng camera điện thoại quét mã.</div>')
+  h+='<div class="m-h">🔄 Dữ liệu</div><div class="m-card">'+(sc?'Đã nối dữ liệu chung — thay đổi hiện ngay trên mọi máy. Trạng thái: <b>'+esc(mSyncTxt())+'</b>':'<b style="color:#b91c1c">Máy này chưa nối dữ liệu chung.</b><div class="m-sub">Nhờ anh Kiệt / điều phối mở app trên máy tính → 👤 Tôi (hoặc tab Dữ liệu) → <b>Mã QR cài app</b>, rồi dùng camera điện thoại quét mã.</div><div class="m-row"><button class="m-btn go sm" onclick="dhpPasteSetup()">📋 Dán mã cài</button></div>')
     +'<div class="m-row"><button class="m-btn gh sm" onclick="mSyncNow()">🔄 Tải lại</button></div></div>';
   if(canEdit()) h+='<div class="m-h">🧩 Điều phối</div><div class="m-card"><div class="m-row" style="margin:0"><button class="m-btn gh sm" onclick="mQrOpen()">📲 Mã QR cài app cho người khác</button></div></div>';
   h+='<div class="m-row" style="margin:16px 2px"><button class="m-btn gh" onclick="mSetUi(\'full\')">🖥 Mở bản đầy đủ</button></div>'
@@ -882,8 +919,9 @@ function mMeHtml(){
    Chỉ đưa cho người trong xưởng (cho quét tại chỗ) — KHÔNG đăng nhóm, KHÔNG gửi người ngoài. */
 function mB64u(s){ return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function mSetupLink(role, staffId){
-  const s=(DATA.staff||[]).find(function(x){ return x && x.id===staffId; });
-  const p={v:1, u:cleanSupaUrl(DATA.meta.supaUrl), k:String(DATA.meta.supaKey||'').trim(), r:role, s:staffId||'', n:s?s.name:''};
+  const free=String(staffId||'').charAt(0)==='@' ? String(staffId).slice(1) : '';   // '@Tên' = người không có trong danh sách nhân sự
+  const s=free ? null : (DATA.staff||[]).find(function(x){ return x && x.id===staffId; });
+  const p={v:1, u:cleanSupaUrl(DATA.meta.supaUrl), k:String(DATA.meta.supaKey||'').trim(), r:role, s:free?'':(staffId||''), n:free||(s?s.name:'')};
   return location.origin+location.pathname.replace(/[^\/]*$/,'')+'index.html#setup='+mB64u(JSON.stringify(p));
 }
 function mLoadQrLib(cb){
@@ -902,7 +940,7 @@ function mQrOpen(){
 function mQrRender(){
   const el=document.getElementById('mQrBody'); if(!el) return;
   const Q=M.qr; const ppl=mPeople();
-  el.innerHTML='<div class="row2"><div class="field"><label>Người dùng máy</label><select onchange="M.qr.s=this.value;mQrRender()"><option value="">— người khác (Sale, kho, văn phòng) —</option>'+ppl.map(function(s){ return '<option value="'+esc(s.id)+'" '+(Q.s===s.id?'selected':'')+'>'+esc(s.name)+'</option>'; }).join('')+'</select></div>'
+  el.innerHTML='<div class="row2"><div class="field"><label>Người dùng máy</label><select onchange="M.qr.s=this.value;if(this.value.charAt(0)===\'@\')M.qr.role=\'editor\';mQrRender()"><option value="">— người khác (Sale, kho, văn phòng) —</option><option value="@HT Kiệt" '+(Q.s==='@HT Kiệt'?'selected':'')+'>HT Kiệt (nhận cảnh báo tự động)</option>'+ppl.map(function(s){ return '<option value="'+esc(s.id)+'" '+(Q.s===s.id?'selected':'')+'>'+esc(s.name)+'</option>'; }).join('')+'</select></div>'
     +'<div class="field"><label>Quyền</label><select onchange="M.qr.role=this.value;mQrRender()">'+[['worker','👷 Thợ — báo bắt đầu / xong, số đo'],['viewer','👁 Chỉ xem — Sale, kho'],['editor','🛠 Điều phối — sửa đơn']].map(function(x){ return '<option value="'+x[0]+'" '+(Q.role===x[0]?'selected':'')+'>'+x[1]+'</option>'; }).join('')+'</select></div></div>'
     +'<div id="mQrImg" style="text-align:center;margin:6px 0"><span class="muted small">Đang tạo mã…</span></div>'
     +'<p class="small" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;color:#991b1b;margin:8px 0">🔐 Mã này chứa khóa vào dữ liệu chung. Cho người trong xưởng <b>quét tại chỗ</b> bằng camera điện thoại. <b>Không chụp gửi nhóm Zalo, không gửi người ngoài.</b> Lộ mã thì đổi khóa Supabase.</p>'
@@ -942,7 +980,7 @@ async function mPushState(){
 async function mPushRegister(sub){
   if(!supaConfigured() || !initSupabase()) throw new Error('máy này chưa nối dữ liệu chung');
   const me=mMeStaff();
-  const res=await _sb.rpc('push_subscribe', {p_sub:sub.toJSON(), p_staff_id:mMe()||'', p_staff_name:me?me.name:'', p_role:getRole(), p_ua:String(navigator.userAgent||'').slice(0,200)});
+  const res=await _sb.rpc('push_subscribe', {p_sub:sub.toJSON(), p_staff_id:mMe()||'', p_staff_name:me?me.name:mLs('dhp_actor_name'), p_role:getRole(), p_ua:String(navigator.userAgent||'').slice(0,200)});
   if(res.error) throw new Error(/push_subscribe/.test(res.error.message||'') ? 'máy chủ chưa cài phần thông báo (chạy supabase_push_2026-12-21.sql)' : res.error.message);
   if(res.data && res.data.ok===false) throw new Error(res.data.reason||'không đăng ký được');
 }
@@ -979,12 +1017,21 @@ async function mPushDisable(){
   if(sub){ try{ if(initSupabase()) await _sb.rpc('push_unsubscribe', {p_endpoint:sub.endpoint}); }catch(e){} try{ await sub.unsubscribe(); }catch(e){} }
   mLs('dhp_push_on', null); mToast('Đã tắt thông báo trên máy này'); mPushPaint();
 }
+// máy này có đang được nhận tin TỰ ĐỘNG không (push_conf 'auto' — 22-12: Kiet tạm chỉ cho gửi máy HT Kiệt)
+async function mPushRule(){
+  const me=mMeStaff(), name=me?me.name:mLs('dhp_actor_name');
+  if(M._rule && M._rule.name===name && Date.now()-M._rule.at<600000) return M._rule.ok;
+  let ok=true;
+  try{ if(supaConfigured() && initSupabase()){ const r=await _sb.rpc('push_rule', {p_name:name||''}); if(!r.error) ok=r.data!==false; } }catch(e){}
+  M._rule={name:name, ok:ok, at:Date.now()}; return ok;
+}
 async function mPushPaint(){
   const st=await mPushState(); M._pushSt=st;
+  const auto=await mPushRule();
   const box=document.getElementById('mPushBox');
   if(box){
     const T={
-      on:'<b style="color:#16a34a">✓ Đang bật</b> — 6h30 sáng T2–T7 nhận việc của bạn + hàng giao; đơn xong / giao / đổi hạn báo ngay.<div class="m-row"><button class="m-btn gh sm" onclick="mPushTest()">Gửi thử</button><button class="m-btn gh sm" onclick="mPushDisable()">Tắt</button></div>',
+      on:'<b style="color:#16a34a">✓ Đang bật</b> — '+(auto?'6h30 sáng T2–T7 nhận việc + hàng giao; đơn xong / giao / đổi hạn báo ngay.':'tin tự động đang tạm dừng cho máy này, khi mở lại sẽ tự nhận.')+'<div class="m-row"><button class="m-btn gh sm" onclick="mPushTest()">Gửi thử</button><button class="m-btn gh sm" onclick="mPushDisable()">Tắt</button></div>',
       off:'Chưa bật trên máy này.<div class="m-row"><button class="m-btn go" onclick="mPushEnable()">🔔 Bật thông báo</button></div>',
       denied:'<b style="color:#b91c1c">Đã chặn thông báo.</b> Mở cài đặt trang (ổ khóa cạnh địa chỉ / Cài đặt → Thông báo) → Cho phép, rồi tải lại app.',
       'ios-install':'iPhone: cài app ra màn hình chính trước (Safari → Chia sẻ → <b>Thêm vào MH chính</b>), mở app từ biểu tượng DHP rồi bật thông báo ở đây.',
@@ -993,7 +1040,7 @@ async function mPushPaint(){
     box.innerHTML=T[st]||'';
   }
   const nag=document.getElementById('mPushNag');
-  if(nag) nag.style.display=(st==='off' || st==='ios-install') && mLs('dhp_push_nag')!==todayStr() ? '' : 'none';
+  if(nag) nag.style.display=auto && (st==='off' || st==='ios-install') && mLs('dhp_push_nag')!==todayStr() ? '' : 'none';
 }
 // đổi "Tôi là ai" → đăng ký lại để bản tin sáng đúng người
 async function mPushReRegister(){ try{ if(mLs('dhp_push_on')!=='1') return; const s=await mPushSub(); if(s) await mPushRegister(s); }catch(e){ console.warn('push re-register', e); } }
@@ -1019,8 +1066,12 @@ function pushDigestBuild(ds){
   if(fin.length) dl.push('✅ Dự kiến xong: '+codes(fin));
   if(wait.length) dl.push('📦 Chờ giao: '+codes(wait));
   if(late.length) dl.push('⚠ Quá hạn khách: '+late.length+' đơn');
-  const people={};
+  const people={}, boss=[];
   D.people.forEach(function(p){
+    const jobs=p.rows.filter(function(r){ return !r.other && r.o; }), by={};
+    jobs.forEach(function(r){ (by[r.o.code]=by[r.o.code]||[]).push(r.st?(r.st.code||r.st.name||''):''); });
+    const sn=String(p.s.name||'').trim().split(/\s+/).slice(-2).join(' ');
+    boss.push('👷 '+sn+': '+(p.off?'nghỉ':(jobs.length?Object.keys(by).slice(0,7).map(function(c){ return '#'+c+' '+by[c].filter(Boolean).join(','); }).join(' · ')+' ('+p.h+'/'+p.cap+'h)':'chưa có việc')));
     const L=[];
     if(p.off) L.push('Hôm nay: nghỉ / vắng');
     else if(!p.rows.length) L.push('Chưa có việc giao — hỏi điều phối');
@@ -1034,7 +1085,7 @@ function pushDigestBuild(ds){
     }
     people[p.s.id]=L.concat(dl).join('\n');
   });
-  return {title:'DHP · '+dayLabelVi(ds), general:dl.length?dl.join('\n'):'Hôm nay không có hàng đến hạn.', people:people};
+  return {title:'DHP · '+dayLabelVi(ds), general:dl.length?dl.join('\n'):'Hôm nay không có hàng đến hạn.', boss:dl.concat(boss).join('\n'), people:people};
 }
 let _pdTimer=null;
 function pushDigestSoon(ms){ clearTimeout(_pdTimer); _pdTimer=setTimeout(function(){ pushDigestSave().catch(function(e){ console.warn('push digest', e); }); }, ms||30000); }
@@ -1060,25 +1111,35 @@ const _pushQ=[]; let _pushQT=null;
 function pushOnChange(o, what){
   if(!o || !what || !what.length || typeof supaConfigured!=='function' || !supaConfigured()) return;
   const nm=truncate(String(o.name||'').replace(/\s+/g,' '),40);
-  what.forEach(function(w){
+  [].concat(what).forEach(function(w){
     w=String(w||''); let m;
     if(/^Trạng thái: .*→ Hoàn thành/.test(w)) _pushQ.push('✅ #'+o.code+' xong — chờ giao · '+nm);
     else if(/^Trạng thái: .*→ Đã giao/.test(w)) _pushQ.push('🚚 #'+o.code+' đã giao · '+nm);
     else if((m=w.match(/^Dự kiến giao: (.*) → (.*)$/)) && m[2]!=='—') _pushQ.push('📅 #'+o.code+' hẹn giao '+m[2]+' · '+nm);
     else if((m=w.match(/^Hạn KH: (.*) → (.*)$/)) && m[2]!=='—') _pushQ.push('⏳ #'+o.code+' hạn khách '+m[2]+' · '+nm);
+    else if(/^Trạng thái: .*→ (HOLD|Tạm )/i.test(w)) _pushQ.push('⏸ #'+o.code+' tạm dừng · '+nm);
     else if(/⚠ Tạo NCR/.test(w)) _pushQ.push('⚠ #'+o.code+' báo lỗi (NCR) · '+nm);
   });
-  if(_pushQ.length){ clearTimeout(_pushQT); _pushQT=setTimeout(pushFlush, 20000); }
+  if(_pushQ.length){ clearTimeout(_pushQT); _pushQT=setTimeout(pushFlush, isAiActor()?3000:20000); }
+}
+function pushCompose(L){
+  const uniq=L.filter(function(x,i){ return L.indexOf(x)===i; });
+  const title = uniq.length===1 ? uniq[0].split(' · ')[0] : 'DHP · '+uniq.length+' cập nhật đơn hàng';
+  const body = uniq.length===1 ? (uniq[0].split(' · ')[1]||'')+(isAiActor()?' — 🤖 AI cập nhật':'') : uniq.slice(0,8).join('\n')+(uniq.length>8?'\n… +'+(uniq.length-8):'');
+  return {action:'send', title:title, body:body||title, url:'./index.html', tag:'ev-'+Date.now()};
 }
 async function pushFlush(){
   const L=_pushQ.splice(0); if(!L.length) return;
   if(!initSupabase()) return;
-  const uniq=L.filter(function(x,i){ return L.indexOf(x)===i; });
-  const title = uniq.length===1 ? uniq[0].split(' · ')[0] : 'DHP · '+uniq.length+' cập nhật đơn hàng';
-  const body = uniq.length===1 ? (uniq[0].split(' · ')[1]||'')+(isAiActor()?' — 🤖 AI cập nhật':'') : uniq.slice(0,8).join('\n')+(uniq.length>8?'\n… +'+(uniq.length-8):'');
-  let skip=''; try{ const s=await mPushSub(); if(s) skip=s.endpoint; }catch(e){}
-  try{ const r=await _sb.functions.invoke('push', {body:{action:'send', title:title, body:body||title, url:'./index.html', tag:'ev-'+Date.now(), skipEndpoint:skip}}); if(r.error) console.warn('push send', r.error.message); }catch(e){ console.warn('push send', e); }
+  const b=pushCompose(L);
+  try{ const s=await mPushSub(); if(s) b.skipEndpoint=s.endpoint; }catch(e){}
+  try{ const r=await _sb.functions.invoke('push', {body:b}); if(r.error) console.warn('push send', r.error.message); }catch(e){ console.warn('push send', e); }
 }
+window.addEventListener('pagehide', function(){   // tab AI hay đóng ngay sau khi ghi → gửi nốt, không để rơi tin
+  if(!_pushQ.length || !supaConfigured()) return;
+  const b=pushCompose(_pushQ.splice(0)), k=String(DATA.meta.supaKey||'').trim();
+  try{ fetch(cleanSupaUrl(DATA.meta.supaUrl)+'/functions/v1/push', {method:'POST', keepalive:true, headers:{'Content-Type':'application/json', apikey:k, Authorization:'Bearer '+k}, body:JSON.stringify(b)}).catch(function(){}); }catch(e){}
+});
 // gắn vào save() + logOrderChange() SAU khi script chính đã chạy (hàm của script chính khai báo sau khối này)
 window.addEventListener('DOMContentLoaded', function(){
   try{
@@ -5211,7 +5272,7 @@ function currentActor(){
 }
 function setActorName(){
   const n=prompt('Tên của bạn trong nhật ký thay đổi (vd: HT Kiệt):', (function(){ try{ return localStorage.getItem('dhp_actor_name')||''; }catch(e){ return ''; } })());
-  if(n===null) return; try{ localStorage.setItem('dhp_actor_name', n.trim()); }catch(e){} renderG0Log();
+  if(n===null) return; try{ localStorage.setItem('dhp_actor_name', n.trim()); }catch(e){} renderG0Log(); mPushReRegister();
 }
 const OLOG_FIELDS = {code:'Mã đơn', quoteNo:'Mã báo giá', poNo:'PO', name:'Tên hàng', company:'Khách hàng', qty:'Số lượng', unit:'ĐVT', receivedDate:'Ngày nhận', requestedDate:'Hạn KH', dueDate:'Hạn giao', status:'Trạng thái', assignment:'Phân công', forecastDate:'Dự kiến giao', qcResult:'QC'};
 const OLOG_G0 = {drawing:'Có bản vẽ', dims:'Kích thước rõ', tol:'Dung sai', mat:'Vật liệu', qty:'SL xác nhận', checker:'Người kiểm G1', date:'Ngày kiểm G1', note:'Ghi chú G1', ref:'Tham chiếu catalogue', feedbackOk:'G1 OK'};

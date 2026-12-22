@@ -57,6 +57,14 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- App hỏi "máy này có đang được nhận tin tự động không" để ghi đúng trên màn hình (không lộ danh sách tên)
+create or replace function push_rule(p_name text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select c.v->>'mode' = 'all' or exists (
+      select 1 from jsonb_array_elements_text(coalesce(c.v->'names','[]'::jsonb)) n where lower(trim(n)) = lower(trim(coalesce(p_name,''))))
+    from push_conf c where c.k = 'auto'), true);
+$$;
+
 create or replace function push_unsubscribe(p_endpoint text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
@@ -66,6 +74,8 @@ end $$;
 
 revoke all on function push_subscribe(jsonb,text,text,text,text) from public;
 revoke all on function push_unsubscribe(text) from public;
+revoke all on function push_rule(text) from public;
+grant execute on function push_rule(text) to anon, authenticated;
 grant execute on function push_subscribe(jsonb,text,text,text,text) to anon, authenticated;
 grant execute on function push_unsubscribe(text) to anon, authenticated;
 

@@ -15,6 +15,8 @@
 //   (chỉ máy chủ đọc được — khóa bí mật không bao giờ ra khỏi Supabase). action 'pubkey' trả khóa CÔNG KHAI
 //   → dán vào PUSH_VAPID_PUBLIC trong index.html. Xoá dòng 'vapid' = mọi máy phải bật lại thông báo.
 //   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY có sẵn trong môi trường function.
+// • 22-12-2026 (Kiet: "khoan phần tự động, chỉ cảnh báo mình"): push_conf 'auto' = {"mode":"only","names":["HT Kiệt"]}
+//   → bản tin sáng + tin sự kiện CHỈ gửi máy có tên trong danh sách. Mở lại cho mọi người: mode "all" (hoặc xoá dòng).
 // • Khi deploy: ĐỂ NGUYÊN "Verify JWT" = BẬT (app dùng anon key dạng eyJ…; lịch 6h30 gửi kèm khóa đó, xem SQL).
 //   Nếu sau này app đổi sang khóa sb_publishable_… thì mới phải tắt.
 // • SQL đi kèm: supabase_push_2026-12-21.sql
@@ -94,6 +96,16 @@ async function allSubs(): Promise<Sub[]> {
   const r = await db("push_subs?select=endpoint,sub,staff_id,staff_name,role,fails&fails=lt.20");
   return r.ok && Array.isArray(r.data) ? r.data : [];
 }
+// Ai được nhận tin TỰ ĐỘNG. Không đọc được cấu hình → không gửi ai (thà thiếu tin còn hơn gửi nhầm thợ).
+const nm = (x: unknown) => String(x ?? "").normalize("NFC").trim().toLowerCase();
+async function autoRule(): Promise<{ all: boolean; names: string[] }> {
+  const r = await db("push_conf?select=v&k=eq.auto");
+  if (!r.ok || !Array.isArray(r.data)) return { all: false, names: [] };
+  const v = r.data[0]?.v;
+  if (!v || v.mode === "all") return { all: true, names: [] };
+  return { all: false, names: (Array.isArray(v.names) ? v.names : []).map(nm).filter(Boolean) };
+}
+const inRule = (rule: { all: boolean; names: string[] }, s: Sub) => rule.all || rule.names.includes(nm(s.staff_name));
 async function logSend(row: Record<string, unknown>) {
   return await db("push_log", { method: "POST", body: JSON.stringify(row) });
 }
@@ -120,11 +132,12 @@ Deno.serve(async (req) => {
     if (!claim.ok) return json({ ok: true, skipped: "đã gửi hôm nay", day });
     const d = await db(`push_digest?select=data&day=eq.${day}`);
     const data = (d.ok && Array.isArray(d.data) && d.data[0]?.data) || null;
-    const subs = await allSubs();
+    const rule = await autoRule();
+    const subs = (await allSubs()).filter((s) => inRule(rule, s));
     const title = data?.title || "DHP — việc + hàng giao hôm nay";
     let sent = 0, failed = 0;
     for (const s of subs) {
-      const text = (data?.people && s.staff_id && data.people[s.staff_id]) || data?.general || "Mở app xem việc hôm nay và hàng giao.";
+      const text = (data?.people && s.staff_id && data.people[s.staff_id]) || data?.boss || data?.general || "Mở app xem việc hôm nay và hàng giao.";
       (await sendOne(s, { title, body: clip(text, 900), url: "./index.html", tag: "digest-" + day })) ? sent++ : failed++;
     }
     await db(`push_log?kind=eq.digest&tag=eq.digest-${day}`, { method: "PATCH", body: JSON.stringify({ title, body: data ? "có bản tin" : "không có bản tin — gửi câu chung", sent, failed }), headers: { Prefer: "return=minimal" } });
@@ -141,7 +154,7 @@ Deno.serve(async (req) => {
     const r = await db(`push_subs?select=endpoint,sub,staff_id,staff_name,role,fails&endpoint=eq.${encodeURIComponent(ep)}`);
     const s = r.ok && Array.isArray(r.data) ? r.data[0] : null;
     if (!s) return json({ ok: false, error: "Máy này chưa đăng ký thông báo" }, 404);
-    const code = await pushTo(s, { title: "✓ Đã bật thông báo DHP", body: (s.staff_name ? s.staff_name + ": " : "") + "sáng 6h30 T2–T7 nhận việc hôm nay + hàng giao; có đơn xong / giao / đổi hạn cũng báo ngay.", url: "./index.html", tag: "test" });
+    const code = await pushTo(s, { title: "✓ Đã bật thông báo DHP", body: (s.staff_name ? s.staff_name + ": " : "") + (inRule(await autoRule(), s) ? "sáng 6h30 T2–T7 nhận việc + hàng giao; có đơn xong / giao / đổi hạn cũng báo ngay." : "máy nhận được thông báo. Tin tự động đang tạm dừng, khi mở lại máy này sẽ tự nhận."), url: "./index.html", tag: "test" });
     return json({ ok: code === 0, code });
   }
 
@@ -154,7 +167,8 @@ Deno.serve(async (req) => {
     const text = clip(body?.body || "", 900);
     if (!text) return json({ ok: false, error: "Thiếu nội dung" }, 400);
     const to = body?.to;
-    let subs = await allSubs();
+    const rule = await autoRule();
+    let subs = (await allSubs()).filter((s) => inRule(rule, s));
     if (Array.isArray(to) && to.length) subs = subs.filter((s) => to.includes(s.staff_id));
     const skip = String(body?.skipEndpoint || "");
     if (skip) subs = subs.filter((s) => s.endpoint !== skip);   // không báo lại cho chính máy vừa bấm

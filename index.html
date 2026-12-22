@@ -518,7 +518,15 @@ function mApplyMode(){
 try{ window.matchMedia('(max-width: 760px)').addEventListener('change', function(){ if(!mLs('dhp_ui')) mApplyMode(); }); }catch(e){}
 
 /* ---------- người dùng của máy này ---------- */
-function mMe(){ const t=mIsPC() ? mSs('dhp_me_tab') : ''; if(t) return t==='-' ? '' : t; return mLs('dhp_me') || ((typeof DATA!=='undefined' && DATA.meta && DATA.meta.workerId) || ''); }
+function mMe(){
+  const t=mIsPC() ? mSs('dhp_me_tab') : ''; if(t) return t==='-' ? '' : t;
+  const own=mLs('dhp_me'); if(own) return own;
+  // meta.workerId là ô chọn người ở trang "Việc hôm nay" (ai cũng bấm xem được) → chỉ tin khi trùng tên người dùng máy này
+  const w=(typeof DATA!=='undefined' && DATA.meta && DATA.meta.workerId) || '', an=mLs('dhp_actor_name');
+  if(!w || !an) return w;
+  const s=(DATA.staff||[]).find(function(x){ return x && x.id===w; });
+  return s && s.name===an ? w : '';
+}
 function mMeStaff(){ const id=mMe(); return id ? ((DATA.staff||[]).find(s=>s && s.id===id) || null) : null; }
 function mPeople(){ return staffSorted((DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s))); }
 function mSetMe(id){

@@ -458,7 +458,9 @@ function gateCheck(){
    • GIAO HÀNG: đơn sắp xong / phải giao theo từng ngày (expectedFinishInfo) + hạn khách + hàng đã xong chờ giao.
    • ĐƠN: tìm đơn, xem công đoạn.   • TIN MỚI: nhật ký thay đổi các đơn (🤖 AI / người), chấm đỏ = chưa xem.
    • TÔI: chọn "Tôi là ai", cài app ra màn hình chính, mã QR cài máy mới (điều phối), về bản đầy đủ.
-   Bật/tắt: màn ≤ 760px tự vào; ?m=1 ép bật, ?m=0 ép tắt; lựa chọn lưu ở localStorage dhp_ui ('m' | 'full'). */
+   Bật/tắt: màn ≤ 760px tự vào; ?m=1 ép bật, ?m=0 ép tắt; lựa chọn lưu ở localStorage dhp_ui ('m' | 'full').
+   Máy tính (màn rộng + chuột): bản điện thoại chỉ để XEM THỬ trong tab đó (sessionStorage) — mở lại là về bản đầy đủ,
+   và không đổi tên người trong nhật ký (22-12-2026, Kiet: laptop bị giữ ở bản điện thoại, tên thành Đoan). */
 const M = { tab:'jobs', day:'', q:'', ofilter:'open', showAll:false, sheet:null };
 const M_TABS = [
   {k:'jobs',    i:'📋', t:'Việc'},
@@ -468,16 +470,20 @@ const M_TABS = [
   {k:'me',      i:'👤', t:'Tôi'},
 ];
 function mLs(k, v){ try{ if(v===undefined) return localStorage.getItem(k)||''; if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} return ''; }
+function mIsPC(){ try{ return window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine)').matches; }catch(e){ return false; } }
+function mSs(k, v){ try{ if(v===undefined) return sessionStorage.getItem(k)||''; sessionStorage.setItem(k, v); }catch(e){} return ''; }
+function mUiSave(v){ if(mIsPC()) mSs('dhp_ui_tab', v); else mLs('dhp_ui', v); }
 (function(){   // ?m=1 / ?m=0 trên đường link → nhớ lựa chọn
-  try{ const q=new URLSearchParams(location.search).get('m'); if(q==='1') mLs('dhp_ui','m'); else if(q==='0') mLs('dhp_ui','full'); }catch(e){}
+  try{ const q=new URLSearchParams(location.search).get('m'); if(q==='1') mUiSave('m'); else if(q==='0') mUiSave('full'); }catch(e){}
 })();
 function mOn(){
+  if(mIsPC()) return mSs('dhp_ui_tab')==='m';
   const p=mLs('dhp_ui');
   if(p==='m') return true; if(p==='full') return false;
   try{ return window.matchMedia('(max-width: 760px)').matches; }catch(e){ return false; }
 }
 document.documentElement.classList.toggle('m-on', mOn());
-function mSetUi(v){ mLs('dhp_ui', v); mApplyMode(); }
+function mSetUi(v){ mUiSave(v); mApplyMode(); }
 function mApplyMode(){
   const on=mOn();
   document.documentElement.classList.toggle('m-on', on);
@@ -487,11 +493,19 @@ function mApplyMode(){
 try{ window.matchMedia('(max-width: 760px)').addEventListener('change', function(){ if(!mLs('dhp_ui')) mApplyMode(); }); }catch(e){}
 
 /* ---------- người dùng của máy này ---------- */
-function mMe(){ return mLs('dhp_me') || ((typeof DATA!=='undefined' && DATA.meta && DATA.meta.workerId) || ''); }
+function mMe(){ const t=mIsPC() ? mSs('dhp_me_tab') : ''; if(t) return t==='-' ? '' : t; return mLs('dhp_me') || ((typeof DATA!=='undefined' && DATA.meta && DATA.meta.workerId) || ''); }
 function mMeStaff(){ const id=mMe(); return id ? ((DATA.staff||[]).find(s=>s && s.id===id) || null) : null; }
 function mPeople(){ return staffSorted((DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s))); }
 function mSetMe(id){
+  if(mIsPC() && getRole()==='admin'){   // quản lý xem thử trên máy tính → chỉ đổi góc nhìn trong tab này
+    mSs('dhp_me_tab', id||'-'); renderMobile(); return;
+  }
   mLs('dhp_me', id||null);
+  if(!id && DATA.meta && DATA.meta.user && DATA.meta.user===DATA.meta._mUser){   // bỏ chọn → không giữ tên người trước
+    if(mLs('dhp_actor_name')===DATA.meta.user) mLs('dhp_actor_name', null);
+    DATA.meta.user=''; DATA.meta._mUser=''; DATA.meta.workerId='';
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+  }
   const s=(DATA.staff||[]).find(x=>x && x.id===id);
   if(s){ mLs('dhp_actor_name', s.name); DATA.meta.workerId=id; if(!DATA.meta.user || DATA.meta.user===DATA.meta._mUser){ DATA.meta.user=s.name; DATA.meta._mUser=s.name; } try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){} }
   renderMobile();
@@ -531,7 +545,7 @@ function renderMobile(){
   }catch(e){ console.error('mobile', e); body='<div class="m-card" style="border-left-color:#EF4444"><b>⚠ Lỗi hiển thị:</b> '+esc(e.message)+'<div class="m-row"><button class="m-btn gh sm" onclick="renderMobile()">Thử lại</button><button class="m-btn gh sm" onclick="mSetUi(\'full\')">Bản đầy đủ</button></div></div>'; }
   el.innerHTML='<div class="m-top"><div class="m-logo">DHP</div><div style="min-width:0"><div class="t1">DHP Manager</div><div class="t2">'
     +(me?'👤 '+esc(me.name):'Chưa chọn "Tôi là ai"')+' · '+esc(role.badge)+'</div></div>'
-    +'<button class="m-sync" onclick="mSyncNow()" title="Tải dữ liệu mới nhất">'+mSyncTxt()+'</button></div>'
+    +(mIsPC()?'<button class="m-sync" style="margin-right:8px;background:#C8102E" onclick="mSetUi(\'full\')">🖥 Về bản đầy đủ</button><button class="m-sync" style="margin-left:0"':'<button class="m-sync"')+' onclick="mSyncNow()" title="Tải dữ liệu mới nhất">'+mSyncTxt()+'</button></div>'
     +'<div class="m-body">'+body+'</div>'
     +'<div class="m-nav">'+M_TABS.map(function(t){ return '<button class="'+(M.tab===t.k?'on':'')+'" onclick="mGo(\''+t.k+'\')"><span class="i">'+t.i+'</span>'+t.t+(t.k==='news'&&nNew?'<span class="m-badge">'+(nNew>99?'99+':nNew)+'</span>':'')+'</button>'; }).join('')+'</div>';
   try{ if(navigator.setAppBadge){ if(nNew) navigator.setAppBadge(nNew); else navigator.clearAppBadge(); } }catch(e){}
@@ -842,7 +856,8 @@ function mMeHtml(){
   let h='<div class="m-h">👤 Tôi là</div><div class="m-card" style="border-left-color:#2563eb"><div class="m-chips" style="flex-wrap:wrap">'
     +mPeople().map(function(s){ return '<button class="m-chip '+(s.id===me?'on':'')+'" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')
     +'<button class="m-chip '+(!me?'on':'')+'" onclick="mSetMe(\'\')">Người khác (Sale, văn phòng)</button></div>'
-    +'<div class="m-sub">Báo cáo bấm trên máy này ghi tên người đã chọn.</div></div>';
+    +'<div class="m-sub">'+(mIsPC()&&role==='admin'?'Đang xem thử trên máy tính: chọn tên chỉ đổi góc nhìn trong tab này.':'Báo cáo bấm trên máy này ghi tên người đã chọn.')+' Tên trong nhật ký: <b>'+esc(currentActor())+'</b></div>'
+    +'<div class="m-row"><button class="m-btn gh sm" onclick="setActorName();renderMobile()">✏ Đặt tên khác (không có trong danh sách)</button></div></div>';
   h+='<div class="m-h">🔐 Quyền</div><div class="m-card"><b>'+esc((ROLE_INFO[role]||ROLE_INFO.viewer).badge)+'</b><div class="m-sub">'+(role==='viewer'?'Chỉ xem — không bấm Bắt đầu / Xong được.':'Được báo cáo công việc'+(canEdit()?' + sửa đơn':'')+'.')+'</div><div class="m-row"><button class="m-btn gh sm" onclick="unlockEdit()">🔓 Đổi quyền (nhập mật khẩu)</button></div></div>';
   h+='<div class="m-h">🔔 Thông báo về điện thoại</div><div class="m-card" style="border-left-color:#C8102E"><div id="mPushBox"><span class="m-sub">Đang kiểm tra…</span></div></div>';
   setTimeout(mPushPaint, 0);
@@ -913,7 +928,7 @@ function mQrCopy(){
      (pushDigestSave, mỗi lần điều phối / AI lưu), máy chủ chỉ gửi.
    • Tin sự kiện: đơn xong chờ giao, đã giao, đổi ngày hẹn giao / hạn khách, báo lỗi NCR → gửi mọi máy (gom 20 giây 1 tin).
    • iPhone: chỉ nhận khi app đã "Thêm vào MH chính" (iOS 16.4+). Khóa công khai VAPID bên dưới; khóa bí mật nằm ở Secrets của Supabase. */
-const PUSH_VAPID_PUBLIC='BAmSFPjke9OT06PS3on04VwtjvM9zXdDNfPvmN3fzQ2Vnmzm3zpVdySc8EvPX2R63MJpfsNFDzfud88o3VqvxLM';
+const PUSH_VAPID_PUBLIC='BElufFhwhZMOCvJu_pf5yuGKxnewRmSJOsrBLuCGQo788dk1Qjd9ldG_a3PuFRGfpwCUY1jpYQgUXnELT0xf0AU';
 function mPushSupported(){ return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
 function mIsIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent||'') || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1); }
 function mB64ToU8(b){ const p='='.repeat((4-b.length%4)%4); const s=atob((b+p).replace(/-/g,'+').replace(/_/g,'/')); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }

@@ -17311,7 +17311,8 @@ function renderAll(){
 // Bắt mọi lỗi JS toàn cục — để không bao giờ "đứng hình" mà không biết lý do
 window.addEventListener('error', function(ev){ console.error('Lỗi toàn cục:', ev.message, ev.filename, ev.lineno); });
 load();
-try{ if(window.dhpApplySetup && dhpApplySetup()) setTimeout(function(){ try{ mToast('✓ Đã cài app cho máy này'+(DATA.meta.user?' — '+DATA.meta.user:'')+'. Đang tải dữ liệu chung…', 5000); }catch(e){} }, 600); }catch(e){ console.error('setup', e); }
+try{ if(window.dhpApplySetup && dhpApplySetup()) setTimeout(function(){ try{ mToast('✓ Đã cài app cho máy này'+(DATA.meta.user?' — '+DATA.meta.user:'')+'. Đang tải dữ liệu chung…', 5000); }catch(e){} mPushReRegister(); }, 600);   // quét mã tên khác trên máy đã bật thông báo → đổi luôn tên nhận tin
+}catch(e){ console.error('setup', e); }
 if(window._dhpSetupErr) setTimeout(function(){ alert('Mã cài app không đọc được ('+window._dhpSetupErr+'). Nhờ điều phối tạo mã mới.'); }, 800);
 renderAll();
 applyLang();

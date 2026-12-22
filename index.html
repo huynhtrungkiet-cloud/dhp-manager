@@ -458,7 +458,9 @@ function gateCheck(){
    • GIAO HÀNG: đơn sắp xong / phải giao theo từng ngày (expectedFinishInfo) + hạn khách + hàng đã xong chờ giao.
    • ĐƠN: tìm đơn, xem công đoạn.   • TIN MỚI: nhật ký thay đổi các đơn (🤖 AI / người), chấm đỏ = chưa xem.
    • TÔI: chọn "Tôi là ai", cài app ra màn hình chính, mã QR cài máy mới (điều phối), về bản đầy đủ.
-   Bật/tắt: màn ≤ 760px tự vào; ?m=1 ép bật, ?m=0 ép tắt; lựa chọn lưu ở localStorage dhp_ui ('m' | 'full'). */
+   Bật/tắt: màn ≤ 760px tự vào; ?m=1 ép bật, ?m=0 ép tắt; lựa chọn lưu ở localStorage dhp_ui ('m' | 'full').
+   Máy tính (màn rộng + chuột): bản điện thoại chỉ để XEM THỬ trong tab đó (sessionStorage) — mở lại là về bản đầy đủ,
+   và không đổi tên người trong nhật ký (22-12-2026, Kiet: laptop bị giữ ở bản điện thoại, tên thành Đoan). */
 const M = { tab:'jobs', day:'', q:'', ofilter:'open', showAll:false, sheet:null };
 const M_TABS = [
   {k:'jobs',    i:'📋', t:'Việc'},
@@ -468,16 +470,20 @@ const M_TABS = [
   {k:'me',      i:'👤', t:'Tôi'},
 ];
 function mLs(k, v){ try{ if(v===undefined) return localStorage.getItem(k)||''; if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} return ''; }
+function mIsPC(){ try{ return window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine)').matches; }catch(e){ return false; } }
+function mSs(k, v){ try{ if(v===undefined) return sessionStorage.getItem(k)||''; sessionStorage.setItem(k, v); }catch(e){} return ''; }
+function mUiSave(v){ if(mIsPC()) mSs('dhp_ui_tab', v); else mLs('dhp_ui', v); }
 (function(){   // ?m=1 / ?m=0 trên đường link → nhớ lựa chọn
-  try{ const q=new URLSearchParams(location.search).get('m'); if(q==='1') mLs('dhp_ui','m'); else if(q==='0') mLs('dhp_ui','full'); }catch(e){}
+  try{ const q=new URLSearchParams(location.search).get('m'); if(q==='1') mUiSave('m'); else if(q==='0') mUiSave('full'); }catch(e){}
 })();
 function mOn(){
+  if(mIsPC()) return mSs('dhp_ui_tab')==='m';
   const p=mLs('dhp_ui');
   if(p==='m') return true; if(p==='full') return false;
   try{ return window.matchMedia('(max-width: 760px)').matches; }catch(e){ return false; }
 }
 document.documentElement.classList.toggle('m-on', mOn());
-function mSetUi(v){ mLs('dhp_ui', v); mApplyMode(); }
+function mSetUi(v){ mUiSave(v); mApplyMode(); }
 function mApplyMode(){
   const on=mOn();
   document.documentElement.classList.toggle('m-on', on);
@@ -487,14 +493,23 @@ function mApplyMode(){
 try{ window.matchMedia('(max-width: 760px)').addEventListener('change', function(){ if(!mLs('dhp_ui')) mApplyMode(); }); }catch(e){}
 
 /* ---------- người dùng của máy này ---------- */
-function mMe(){ return mLs('dhp_me') || ((typeof DATA!=='undefined' && DATA.meta && DATA.meta.workerId) || ''); }
+function mMe(){ const t=mIsPC() ? mSs('dhp_me_tab') : ''; if(t) return t==='-' ? '' : t; return mLs('dhp_me') || ((typeof DATA!=='undefined' && DATA.meta && DATA.meta.workerId) || ''); }
 function mMeStaff(){ const id=mMe(); return id ? ((DATA.staff||[]).find(s=>s && s.id===id) || null) : null; }
 function mPeople(){ return staffSorted((DATA.staff||[]).filter(s=>s && s.active!==false && s.type!=='outsource' && !isAiStaff(s))); }
 function mSetMe(id){
+  if(mIsPC() && getRole()==='admin'){   // quản lý xem thử trên máy tính → chỉ đổi góc nhìn trong tab này
+    mSs('dhp_me_tab', id||'-'); renderMobile(); return;
+  }
   mLs('dhp_me', id||null);
+  if(!id && DATA.meta && DATA.meta.user && DATA.meta.user===DATA.meta._mUser){   // bỏ chọn → không giữ tên người trước
+    if(mLs('dhp_actor_name')===DATA.meta.user) mLs('dhp_actor_name', null);
+    DATA.meta.user=''; DATA.meta._mUser=''; DATA.meta.workerId='';
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+  }
   const s=(DATA.staff||[]).find(x=>x && x.id===id);
   if(s){ mLs('dhp_actor_name', s.name); DATA.meta.workerId=id; if(!DATA.meta.user || DATA.meta.user===DATA.meta._mUser){ DATA.meta.user=s.name; DATA.meta._mUser=s.name; } try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){} }
   renderMobile();
+  mPushReRegister();
 }
 function mToast(t, ms){
   let el=document.getElementById('mToast');
@@ -530,7 +545,7 @@ function renderMobile(){
   }catch(e){ console.error('mobile', e); body='<div class="m-card" style="border-left-color:#EF4444"><b>⚠ Lỗi hiển thị:</b> '+esc(e.message)+'<div class="m-row"><button class="m-btn gh sm" onclick="renderMobile()">Thử lại</button><button class="m-btn gh sm" onclick="mSetUi(\'full\')">Bản đầy đủ</button></div></div>'; }
   el.innerHTML='<div class="m-top"><div class="m-logo">DHP</div><div style="min-width:0"><div class="t1">DHP Manager</div><div class="t2">'
     +(me?'👤 '+esc(me.name):'Chưa chọn "Tôi là ai"')+' · '+esc(role.badge)+'</div></div>'
-    +'<button class="m-sync" onclick="mSyncNow()" title="Tải dữ liệu mới nhất">'+mSyncTxt()+'</button></div>'
+    +(mIsPC()?'<button class="m-sync" style="margin-right:8px;background:#C8102E" onclick="mSetUi(\'full\')">🖥 Về bản đầy đủ</button><button class="m-sync" style="margin-left:0"':'<button class="m-sync"')+' onclick="mSyncNow()" title="Tải dữ liệu mới nhất">'+mSyncTxt()+'</button></div>'
     +'<div class="m-body">'+body+'</div>'
     +'<div class="m-nav">'+M_TABS.map(function(t){ return '<button class="'+(M.tab===t.k?'on':'')+'" onclick="mGo(\''+t.k+'\')"><span class="i">'+t.i+'</span>'+t.t+(t.k==='news'&&nNew?'<span class="m-badge">'+(nNew>99?'99+':nNew)+'</span>':'')+'</button>'; }).join('')+'</div>';
   try{ if(navigator.setAppBadge){ if(nNew) navigator.setAppBadge(nNew); else navigator.clearAppBadge(); } }catch(e){}
@@ -562,6 +577,8 @@ function mJobsHtml(){
   let h='<div class="m-chips" style="margin-top:4px">'+days.map(function(d){
     const lb = d===td ? 'Hôm nay' : (d===ziAddDays(td,1) ? 'Ngày mai' : (d===ziAddDays(td,-1) ? 'Hôm qua' : DOW_VI[new Date(d+'T00:00:00').getDay()]+' '+d.slice(8)+'/'+d.slice(5,7)));
     return '<button class="m-chip '+(d===ds?'on':'')+'" onclick="M.day=\''+d+'\';renderMobile()">'+lb+'</button>'; }).join('')+'</div>';
+  h+='<div id="mPushNag" class="m-card" style="display:none;border-left-color:#C8102E;margin-top:8px"><b>🔔 Bật thông báo</b> để 6h30 sáng nhận việc của bạn + hàng giao.<div class="m-row"><button class="m-btn go sm" onclick="mGo(\'me\')">Bật ngay</button><button class="m-btn gh sm" onclick="mLs(\'dhp_push_nag\',todayStr());mPushPaint()">Để sau</button></div></div>';
+  setTimeout(mPushPaint, 0);
   h+='<div class="m-sub" style="margin:6px 4px 0">'+esc(mDayName(ds))+(dayCapHours(ds)?' · giờ xưởng '+dayCapHours(ds)+'h':' · nghỉ')+'</div>';
   if(!me) h+='<div class="m-card" style="border-left-color:#2563eb;margin-top:10px"><b>👤 Bạn là ai?</b><div class="m-sub">Chọn tên để việc của bạn hiện lên đầu và báo cáo ghi đúng người.</div><div class="m-row">'
     +mPeople().map(function(s){ return '<button class="m-btn gh sm" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')+'</div></div>';
@@ -839,8 +856,11 @@ function mMeHtml(){
   let h='<div class="m-h">👤 Tôi là</div><div class="m-card" style="border-left-color:#2563eb"><div class="m-chips" style="flex-wrap:wrap">'
     +mPeople().map(function(s){ return '<button class="m-chip '+(s.id===me?'on':'')+'" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')
     +'<button class="m-chip '+(!me?'on':'')+'" onclick="mSetMe(\'\')">Người khác (Sale, văn phòng)</button></div>'
-    +'<div class="m-sub">Báo cáo bấm trên máy này ghi tên người đã chọn.</div></div>';
+    +'<div class="m-sub">'+(mIsPC()&&role==='admin'?'Đang xem thử trên máy tính: chọn tên chỉ đổi góc nhìn trong tab này.':'Báo cáo bấm trên máy này ghi tên người đã chọn.')+' Tên trong nhật ký: <b>'+esc(currentActor())+'</b></div>'
+    +'<div class="m-row"><button class="m-btn gh sm" onclick="setActorName();renderMobile()">✏ Đặt tên khác (không có trong danh sách)</button></div></div>';
   h+='<div class="m-h">🔐 Quyền</div><div class="m-card"><b>'+esc((ROLE_INFO[role]||ROLE_INFO.viewer).badge)+'</b><div class="m-sub">'+(role==='viewer'?'Chỉ xem — không bấm Bắt đầu / Xong được.':'Được báo cáo công việc'+(canEdit()?' + sửa đơn':'')+'.')+'</div><div class="m-row"><button class="m-btn gh sm" onclick="unlockEdit()">🔓 Đổi quyền (nhập mật khẩu)</button></div></div>';
+  h+='<div class="m-h">🔔 Thông báo về điện thoại</div><div class="m-card" style="border-left-color:#C8102E"><div id="mPushBox"><span class="m-sub">Đang kiểm tra…</span></div></div>';
+  setTimeout(mPushPaint, 0);
   h+='<div class="m-h">📲 Cài ra màn hình chính</div><div class="m-card">'
     +(mIsStandalone()?'<b>✓ Đang chạy như app.</b>'
       :(mInstallEvt?'<button class="m-btn go" onclick="mInstall()">📲 Cài app DHP Manager</button>'
@@ -902,6 +922,173 @@ function mQrCopy(){
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function(){ alert('✓ Đã copy link.'); }, function(){ prompt('Copy link:', link); });
   else prompt('Copy link:', link);
 }
+/* ---------- 🔔 THÔNG BÁO ĐẨY (21-12-2026) ----------
+   • Máy bật thông báo → đăng ký với Supabase (RPC push_subscribe, kèm "Tôi là ai") → Edge Function "push" gửi.
+   • 6h30 sáng T2–T7: bản tin riêng từng người (việc của mình + hàng giao) — APP tính sẵn vào bảng push_digest
+     (pushDigestSave, mỗi lần điều phối / AI lưu), máy chủ chỉ gửi.
+   • Tin sự kiện: đơn xong chờ giao, đã giao, đổi ngày hẹn giao / hạn khách, báo lỗi NCR → gửi mọi máy (gom 20 giây 1 tin).
+   • iPhone: chỉ nhận khi app đã "Thêm vào MH chính" (iOS 16.4+). Khóa công khai VAPID bên dưới; khóa bí mật nằm ở Secrets của Supabase. */
+const PUSH_VAPID_PUBLIC='BElufFhwhZMOCvJu_pf5yuGKxnewRmSJOsrBLuCGQo788dk1Qjd9ldG_a3PuFRGfpwCUY1jpYQgUXnELT0xf0AU';
+function mPushSupported(){ return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
+function mIsIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent||'') || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1); }
+function mB64ToU8(b){ const p='='.repeat((4-b.length%4)%4); const s=atob((b+p).replace(/-/g,'+').replace(/_/g,'/')); const u=new Uint8Array(s.length); for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function mPushReg(){ if(!('serviceWorker' in navigator)) return null; let r=await navigator.serviceWorker.getRegistration(); if(!r){ r=await navigator.serviceWorker.register('service-worker.js'); } try{ await navigator.serviceWorker.ready; }catch(e){} return r; }
+async function mPushSub(){ try{ const r=await navigator.serviceWorker.getRegistration(); return r ? await r.pushManager.getSubscription() : null; }catch(e){ return null; } }
+async function mPushState(){
+  if(!mPushSupported()) return (mIsIOS() && !mIsStandalone()) ? 'ios-install' : 'unsupported';
+  if(Notification.permission==='denied') return 'denied';
+  const s=await mPushSub(); return (s && Notification.permission==='granted' && mLs('dhp_push_on')==='1') ? 'on' : 'off';
+}
+async function mPushRegister(sub){
+  if(!supaConfigured() || !initSupabase()) throw new Error('máy này chưa nối dữ liệu chung');
+  const me=mMeStaff();
+  const res=await _sb.rpc('push_subscribe', {p_sub:sub.toJSON(), p_staff_id:mMe()||'', p_staff_name:me?me.name:'', p_role:getRole(), p_ua:String(navigator.userAgent||'').slice(0,200)});
+  if(res.error) throw new Error(/push_subscribe/.test(res.error.message||'') ? 'máy chủ chưa cài phần thông báo (chạy supabase_push_2026-12-21.sql)' : res.error.message);
+  if(res.data && res.data.ok===false) throw new Error(res.data.reason||'không đăng ký được');
+}
+async function mPushEnable(){
+  try{
+    if(!mPushSupported()){
+      if(mIsIOS() && !mIsStandalone()) alert('iPhone: cài app ra màn hình chính trước (Safari → Chia sẻ → Thêm vào MH chính), mở app từ biểu tượng DHP rồi bật thông báo.');
+      else alert('Trình duyệt này không hỗ trợ thông báo đẩy. Dùng Chrome (Android) hoặc Safari (iPhone, đã cài ra màn hình chính).');
+      return;
+    }
+    if(!supaConfigured()){ alert('Máy này chưa nối dữ liệu chung — nhờ điều phối quét mã QR cài app trước.'); return; }
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){ alert(perm==='denied' ? 'Bạn đã CHẶN thông báo. Mở cài đặt trang (biểu tượng ổ khóa cạnh địa chỉ) → Thông báo → Cho phép, rồi bấm lại.' : 'Chưa cho phép thông báo.'); mPushPaint(); return; }
+    mToast('Đang bật thông báo…', 2500);
+    const reg=await mPushReg();
+    let sub=await reg.pushManager.getSubscription();
+    const want=mB64ToU8(PUSH_VAPID_PUBLIC);
+    if(sub && sub.options && sub.options.applicationServerKey){ const have=new Uint8Array(sub.options.applicationServerKey); if(have.length!==want.length || have.some(function(v,i){ return v!==want[i]; })){ await sub.unsubscribe(); sub=null; } }
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:want});
+    await mPushRegister(sub);
+    mLs('dhp_push_on','1');
+    const t=await _sb.functions.invoke('push', {body:{action:'test', endpoint:sub.endpoint}});
+    if(t.error) mToast('Đã đăng ký, nhưng gửi thử lỗi: '+t.error.message, 6000);
+    else mToast('✓ Đã bật thông báo — chờ 1 tin thử trong vài giây', 5000);
+  }catch(e){ console.error('push', e); alert('Không bật được thông báo: '+(e.message||e)); }
+  mPushPaint();
+}
+async function mPushTest(){
+  const sub=await mPushSub(); if(!sub){ mPushEnable(); return; }
+  try{ await mPushRegister(sub); const t=await _sb.functions.invoke('push', {body:{action:'test', endpoint:sub.endpoint}}); mToast(t.error ? '⚠ '+t.error.message : '✓ Đã gửi tin thử', 4000); }catch(e){ mToast('⚠ '+(e.message||e), 5000); }
+}
+async function mPushDisable(){
+  const sub=await mPushSub();
+  if(sub){ try{ if(initSupabase()) await _sb.rpc('push_unsubscribe', {p_endpoint:sub.endpoint}); }catch(e){} try{ await sub.unsubscribe(); }catch(e){} }
+  mLs('dhp_push_on', null); mToast('Đã tắt thông báo trên máy này'); mPushPaint();
+}
+async function mPushPaint(){
+  const st=await mPushState(); M._pushSt=st;
+  const box=document.getElementById('mPushBox');
+  if(box){
+    const T={
+      on:'<b style="color:#16a34a">✓ Đang bật</b> — 6h30 sáng T2–T7 nhận việc của bạn + hàng giao; đơn xong / giao / đổi hạn báo ngay.<div class="m-row"><button class="m-btn gh sm" onclick="mPushTest()">Gửi thử</button><button class="m-btn gh sm" onclick="mPushDisable()">Tắt</button></div>',
+      off:'Chưa bật trên máy này.<div class="m-row"><button class="m-btn go" onclick="mPushEnable()">🔔 Bật thông báo</button></div>',
+      denied:'<b style="color:#b91c1c">Đã chặn thông báo.</b> Mở cài đặt trang (ổ khóa cạnh địa chỉ / Cài đặt → Thông báo) → Cho phép, rồi tải lại app.',
+      'ios-install':'iPhone: cài app ra màn hình chính trước (Safari → Chia sẻ → <b>Thêm vào MH chính</b>), mở app từ biểu tượng DHP rồi bật thông báo ở đây.',
+      unsupported:'Trình duyệt này không nhận thông báo đẩy — dùng Chrome (Android) hoặc Safari đã cài ra màn hình chính (iPhone).'
+    };
+    box.innerHTML=T[st]||'';
+  }
+  const nag=document.getElementById('mPushNag');
+  if(nag) nag.style.display=(st==='off' || st==='ios-install') && mLs('dhp_push_nag')!==todayStr() ? '' : 'none';
+}
+// đổi "Tôi là ai" → đăng ký lại để bản tin sáng đúng người
+async function mPushReRegister(){ try{ if(mLs('dhp_push_on')!=='1') return; const s=await mPushSub(); if(s) await mPushRegister(s); }catch(e){ console.warn('push re-register', e); } }
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message', function(ev){
+    const d=ev.data||{};
+    if(d.type==='dhp-push'){ try{ syncCatchUpSoon('có thông báo đẩy'); }catch(e){} }
+    if(d.type==='dhp-push-open' && mOn()){ mGo('news'); }
+  });
+}
+
+/* ---- bản tin sáng: app tính sẵn (cùng logic phiếu giao việc) → bảng push_digest ---- */
+function pushDigestBuild(ds){
+  const D=dailyJobsData(ds);
+  const open=(DATA.orders||[]).filter(function(o){ return o && o.status!=='delivered' && o.status!=='hold'; });
+  const codes=function(L){ return L.slice(0,12).map(function(o){ return '#'+o.code; }).join(', ')+(L.length>12?' …':''); };
+  const dueToday=open.filter(function(o){ return mOrderDue(o)===ds && o.status!=='done_waiting'; });
+  const wait=open.filter(function(o){ return o.status==='done_waiting'; });
+  const late=open.filter(function(o){ const d=mOrderDue(o); return d && d<ds && o.status!=='done_waiting'; });
+  const fin=D.fin.filter(function(o){ return o.status!=='done_waiting'; });
+  const dl=[];
+  if(dueToday.length) dl.push('⏳ Hạn khách hôm nay: '+codes(dueToday));
+  if(fin.length) dl.push('✅ Dự kiến xong: '+codes(fin));
+  if(wait.length) dl.push('📦 Chờ giao: '+codes(wait));
+  if(late.length) dl.push('⚠ Quá hạn khách: '+late.length+' đơn');
+  const people={};
+  D.people.forEach(function(p){
+    const L=[];
+    if(p.off) L.push('Hôm nay: nghỉ / vắng');
+    else if(!p.rows.length) L.push('Chưa có việc giao — hỏi điều phối');
+    else {
+      L.push('👷 '+p.rows.filter(function(r){ return !r.other; }).length+' việc · '+p.h+'h/'+p.cap+'h');
+      p.rows.slice(0,6).forEach(function(r,i){
+        if(r.other){ L.push((i+1)+') '+truncate(String(r.other),50)); return; }
+        L.push((i+1)+') #'+(r.o?r.o.code:'?')+' '+(r.st?((r.st.code||'')+' '+(r.st.name||'')).trim():'')+' · '+(r.edm?'máy '+r.h+'h':r.h+'h')+(r.last?' ⏰':''));
+      });
+      if(p.rows.length>6) L.push('… +'+(p.rows.length-6)+' việc');
+    }
+    people[p.s.id]=L.concat(dl).join('\n');
+  });
+  return {title:'DHP · '+dayLabelVi(ds), general:dl.length?dl.join('\n'):'Hôm nay không có hàng đến hạn.', people:people};
+}
+let _pdTimer=null;
+function pushDigestSoon(ms){ clearTimeout(_pdTimer); _pdTimer=setTimeout(function(){ pushDigestSave().catch(function(e){ console.warn('push digest', e); }); }, ms||30000); }
+let _pdMissing=false;   // bảng push_digest chưa tạo trên kho chung → thôi thử trong phiên này
+async function pushDigestSave(force){
+  if(_pdMissing || typeof supaConfigured!=='function' || !supaConfigured() || !canEdit()) return;
+  if(typeof _syncReady!=='undefined' && !_syncReady) return;
+  if(!initSupabase()) return;
+  const days=[]; let d=todayStr();
+  while(days.length<2){ if(new Date(d+'T00:00:00').getDay()!==0) days.push(d); d=ziAddDays(d,1); }   // hôm nay + ngày làm việc kế (bỏ CN)
+  for(const ds of days){
+    const dg=pushDigestBuild(ds);
+    const sig=JSON.stringify(dg);
+    if(!force && mLs('dhp_dg_'+ds)===sig) continue;
+    const r=await _sb.from('push_digest').upsert({day:ds, data:Object.assign({}, dg, {at:new Date().toISOString(), by:currentActor()}), updated_at:new Date().toISOString()});
+    if(r.error){ if(/push_digest/.test(r.error.message||'')) _pdMissing=true; else console.warn('push_digest', r.error.message); return; }
+    mLs('dhp_dg_'+ds, sig);
+  }
+}
+
+/* ---- tin sự kiện: đơn xong chờ giao / đã giao / đổi hẹn giao / hạn khách / NCR ---- */
+const _pushQ=[]; let _pushQT=null;
+function pushOnChange(o, what){
+  if(!o || !what || !what.length || typeof supaConfigured!=='function' || !supaConfigured()) return;
+  const nm=truncate(String(o.name||'').replace(/\s+/g,' '),40);
+  what.forEach(function(w){
+    w=String(w||''); let m;
+    if(/^Trạng thái: .*→ Hoàn thành/.test(w)) _pushQ.push('✅ #'+o.code+' xong — chờ giao · '+nm);
+    else if(/^Trạng thái: .*→ Đã giao/.test(w)) _pushQ.push('🚚 #'+o.code+' đã giao · '+nm);
+    else if((m=w.match(/^Dự kiến giao: (.*) → (.*)$/)) && m[2]!=='—') _pushQ.push('📅 #'+o.code+' hẹn giao '+m[2]+' · '+nm);
+    else if((m=w.match(/^Hạn KH: (.*) → (.*)$/)) && m[2]!=='—') _pushQ.push('⏳ #'+o.code+' hạn khách '+m[2]+' · '+nm);
+    else if(/⚠ Tạo NCR/.test(w)) _pushQ.push('⚠ #'+o.code+' báo lỗi (NCR) · '+nm);
+  });
+  if(_pushQ.length){ clearTimeout(_pushQT); _pushQT=setTimeout(pushFlush, 20000); }
+}
+async function pushFlush(){
+  const L=_pushQ.splice(0); if(!L.length) return;
+  if(!initSupabase()) return;
+  const uniq=L.filter(function(x,i){ return L.indexOf(x)===i; });
+  const title = uniq.length===1 ? uniq[0].split(' · ')[0] : 'DHP · '+uniq.length+' cập nhật đơn hàng';
+  const body = uniq.length===1 ? (uniq[0].split(' · ')[1]||'')+(isAiActor()?' — 🤖 AI cập nhật':'') : uniq.slice(0,8).join('\n')+(uniq.length>8?'\n… +'+(uniq.length-8):'');
+  let skip=''; try{ const s=await mPushSub(); if(s) skip=s.endpoint; }catch(e){}
+  try{ const r=await _sb.functions.invoke('push', {body:{action:'send', title:title, body:body||title, url:'./index.html', tag:'ev-'+Date.now(), skipEndpoint:skip}}); if(r.error) console.warn('push send', r.error.message); }catch(e){ console.warn('push send', e); }
+}
+// gắn vào save() + logOrderChange() SAU khi script chính đã chạy (hàm của script chính khai báo sau khối này)
+window.addEventListener('DOMContentLoaded', function(){
+  try{
+    const _save0=window.save;
+    if(typeof _save0==='function') window.save=function(){ const r=_save0.apply(this, arguments); try{ if(canEdit()) pushDigestSoon(); }catch(e){} return r; };
+    const _log0=window.logOrderChange;
+    if(typeof _log0==='function') window.logOrderChange=function(o, what, via){ const r=_log0.apply(this, arguments); try{ pushOnChange(o, what); }catch(e){} return r; };
+  }catch(e){ console.error('push hooks', e); }
+  setTimeout(function(){ try{ if(canEdit()) pushDigestSoon(5000); }catch(e){} try{ mPushPaint(); }catch(e){} }, 8000);
+});
 </script>
 
 <div class="topbar">

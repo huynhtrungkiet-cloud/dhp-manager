@@ -605,13 +605,14 @@ function mJobsHtml(){
   h+='<div id="mPushNag" class="m-card" style="display:none;border-left-color:#C8102E;margin-top:8px"><b>🔔 Bật thông báo</b> để 6h30 sáng nhận việc của bạn + hàng giao.<div class="m-row"><button class="m-btn go sm" onclick="mGo(\'me\')">Bật ngay</button><button class="m-btn gh sm" onclick="mLs(\'dhp_push_nag\',todayStr());mPushPaint()">Để sau</button></div></div>';
   setTimeout(mPushPaint, 0);
   h+='<div class="m-sub" style="margin:6px 4px 0">'+esc(mDayName(ds))+(dayCapHours(ds)?' · giờ xưởng '+dayCapHours(ds)+'h':' · nghỉ')+'</div>';
-  if(!me) h+='<div class="m-card" style="border-left-color:#2563eb;margin-top:10px"><b>👤 Bạn là ai?</b><div class="m-sub">Chọn tên để việc của bạn hiện lên đầu và báo cáo ghi đúng người.</div><div class="m-row">'
+  if(!me && !mLs('dhp_actor_name')) h+='<div class="m-card" style="border-left-color:#2563eb;margin-top:10px"><b>👤 Bạn là ai?</b><div class="m-sub">Chọn tên để việc của bạn hiện lên đầu và báo cáo ghi đúng người.</div><div class="m-row">'
     +mPeople().map(function(s){ return '<button class="m-btn gh sm" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')+'</div></div>';
   const mine=D.people.find(function(p){ return p.s.id===me; });
   if(mine){
     h+='<div class="m-h">👷 Việc của tôi <span class="c">'+mine.h+'h / '+mine.cap+'h</span></div>';
     h+= mine.rows.length ? mine.rows.map(function(r){ return mJobCard(r, ds); }).join('') : '<div class="m-empty">Chưa có việc được giao cho bạn ngày này.</div>';
   }
+  if(!me && mLs('dhp_actor_name') && !M._autoAll){ M._autoAll=true; M.showAll=true; }   // quản lý (có tên, không phải thợ) → mở sẵn việc cả xưởng
   const others=D.people.filter(function(p){ return p.s.id!==me; });
   h+='<div class="m-h">🏭 Cả xưởng <span class="c">'+others.length+' người</span></div>';
   others.forEach(function(p){

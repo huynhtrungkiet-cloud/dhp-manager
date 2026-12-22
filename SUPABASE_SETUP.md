@@ -105,7 +105,7 @@ App điện thoại nhận thông báo: **6h30 sáng T2–T7** mỗi người nh
 
 Cài 1 lần trên Supabase:
 1. **SQL Editor** → dán file `supabase_push_2026-12-21.sql`, thay `<PROJECT_URL>` (dòng cuối) bằng Project URL → **Run**.
-2. **Edge Functions → Deploy a new function → Via Editor**, tên `push`, dán `supabase/functions/push/index.ts` → Deploy. Vào function → **Details** → tắt **Verify JWT** (giống `kho-mail`).
-3. **Edge Functions → Secrets**: thêm `VAPID_PUBLIC_KEY` (bằng `PUSH_VAPID_PUBLIC` trong index.html), `VAPID_PRIVATE_KEY` (khóa bí mật đi cặp — không để trong repo), `VAPID_SUBJECT` = `mailto:tech.manager@dhp-corp.com.vn`.
+2. **Edge Functions → Deploy a new function → Via Editor**, tên `push`, dán `supabase/functions/push/index.ts` → Deploy. **Giữ nguyên Verify JWT = BẬT** (app dùng anon key dạng `eyJ…`; chỉ phải tắt nếu sau này đổi sang khóa `sb_publishable_…`).
+3. Không cần Secrets: function tự sinh cặp khóa VAPID ở lần gọi đầu và cất trong bảng `push_conf` (app không đọc được). Lấy khóa **công khai** bằng cách gọi `_sb.functions.invoke('push',{body:{action:'pubkey'}})` rồi đặt vào `PUSH_VAPID_PUBLIC` trong index.html.
 
 Trên điện thoại: mục **👤 Tôi → 🔔 Bật thông báo**. iPhone phải "Thêm vào MH chính" trước (iOS 16.4+), mở app từ biểu tượng rồi mới bật.

@@ -11,9 +11,12 @@
 //
 // • Danh sách máy (push_subs) chỉ máy chủ đọc được (RLS không mở cho khóa app). App đăng ký qua RPC push_subscribe.
 // • 'test' / 'send' cần khóa app hợp lệ; 'send' giới hạn 80 tin / 24 giờ.
-// • Secrets (Supabase → Edge Functions → Secrets): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, [VAPID_SUBJECT]
+// • KHÔNG cần đặt Secrets: cặp khóa VAPID do chính function sinh ở lần gọi đầu, cất trong bảng push_conf
+//   (chỉ máy chủ đọc được — khóa bí mật không bao giờ ra khỏi Supabase). action 'pubkey' trả khóa CÔNG KHAI
+//   → dán vào PUSH_VAPID_PUBLIC trong index.html. Xoá dòng 'vapid' = mọi máy phải bật lại thông báo.
 //   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY có sẵn trong môi trường function.
-// • Khi deploy: TẮT "Verify JWT" (app dùng khóa sb_publishable_…, cron gọi không kèm khóa).
+// • Khi deploy: ĐỂ NGUYÊN "Verify JWT" = BẬT (app dùng anon key dạng eyJ…; lịch 6h30 gửi kèm khóa đó, xem SQL).
+//   Nếu sau này app đổi sang khóa sb_publishable_… thì mới phải tắt.
 // • SQL đi kèm: supabase_push_2026-12-21.sql
 // =====================================================================================
 import webpush from "npm:web-push@3.6.7";
@@ -47,17 +50,34 @@ async function appKeyOk(key: string) {
   const r = await fetch(`${SB}/rest/v1/push_digest?select=day&limit=1`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
   return r.ok;
 }
+// Cặp khóa VAPID: sinh 1 lần, 2 lượt gọi cùng lúc vẫn chỉ giữ 1 cặp (ignore-duplicates rồi đọc lại)
+let _vapid: { publicKey: string; privateKey: string } | null = null;
+async function getVapid() {
+  if (_vapid) return _vapid;
+  const read = async () => {
+    const r = await db("push_conf?select=v&k=eq.vapid");
+    const v = r.ok && Array.isArray(r.data) ? r.data[0]?.v : null;
+    return v?.publicKey && v?.privateKey ? v : null;
+  };
+  _vapid = await read();
+  if (!_vapid) {
+    await db("push_conf?on_conflict=k", { method: "POST", body: JSON.stringify({ k: "vapid", v: webpush.generateVAPIDKeys() }), headers: { Prefer: "resolution=ignore-duplicates,return=minimal" } });
+    _vapid = await read();
+  }
+  return _vapid;
+}
 // Ngày giờ Việt Nam (UTC+7)
 function vnNow() { return new Date(Date.now() + 7 * 3600_000); }
 function vnDay() { return vnNow().toISOString().slice(0, 10); }
 
 type Sub = { endpoint: string; sub: any; staff_id: string; staff_name: string; role: string; fails: number };
 
-async function sendOne(s: Sub, payload: Record<string, unknown>) {
+// trả 0 = đã gửi; khác 0 = mã lỗi của máy chủ đẩy (Google / Apple), -1 = lỗi trong function
+async function pushTo(s: Sub, payload: Record<string, unknown>): Promise<number> {
   try {
     await webpush.sendNotification(s.sub, JSON.stringify(payload), { TTL: 12 * 3600, urgency: "normal" });
     await db(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: "PATCH", body: JSON.stringify({ last_ok: new Date().toISOString(), fails: 0 }), headers: { Prefer: "return=minimal" } });
-    return true;
+    return 0;
   } catch (e: any) {
     const code = e?.statusCode || 0;
     if (code === 404 || code === 410) {   // máy đã gỡ app / tắt thông báo → xoá
@@ -66,9 +86,10 @@ async function sendOne(s: Sub, payload: Record<string, unknown>) {
       await db(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: "PATCH", body: JSON.stringify({ fails: (s.fails || 0) + 1 }), headers: { Prefer: "return=minimal" } });
     }
     console.error("push fail", code, String(e?.body || e?.message || e).slice(0, 200));
-    return false;
+    return code || -1;
   }
 }
+const sendOne = async (s: Sub, payload: Record<string, unknown>) => (await pushTo(s, payload)) === 0;
 async function allSubs(): Promise<Sub[]> {
   const r = await db("push_subs?select=endpoint,sub,staff_id,staff_name,role,fails&fails=lt.20");
   return r.ok && Array.isArray(r.data) ? r.data : [];
@@ -81,15 +102,16 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "Chỉ nhận POST" }, 405);
   if (!SB || !SRK) return json({ ok: false, error: "Thiếu SUPABASE_URL / SERVICE_ROLE_KEY" }, 500);
-  if (!env("VAPID_PUBLIC_KEY") || !env("VAPID_PRIVATE_KEY")) return json({ ok: false, error: "Chưa đặt VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY" }, 500);
-  webpush.setVapidDetails(env("VAPID_SUBJECT") || "mailto:tech.manager@dhp-corp.com.vn", env("VAPID_PUBLIC_KEY"), env("VAPID_PRIVATE_KEY"));
+  const vapid = await getVapid();
+  if (!vapid) return json({ ok: false, error: "Chưa có bảng push_conf — chạy supabase_push_2026-12-21.sql" }, 500);
+  webpush.setVapidDetails("mailto:tech.manager@dhp-corp.com.vn", vapid.publicKey, vapid.privateKey);
 
   let body: any = {};
   try { body = await req.json(); } catch { body = {}; }
   const action = String(body?.action || "");
   const key = req.headers.get("apikey") || (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
 
-  // ---------- bản tin sáng: 1 lần / ngày, không cần khóa ----------
+  // ---------- bản tin sáng: 1 lần / ngày ----------
   if (action === "digest") {
     const day = vnDay();
     if (vnNow().getUTCDay() === 0) return json({ ok: true, skipped: "Chủ nhật" });
@@ -111,14 +133,16 @@ Deno.serve(async (req) => {
 
   if (!(await appKeyOk(key))) return json({ ok: false, error: "Khóa app không hợp lệ" }, 401);
 
+  if (action === "pubkey") return json({ ok: true, publicKey: vapid.publicKey });
+
   // ---------- tin thử cho đúng máy vừa bật ----------
   if (action === "test") {
     const ep = String(body?.endpoint || "");
     const r = await db(`push_subs?select=endpoint,sub,staff_id,staff_name,role,fails&endpoint=eq.${encodeURIComponent(ep)}`);
     const s = r.ok && Array.isArray(r.data) ? r.data[0] : null;
     if (!s) return json({ ok: false, error: "Máy này chưa đăng ký thông báo" }, 404);
-    const ok = await sendOne(s, { title: "✓ Đã bật thông báo DHP", body: (s.staff_name ? s.staff_name + ": " : "") + "sáng 6h30 T2–T7 nhận việc hôm nay + hàng giao; có đơn xong / giao / đổi hạn cũng báo ngay.", url: "./index.html", tag: "test" });
-    return json({ ok });
+    const code = await pushTo(s, { title: "✓ Đã bật thông báo DHP", body: (s.staff_name ? s.staff_name + ": " : "") + "sáng 6h30 T2–T7 nhận việc hôm nay + hàng giao; có đơn xong / giao / đổi hạn cũng báo ngay.", url: "./index.html", tag: "test" });
+    return json({ ok: code === 0, code });
   }
 
   // ---------- tin sự kiện ----------

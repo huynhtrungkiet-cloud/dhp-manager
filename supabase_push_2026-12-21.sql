@@ -19,9 +19,22 @@ create table if not exists push_subs (
 );
 alter table push_subs enable row level security;
 
+-- Cấu hình chỉ máy chủ đọc: 'vapid' = cặp khóa do Edge Function tự sinh; 'anon' = khóa app (để lịch 6h30 gọi function
+-- mà vẫn BẬT Verify JWT) — tự ghi lại mỗi khi có máy đăng ký, không ai phải dán khóa vào đây.
+create table if not exists push_conf (
+  k          text primary key,
+  v          jsonb not null,
+  updated_at timestamptz default now()
+);
+alter table push_conf enable row level security;
+revoke all on push_conf from anon, authenticated;
+
 create or replace function push_subscribe(p_sub jsonb, p_staff_id text, p_staff_name text, p_role text, p_ua text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare ep text := p_sub->>'endpoint';
+declare
+  ep   text := p_sub->>'endpoint';
+  auth text := nullif(current_setting('request.headers', true), '')::json->>'authorization';
+  rl   text := nullif(current_setting('request.jwt.claims', true), '')::json->>'role';
 begin
   if ep is null or ep !~ '^https://' or length(ep) > 1000 or (p_sub->'keys'->>'p256dh') is null then
     return jsonb_build_object('ok', false, 'reason', 'đăng ký không hợp lệ');
@@ -34,6 +47,10 @@ begin
   on conflict (endpoint) do update
     set sub = excluded.sub, staff_id = excluded.staff_id, staff_name = excluded.staff_name,
         role = excluded.role, ua = excluded.ua, updated_at = now(), fails = 0;
+  if rl = 'anon' and auth like 'Bearer eyJ%' then
+    insert into push_conf(k, v) values ('anon', jsonb_build_object('auth', auth))
+    on conflict (k) do update set v = excluded.v, updated_at = now();
+  end if;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -80,5 +97,7 @@ create extension if not exists pg_net;
 select cron.unschedule('dhp-push-digest') where exists (select 1 from cron.job where jobname = 'dhp-push-digest');
 select cron.schedule('dhp-push-digest', '30 23 * * 0-5',
   $cron$ select net.http_post(url := '<PROJECT_URL>/functions/v1/push',
-                              headers := '{"Content-Type":"application/json"}'::jsonb,
-                              body := '{"action":"digest"}'::jsonb) $cron$);
+                              headers := jsonb_build_object('Content-Type','application/json','Authorization', c.v->>'auth'),
+                              body := '{"action":"digest"}'::jsonb,
+                              timeout_milliseconds := 60000)
+            from push_conf c where c.k = 'anon' $cron$);

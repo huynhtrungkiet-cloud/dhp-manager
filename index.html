@@ -6403,7 +6403,8 @@ function oweStageDue(o, s, it, prev, now){
   if(!doing){
     const base=String(s.code||'').replace(/\d+$/, '').toUpperCase();
     if((isOut || base==='J' || base==='K' || base==='N') && prev.any) return null;   // chờ công đoạn trước
-    if(!isOut && (prev.out || prev.who[s.assignee])) return null;                     // việc trước của chính người đó / hàng còn ở ngoài
+    const pw=prev.who[s.assignee];
+    if(!isOut && (prev.out || (pw!==undefined && pw<=(s.startDate||'9999')))) return null;   // việc trước (lên lịch không muộn hơn) của chính người đó / hàng còn ở ngoài
   }
   const td=now.slice(0,10), reps=oweReportTimes(s);
   let due=null;
@@ -6434,7 +6435,7 @@ function oweScan(now){
         const d=oweStageDue(o, s, g.it, prev, now); if(d) out.push(d);
         if(stageState(s)!=='done'){
           prev.any=true;
-          if(!s.waitFor){ if(oweIsOut(o, s)) prev.out=true; else if(s.assignee) prev.who[s.assignee]=true; }
+          if(!s.waitFor){ if(oweIsOut(o, s)) prev.out=true; else if(s.assignee){ const sd=s.startDate||''; const cur=prev.who[s.assignee]; if(cur===undefined || sd<cur) prev.who[s.assignee]=sd; } }
         }
       });
     });

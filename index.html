@@ -984,7 +984,9 @@ function mQrOpen(){
   if(!supaConfigured()){ alert('Máy này chưa nối Supabase — không có gì để cài cho máy khác.'); return; }
   let d=document.getElementById('modalMQr');
   if(!d){ d=document.createElement('div'); d.className='modal-bg'; d.id='modalMQr'; d.innerHTML='<div class="modal" style="max-width:520px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">📲 Mã QR cài app điện thoại</h3><button class="ghost sm" onclick="closeModal(\'modalMQr\')">Đóng ✕</button></div><div id="mQrBody" style="margin-top:10px"></div></div>'; document.body.appendChild(d); }
-  M.qr=M.qr||(currentActor()==='HT Kiệt' ? {role:'editor', s:'@HT Kiệt'} : {role:'worker', s:''});
+  // máy điều phối chưa đặt tên (Kiet vẫn tạo đơn từ máy như vậy) cũng chọn sẵn HT Kiệt — tên hiện to trên mã
+  const an=mLs('dhp_actor_name');
+  M.qr=M.qr||(an==='HT Kiệt' || (!an && !mMeStaff()) ? {role:'editor', s:'@HT Kiệt'} : {role:'worker', s:''});
   mQrRender(); openModal('modalMQr');
 }
 function mQrRender(){
@@ -17311,6 +17313,8 @@ function renderAll(){
 // Bắt mọi lỗi JS toàn cục — để không bao giờ "đứng hình" mà không biết lý do
 window.addEventListener('error', function(ev){ console.error('Lỗi toàn cục:', ev.message, ev.filename, ev.lineno); });
 load();
+// tên chào + tên ký báo cáo (meta.user) do bản điện thoại tự đặt mà lệch với tên người dùng máy → lấy lại đúng tên (laptop anh Kiệt từng bị giữ tên Đoan)
+try{ const an=mLs('dhp_actor_name'), mt=DATA.meta||{}; if(an && mt.user && mt.user!==an && (mt._mUser===mt.user || (DATA.staff||[]).some(function(x){ return x && x.id===mt.workerId && x.name===mt.user; }))){ mt.user=an; mt._mUser=an; mt.workerId=''; localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); } }catch(e){ console.warn('tên máy', e); }
 try{ if(window.dhpApplySetup && dhpApplySetup()) setTimeout(function(){ try{ mToast('✓ Đã cài app cho máy này'+(DATA.meta.user?' — '+DATA.meta.user:'')+'. Đang tải dữ liệu chung…', 5000); }catch(e){} mPushReRegister(); }, 600);   // quét mã tên khác trên máy đã bật thông báo → đổi luôn tên nhận tin
 }catch(e){ console.error('setup', e); }
 if(window._dhpSetupErr) setTimeout(function(){ alert('Mã cài app không đọc được ('+window._dhpSetupErr+'). Nhờ điều phối tạo mã mới.'); }, 800);

@@ -404,7 +404,7 @@ window.dhpApplySetup=function(){
   DATA.meta.supaUrl=c.u; DATA.meta.supaKey=c.k; DATA.meta.autoSync=true;
   if(c.s) DATA.meta.workerId=c.s;
   if(c.n){ DATA.meta.user=c.n; DATA.meta._mUser=c.n; }
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+  storeQuiet();
   window._dhpSetupDone=true;
   return true;
 };
@@ -563,10 +563,10 @@ function mSetMe(id){
   if(!id && DATA.meta && DATA.meta.user && DATA.meta.user===DATA.meta._mUser){   // bỏ chọn → không giữ tên người trước
     if(mLs('dhp_actor_name')===DATA.meta.user) mLs('dhp_actor_name', null);
     DATA.meta.user=''; DATA.meta._mUser=''; DATA.meta.workerId='';
-    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+    storeQuiet();
   }
   const s=(DATA.staff||[]).find(x=>x && x.id===id);
-  if(s){ mLs('dhp_actor_name', s.name); DATA.meta.workerId=id; if(!DATA.meta.user || DATA.meta.user===DATA.meta._mUser){ DATA.meta.user=s.name; DATA.meta._mUser=s.name; } try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){} }
+  if(s){ mLs('dhp_actor_name', s.name); DATA.meta.workerId=id; if(!DATA.meta.user || DATA.meta.user===DATA.meta._mUser){ DATA.meta.user=s.name; DATA.meta._mUser=s.name; } storeQuiet(); }
   renderMobile();
   mPushReRegister();
 }
@@ -598,6 +598,7 @@ function renderMobile(){
   const noData=!supaConfigured() && !mIsPC();   // chưa nối kho chung → nói rõ, không hiện "0 việc" như thể xưởng trống
   try{
     if(noData && M.tab!=='me') body='';
+    else if(mWaiting() && M.tab!=='me') body=mWaitCard();
     else if(M.tab==='jobs') body=mJobsHtml();
     else if(M.tab==='deliver') body=mDeliverHtml();
     else if(M.tab==='orders') body=mOrdersHtml();
@@ -619,12 +620,14 @@ function mSyncTxt(){
   if(typeof supaConfigured==='function' && !supaConfigured()) return '⚠ Chưa nối';
   let pend=0; try{ pend=countPendingLocal(); }catch(e){}
   if(typeof _syncErrMsg!=='undefined' && _syncErrMsg) return '⚠ Lỗi mạng';
+  if(mWaiting()) return '⏳ Đang tải';
   if(pend) return '⏳ '+pend+' chờ gửi';
   return '🔄 '+mHm();
 }
 function mSyncNow(){
   if(typeof supaConfigured==='function' && !supaConfigured()){ mGo('me'); mToast('Máy này chưa nối dữ liệu chung — nhờ điều phối quét mã QR cài app.'); return; }
   mToast('Đang tải dữ liệu mới…', 1500);
+  if(!_syncReady && DATA.meta.autoSync!==false){ startPullAgain().then(function(){ renderMobile(); }); return; }
   try{ flushPendingPush(); }catch(e){}
   try{ syncCatchUpSoon('bấm 🔄 trên điện thoại', true).then(function(){ renderMobile(); mToast('✓ Đã cập nhật '+mHm()); }, function(e){ mToast('⚠ Không tải được: '+((e&&e.message)||'mất mạng')); }); }catch(e){ mToast('⚠ '+e.message); }
 }
@@ -919,6 +922,12 @@ function mNoDataCard(){
     +'<ol class="m-steps"><li>Trên laptop: mở <b>DHP Manager</b> → bấm <b>📱 Điện thoại</b> ở đầu trang.</li><li>Mở <b>Camera</b> của điện thoại, đưa vào mã QR trên màn hình, bấm vào link hiện ra.</li></ol>'
     +'<div class="m-sub">iPhone đã chép mã ở Safari rồi thì bấm nút này:</div>'
     +'<div class="m-row"><button class="m-btn go sm" onclick="dhpPasteSetup()">📋 Dán mã cài</button></div></div>';
+}
+// Máy chưa có đơn nào trong bộ nhớ (vừa cài / bản lưu gọn) → nói rõ đang tải, không hiện "0 việc"
+function mWaiting(){ return supaConfigured() && DATA.meta.autoSync!==false && !_syncReady && (_storePartial || !(DATA.orders||[]).length); }
+function mWaitCard(){
+  if(_syncErrMsg) return '<div class="m-card" style="border-left-color:#C8102E;margin-top:12px"><b style="font-size:16px">⚠ Chưa tải được dữ liệu xưởng</b><div class="m-sub" style="margin-top:4px">Kiểm tra Wi-Fi hoặc 4G. App tự thử lại mỗi 30 giây.</div><div class="m-row"><button class="m-btn go sm" onclick="mSyncNow()">🔄 Tải lại ngay</button></div></div>';
+  return '<div class="m-card" style="margin-top:12px"><b style="font-size:16px">⏳ Đang tải dữ liệu xưởng…</b><div class="m-sub" style="margin-top:4px">Mất vài giây, tùy mạng.</div></div>';
 }
 function mIosCard(){
   if(!window._dhpIosCode) return '';
@@ -2418,7 +2427,7 @@ function defaultData(){
 function load(){
   try{
     const raw = localStorage.getItem(STORAGE_KEY);
-    if(raw){ DATA = JSON.parse(raw); }
+    if(raw){ DATA = JSON.parse(raw); if(DATA && DATA._lite){ _storePartial = DATA._lite>=2; delete DATA._lite; } }
     else {
       // Thử nhập từ phiên bản v1 nếu có, để không mất dữ liệu đã nhập trước đó
       const old = localStorage.getItem('dhp_hub_v1');
@@ -2442,6 +2451,46 @@ function load(){
   sanitizeOrderDates();
   ensureCustomersFromOrders();
 }
+// ===== KHO TRONG MÁY THEO MỨC (23-12-2026) =====
+// Safari iPhone chỉ cho mỗi trang ~5 MB (≈ 2,5 triệu ký tự); dữ liệu xưởng + catalogue đã vượt mức đó.
+// Mức 0: lưu đủ. Mức 1: bỏ catalogue mã SP (chỉ để tra cứu, tải lại khi cần).
+// Mức 2: chỉ giữ cấu hình, nhân sự, khách hàng và những bản ghi CHƯA lên kho chung; phần còn lại tải về khi mở app.
+// Mốc đồng bộ (SNAP_KEY) ghi xuống PHẢI khớp với dữ liệu ghi xuống: lệch thì lần mở sau app tưởng máy này đã xoá đơn.
+let _storeLvl = 0;            // mức đang dùng trong phiên này (chỉ tăng)
+let _storePartial = false;    // bản vừa đọc từ máy là mức 2 (thiếu đơn) → phải tải kho chung xong mới đủ
+function _isQuotaErr(e){ return !!e && (e.name==='QuotaExceededError' || e.name==='NS_ERROR_DOM_QUOTA_REACHED' || e.code===22 || e.code===1014); }
+function _storeWrite(lvl){
+  if(!lvl){ localStorage.setItem(STORAGE_KEY, JSON.stringify(_storePartial ? Object.assign({}, DATA, {_lite:2}) : DATA)); return; }
+  const out = Object.assign({}, DATA, {products:[], _lite:lvl});
+  const snap = Object.assign({}, _syncSnap); delete snap.products;
+  if(lvl >= 2) Object.keys(SUPA_TABLES).forEach(function(t){
+    if(t==='products' || t==='staff' || t==='customers' || _sbMissing[t]) return;   // danh mục nhỏ, hoặc bảng kho chung chưa có (dữ liệu chỉ nằm ở máy này) → giữ đủ
+    const prev = _syncSnap[t] || {}, cur = _snapOf(t), keep = {};
+    out[t] = (DATA[t]||[]).filter(function(r){ return r && r.id!=null && cur[String(r.id)]!==prev[String(r.id)]; });
+    out[t].forEach(function(r){ const id=String(r.id); if(id in prev) keep[id]=prev[id]; });
+    Object.keys(prev).forEach(function(id){ if(!(id in cur)) keep[id]=prev[id]; });   // lệnh xoá chưa kịp đẩy
+    snap[t] = keep;
+  });
+  localStorage.removeItem(SNAP_KEY); localStorage.removeItem(CAT_KEY);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+  if(_syncReady || _snapFromDisk) localStorage.setItem(SNAP_KEY, JSON.stringify(snap));
+}
+// Ghi DATA xuống máy; hết chỗ thì tự xuống mức gọn hơn. Không ghi được ở mọi mức → bỏ luôn mốc đồng bộ rồi ném lỗi.
+function storeLocal(){
+  let err = null;
+  for(let lvl = _storeLvl; lvl <= 2; lvl++){
+    if(lvl && !supaConfigured()) break;                          // chưa nối kho chung → máy này là bản duy nhất, không được bỏ bớt
+    if(lvl === 2 && !_syncReady && !_snapFromDisk) break;        // chưa có mốc → không biết bản ghi nào chưa lên kho
+    try{
+      _storeWrite(lvl);
+      if(lvl > _storeLvl) console.warn('[dhp] bộ nhớ trình duyệt không đủ → lưu gọn mức ' + lvl);
+      _storeLvl = lvl; return lvl;
+    }catch(e){ err = e; if(!_isQuotaErr(e)) break; }
+  }
+  try{ if(_isQuotaErr(err) && localStorage.getItem(SNAP_KEY)===null) localStorage.removeItem(BASE_KEY); }catch(e){}
+  throw err || new Error('không ghi được bộ nhớ trình duyệt');
+}
+function storeQuiet(){ try{ storeLocal(); return true; }catch(e){ console.warn('[dhp] lưu máy', (e && e.message) || e); return false; } }
 let _suppressAutoPush = false;
 // ===== LƯU (sửa 30-08-2026) =====
 // Trước đây: hết bộ nhớ chỉ alert rồi CHẠY TIẾP như đã lưu → người dùng sửa tiếp, tắt máy là mất sạch.
@@ -2451,16 +2500,18 @@ function save(){
   try{ _fcCache={at:0,res:null}; }catch(e){}   // dữ liệu đổi → dự báo AI tính lại
   try{ _oweCache=null; }catch(e){}   // 23-12-2026: tính lại nợ báo cáo
   _stdHoursCache = null;   // có đơn mới đóng → tính lại định mức giờ đã học
-  let ok = true, payload = null;
-  try{ payload = JSON.stringify(DATA); }
-  catch(e){ ok=false; alert('⛔ Dữ liệu đang lỗi nên không tuần tự hoá được: '+e.message); }
-  if(payload!=null){
-    try{ localStorage.setItem(STORAGE_KEY, payload); _saveFailed=false; try{ persistDirtyBases(); }catch(e2){} }
-    catch(e){
+  let ok = true;
+  try{ storeLocal(); _saveFailed=false; try{ persistDirtyBases(); }catch(e2){} }
+  catch(e){
+    if(e instanceof TypeError || e instanceof RangeError){ ok=false; alert('⛔ Dữ liệu đang lỗi nên không tuần tự hoá được: '+e.message); }
+    else if(supaConfigured() && _syncReady){
+      // đã tải đủ kho chung: bản trong máy chỉ là bản chép → vẫn làm việc và đẩy lên bình thường, không cần file cứu hộ
+      if(!_saveFailed){ _saveFailed = true; try{ mToast('Máy này không cho app lưu tạm. Dữ liệu vẫn lên kho chung; chờ hết "chờ gửi" rồi hãy đóng app.', 7000); }catch(e2){} }
+    } else {
       ok = false;
       if(!_saveFailed){
         _saveFailed = true;
-        try{ emergencyBackup(payload); }catch(e2){}
+        try{ emergencyBackup(JSON.stringify(DATA)); }catch(e2){}
         alert('⛔ KHÔNG LƯU ĐƯỢC vào bộ nhớ trình duyệt\n('+(e.name||'lỗi')+' — bộ nhớ đầy hoặc trình duyệt chặn).\n\nApp vừa tải một file cứu hộ "dhp-cuu-ho-....json" về máy anh — GIỮ FILE ĐÓ LẠI.\n\nĐỪNG nhập tiếp. Hãy: xoá bớt dữ liệu cũ / dùng trình duyệt khác, rồi vào tab Dữ liệu → Nhập từ file cứu hộ.');
       }
     }
@@ -5596,7 +5647,7 @@ async function refreshCatalogFromCloud(){
     if(!error && Array.isArray(data)){
       try{ localStorage.setItem('dhp_cat_at', String(Date.now())); }catch(e){}
       DATA.products = data.map(r=>r.data).filter(Boolean);
-      try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+      storeQuiet();
       fillProdDatalist();
     }
   }catch(e){ /* offline thì bỏ qua, vẫn dùng danh sách cục bộ */ }
@@ -9851,11 +9902,31 @@ function _hashStr(str){
   return str.length.toString(36)+'.'+h1.toString(36)+'.'+h2.toString(36);
 }
 function _snapOf(appT){ const m={}; (DATA[appT]||[]).forEach(r=>{ if(r&&r.id!=null) m[String(r.id)]=_hashStr(JSON.stringify(r)); }); return m; }
-function persistSyncSnap(){ try{ localStorage.setItem(SNAP_KEY, JSON.stringify(_syncSnap)); }catch(e){} }
+function persistSyncSnap(){
+  if(_storeLvl){ storeQuiet(); return; }        // bản gọn: dữ liệu và mốc luôn ghi cùng nhau
+  try{ localStorage.setItem(SNAP_KEY, JSON.stringify(_syncSnap)); }
+  catch(e){ if(_isQuotaErr(e) && supaConfigured()){ _storeLvl = 1; storeQuiet(); } }
+}
+// Mốc đồng bộ có mà dữ liệu trong máy thiếu hẳn đơn = lần trước lưu hỏng (bộ nhớ đầy), KHÔNG phải người dùng xoá.
+// Bỏ mốc + bỏ dữ liệu cũ → lấy kho chung làm chuẩn, không đẩy gì từ máy này lên.
+function _snapBroken(snap){
+  if(_storePartial) return false;
+  return ['orders','assignments'].some(function(t){
+    const ids = Object.keys(snap[t] || {}); if(!ids.length) return false;
+    const have = {}; (DATA[t]||[]).forEach(function(r){ if(r && r.id!=null) have[String(r.id)] = 1; });
+    const miss = ids.filter(function(id){ return !have[id]; }).length;
+    return miss === ids.length || (miss > 3 && miss > ids.length * 0.2);
+  });
+}
 function loadSyncSnap(){
   try{
     const raw = localStorage.getItem(SNAP_KEY); if(!raw) return false;
     const o = JSON.parse(raw); if(!o || typeof o!=='object') return false;
+    if(supaConfigured() && _snapBroken(o)){
+      console.warn('[dhp] dữ liệu trong máy lệch mốc đồng bộ → tải lại từ kho chung');
+      localStorage.removeItem(SNAP_KEY); localStorage.removeItem(BASE_KEY); localStorage.removeItem(CAT_KEY); _storePartial = true;
+      return false;
+    }
     _syncSnap = o; _snapFromDisk = true; return true;
   }catch(e){ return false; }
 }
@@ -10168,7 +10239,7 @@ function _afterRemoteBatch(nMerged){
   try{ sanitizeOrderDates(); }catch(e){}
   try{ rebuildPartners(); }catch(e){}
   persistSyncSnap(); persistDirtyBases();
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+  storeQuiet();
   try{ renderAllSafe(); }catch(e){}
   if(nMerged || countPendingLocal() > 0) setTimeout(function(){ try{ scheduleAutoPush(); }catch(e){} }, 300);
 }
@@ -10343,7 +10414,7 @@ async function _supaPushCore(changedOnly){
     store = true; render = true;
   }
   persistSyncSnap(); persistDirtyBases();
-  if(store){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){} }
+  if(store) storeQuiet();
   if(render){
     try{ renderAllSafe(); }catch(e){}
     setTimeout(function(){ try{ if(countPendingLocal() > 0) scheduleAutoPush(); }catch(e){} }, 400);
@@ -10366,8 +10437,10 @@ async function _supaPullCore(){
   for(const appT of Object.keys(SUPA_TABLES)){
     // catalogue mã SP: chỉ để tra cứu, Coding mới sửa → tải lại tối đa 6 giờ/lần (đỡ ~350 KB mỗi lần mở app)
     if(appT === 'products' && (DATA.products || []).length && pullStart - catAt < 6 * 3600000) continue;
+    if(appT === 'products' && !mIsPC() && mOn()) continue;   // 📱 bản điện thoại không dùng catalogue (form đơn tự tải khi mở)
     let { data, error } = await _selectAll(SUPA_TABLES[appT], 'id,data,updated_at');
     if(error && /updated_at/i.test(error.message || '')) ({ data, error } = await _selectAll(SUPA_TABLES[appT], 'id,data'));
+    if(error && !_isMissingTable(error) && (appT === 'orders' || appT === 'assignments' || appT === 'staff')) throw error;   // rớt mạng giữa chừng → chưa đụng gì tới DATA, để lần sau tải lại cho đủ
     if(error){ if(_isMissingTable(error)) _sbMissing[appT] = true; console.warn('Bỏ qua bảng ' + SUPA_TABLES[appT] + ' (chưa tạo?): ' + error.message); continue; }
     delete _sbMissing[appT];
     fetched[appT] = (data || []).filter(function(r){ return r && r.id != null && r.data != null; });
@@ -10434,8 +10507,8 @@ async function _supaPullCore(){
   try{ realignAssignmentsDaily(); }catch(e){ console.warn('[dhp] realign', e); }
   _ckSince = new Date(pullStart - 15 * 60000).toISOString();
   persistSyncSnap(); persistDirtyBases();
-  _lastPullKept = kept;
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }catch(e){}
+  _lastPullKept = kept; _storePartial = false;
+  storeQuiet();
   if(kept) console.warn('[dhp] đã giữ lại & gộp ' + kept + ' bản ghi sửa trên máy này mà kho chung chưa có');
   if(countPendingLocal() > 0) setTimeout(function(){ try{ scheduleAutoPush(); }catch(e){} }, 300);
 }
@@ -10770,6 +10843,7 @@ function renderSyncGuard(){
     document.body.appendChild(el);
   }
   if(!supaConfigured()){ el.style.display='none'; return; }
+  try{ if(mOn() && mWaiting()){ el.style.display='none'; return; } }catch(e){}   // 📱 máy chưa có gì để lưu: đã có thẻ "Chưa tải được"
   const n = countPendingLocal();
   if(n>0 && !_pendSince) _pendSince = Date.now();
   if(n===0) _pendSince = 0;
@@ -10792,6 +10866,14 @@ function renderSyncGuard(){
   el.style.display = 'none';
 }
 // Gọi khi mở app — tự kéo dữ liệu mới nhất về (an toàn: KHÔNG xóa local nếu Sheet trống)
+// Mở app lúc mất mạng → tự tải lại khi có mạng (trước đây phải tắt mở lại app)
+var _startRetry = null, _startBusy = false;
+async function startPullAgain(){
+  if(_syncReady || _startBusy || !supaConfigured()) return;
+  _startBusy = true; clearTimeout(_startRetry);
+  try{ _syncErrMsg=''; await autoPullOnStart(); } finally{ _startBusy = false; }
+}
+window.addEventListener('online', function(){ setTimeout(startPullAgain, 1200); });
 async function autoPullOnStart(){
   if(!autoSyncEnabled()) return;
   // Ưu tiên Supabase nếu đã cấu hình
@@ -10799,8 +10881,9 @@ async function autoPullOnStart(){
     setAutoBadge('● đang kết nối Supabase...');
     try{
       if(!initSupabase()) return;
-      const { count } = await _sb.from('orders').select('id',{count:'exact',head:true});
-      if((count||0)===0 && (DATA.orders||[]).length>0){ await supaPush(); setAutoBadge('✓ đã khởi tạo kho Supabase từ máy này'); }
+      const { count, error:cntErr } = await _sb.from('orders').select('id',{count:'exact',head:true});
+      if(cntErr) throw cntErr;   // mất mạng ≠ kho trống: trước đây lỗi này bị hiểu là "kho trống" rồi đẩy đè cả máy lên
+      if(count===0 && !_storePartial && (DATA.orders||[]).length>0){ await supaPush(); setAutoBadge('✓ đã khởi tạo kho Supabase từ máy này'); }
       else { await supaPull(); _suppressAutoPush=true; save(); _suppressAutoPush=false; renderAll(); setAutoBadge('✓ đã tải dữ liệu chung (Supabase) '+new Date().toLocaleTimeString('vi-VN')); }
       supaSubscribe();
       _syncErrMsg=''; _pendSince=0;
@@ -10808,6 +10891,8 @@ async function autoPullOnStart(){
     }catch(e){
       setAutoBadge('⚠ Supabase: '+e.message, true);
       _syncErrMsg = 'không kết nối được kho chung ('+(e.message||'')+')';
+      if(!_syncReady){ clearTimeout(_startRetry); _startRetry = setTimeout(startPullAgain, 30000); }
+      try{ if(mOn()) renderMobile(); }catch(e2){}
     }
     try{ renderSyncGuard(); }catch(e){}
     return;
@@ -11119,7 +11204,7 @@ function renderToday(){
     <div class="card" style="background:#fff;border-left:4px solid var(--brand)">
       <div class="toolbar" style="margin:0;align-items:center">
         <b style="font-size:15px">👷 Tôi là:</b>
-        <select onchange="todayWho=this.value;if(this.value!=='__all__'){DATA.meta.workerId=this.value;try{localStorage.setItem(STORAGE_KEY,JSON.stringify(DATA))}catch(e){}};renderToday()" style="font-size:15px;font-weight:700;min-width:200px">${staffOpts}</select>
+        <select onchange="todayWho=this.value;if(this.value!=='__all__'){DATA.meta.workerId=this.value;storeQuiet()};renderToday()" style="font-size:15px;font-weight:700;min-width:200px">${staffOpts}</select>
         <input type="date" value="${esc(todayDate)}" onchange="todayDate=this.value;renderToday()" style="font-size:14px">
         <button class="ghost sm" onclick="todayDate=todayStr();renderToday()">Hôm nay</button>
         <span class="muted small" style="margin-left:auto">${jobs.length} việc · tổng ${totalH}h${totalH>8?' <b style="color:var(--st-late)">⚠ quá 8h</b>':''}</span>
@@ -17706,7 +17791,7 @@ function renderAll(){
 window.addEventListener('error', function(ev){ console.error('Lỗi toàn cục:', ev.message, ev.filename, ev.lineno); });
 load();
 // tên chào + tên ký báo cáo (meta.user) do bản điện thoại tự đặt mà lệch với tên người dùng máy → lấy lại đúng tên (laptop anh Kiệt từng bị giữ tên Đoan)
-try{ const an=mLs('dhp_actor_name'), mt=DATA.meta||{}; if(an && mt.user && mt.user!==an && (mt._mUser===mt.user || (DATA.staff||[]).some(function(x){ return x && x.id===mt.workerId && x.name===mt.user; }))){ mt.user=an; mt._mUser=an; mt.workerId=''; localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); } }catch(e){ console.warn('tên máy', e); }
+try{ const an=mLs('dhp_actor_name'), mt=DATA.meta||{}; if(an && mt.user && mt.user!==an && (mt._mUser===mt.user || (DATA.staff||[]).some(function(x){ return x && x.id===mt.workerId && x.name===mt.user; }))){ mt.user=an; mt._mUser=an; mt.workerId=''; storeQuiet(); } }catch(e){ console.warn('tên máy', e); }
 try{ if(window.dhpApplySetup && dhpApplySetup()) setTimeout(function(){ try{ mToast('✓ Đã cài app cho máy này'+(DATA.meta.user?' — '+DATA.meta.user:'')+'. Đang tải dữ liệu chung…', 5000); }catch(e){} mPushReRegister(); }, 600);   // quét mã tên khác trên máy đã bật thông báo → đổi luôn tên nhận tin
 }catch(e){ console.error('setup', e); }
 if(window._dhpSetupErr) setTimeout(function(){ alert('Mã cài app không đọc được ('+window._dhpSetupErr+'). Nhờ điều phối tạo mã mới.'); }, 800);

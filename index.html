@@ -640,6 +640,7 @@ function mJobsHtml(){
     return '<button class="m-chip '+(d===ds?'on':'')+'" onclick="M.day=\''+d+'\';renderMobile()">'+lb+'</button>'; }).join('')+'</div>';
   h+='<div id="mPushNag" class="m-card" style="display:none;border-left-color:#C8102E;margin-top:8px"><b>🔔 Bật thông báo</b> để 6h30 sáng nhận việc của bạn + hàng giao.<div class="m-row"><button class="m-btn go sm" onclick="mGo(\'me\')">Bật ngay</button><button class="m-btn gh sm" onclick="mLs(\'dhp_push_nag\',todayStr());mPushPaint()">Để sau</button></div></div>';
   setTimeout(mPushPaint, 0);
+  try{ h+=mOweHtml(me); }catch(e){ console.error('mOwe', e); }   // 23-12-2026: việc chưa báo cáo
   h+='<div class="m-sub" style="margin:6px 4px 0">'+esc(mDayName(ds))+(dayCapHours(ds)?' · giờ xưởng '+dayCapHours(ds)+'h':' · nghỉ')+'</div>';
   if(!me && !mLs('dhp_actor_name')) h+='<div class="m-card" style="border-left-color:#2563eb;margin-top:10px"><b>👤 Bạn là ai?</b><div class="m-sub">Chọn tên để việc của bạn hiện lên đầu và báo cáo ghi đúng người.</div><div class="m-row">'
     +mPeople().map(function(s){ return '<button class="m-btn gh sm" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')+'</div></div>';
@@ -833,7 +834,7 @@ function mOrderCard(o, compact){
     +(o.status==='done_waiting' ? '<span class="m-sub" style="margin:0">✅ đã xong'+(o.completedDate?' '+esc(fmtDate(o.completedDate)):'')+'</span>'
       : (ef?'<span class="m-sub" style="margin:0">📅 xong '+esc(fmtDate(ef.date))+' <span style="color:#94a3b8">('+(kindTxt[ef.kind]||ef.kind)+')</span></span>':''))+'</div>'
     +(due?'<div class="m-sub">⏳ Hạn khách: <b style="color:'+(lateVsDue||due<td?'#b91c1c':'#0f766e')+'">'+esc(dayLabelVi(due))+'</b>'+(lateVsDue?' · dự kiến trễ':'')+(due<td&&o.status!=='delivered'?' · QUÁ HẠN':'')+'</div>':'')
-    +(cur&&o.status!=='done_waiting'?'<div class="m-sub">🔧 Đang ở: <b>'+esc(cur.code||'')+' '+esc(cur.name||'')+'</b></div>':'')
+    +mOrderOslHtml(o)   // 23-12-2026: đang tới đâu, làm tiếp gì, ai chưa báo
     +'<div class="m-bar"><i style="width:'+Math.max(2,Math.min(100,pct))+'%"></i></div>'
     +'</div>';
 }
@@ -1474,6 +1475,8 @@ window.addEventListener('DOMContentLoaded', function(){
         <div class="field" style="margin:0"><label>🧾 Mã đơn hàng / PO khách <span class="muted small">(số đơn đặt hàng, PO…)</span></label>
           <input id="ord_po" placeholder="VD: 4501065573 · 78/ĐĐH-2026" autocomplete="off" oninput="ordRefHint()"></div>
       </div>
+      <div class="field" style="margin:6px 0 0;max-width:340px"><label>💰 Giá trị đơn (VNĐ, chưa VAT) <span class="muted small">— để tính phạt 10% khi thiếu báo cáo</span></label>
+        <input id="ord_value" inputmode="numeric" placeholder="VD: 12.500.000" autocomplete="off"></div>
       <div id="ord_ref_hint" class="small" style="margin-top:5px"></div>
     </div>
     <div class="field"><label>Tên hàng / sản phẩm</label><textarea id="ord_name" rows="2" placeholder="Tên hàng, mô tả ngắn"></textarea></div>
@@ -2286,7 +2289,7 @@ function stageChainHtml(o){
     const st = stageState(s);
     const days = (st==='doing'||st==='late') && s.startDate ? daysBetween(s.startDate, todayStr()) : null;
     const tip = `${s.code} ${s.name||''}${s.location?' @'+s.location:''} · KH ${stageHours(s)}h${days!=null?' · đã '+days+'n':''}`;
-    const txt = s.code + (st==='done'?'✓':'') + ((st==='doing'||st==='late')&&days!=null?'·'+days+'n':'');
+    const txt = s.code + (st==='done'?'✓':'') + ((st==='doing'||st==='late')&&days!=null?'·'+days+'n':'') + (st!=='done'&&s.waitFor?'⏸':'');
     return `<span title="${esc(tip)}" style="display:inline-block;font-size:9.5px;font-weight:800;color:${st==='pending'?'#475569':'#fff'};background:${STAGE_COLORS[st]};border-radius:4px;padding:1px 6px;margin:1px 2px 1px 0">${esc(txt)}</span>`;
   }).join('<span style="color:#cbd5e1;font-size:9px">→</span>');
   // Công đoạn hiện tại (chưa xong đầu tiên)
@@ -2446,6 +2449,7 @@ let _suppressAutoPush = false;
 let _saveFailed = false;
 function save(){
   try{ _fcCache={at:0,res:null}; }catch(e){}   // dữ liệu đổi → dự báo AI tính lại
+  try{ _oweCache=null; }catch(e){}   // 23-12-2026: tính lại nợ báo cáo
   _stdHoursCache = null;   // có đơn mới đóng → tính lại định mức giờ đã học
   let ok = true, payload = null;
   try{ payload = JSON.stringify(DATA); }
@@ -2611,7 +2615,7 @@ const I18N = {
   th_status:   {vi:'Trạng thái', en:'Status'},
   th_pct:      {vi:'% HT', en:'% Done'},
   th_assign:   {vi:'Thực hiện', en:'Executed by'},
-  th_progress: {vi:'Hạn / Dự báo', en:'Deadline / Forecast'},
+  th_progress: {vi:'Tình trạng · Hạn', en:'Status · Deadline'},   // 23-12-2026 (Kiet): cột ghi rõ đơn tới đâu, làm tiếp gì, ai chưa báo
   btn_addOrder:{vi:'＋ Thêm đơn hàng', en:'＋ Add order'},
   search_ph:   {vi:'Tìm theo mã đơn / mã báo giá / PO / tên hàng / khách hàng...', en:'Search by code / quotation / PO / product / customer...'},
   f_allStatus: {vi:'— Tất cả trạng thái —', en:'— All statuses —'},
@@ -3606,11 +3610,12 @@ function ordColText(o, key){
     case 'assignment': return o.assignment==='outsource' ? 'Outsource '+(o.outsourcePartner||'') : (o.assignment==='mixed' ? t('lb_mixed')+' '+(o.outsourcePartner||'') : t('lb_inhouse'));
     case 'progress': {
       const r=o.requestedDate||o.dueDate;
-      if(o.status==='hold') return 'hold tam dung '+(o.holdReason||'');
-      if(o.status==='delivered') return (r&&o.deliveredDate&&daysBetween(r,o.deliveredDate)>0)?'tre da giao':'dung han da giao';
-      if(r && r<todayStr()) return 'qua han tre';
-      if(r) return 'con '+daysBetween(todayStr(), r)+' ngay';
-      return '';
+      const _osl=(typeof oslPlain==='function'?oslPlain(o)+' ':'');   // 23-12-2026: lọc được "chưa báo", tên thợ, "phạt", "nhuộm"…
+      if(o.status==='hold') return _osl+'hold tam dung '+(o.holdReason||'');
+      if(o.status==='delivered') return _osl+((r&&o.deliveredDate&&daysBetween(r,o.deliveredDate)>0)?'tre da giao':'dung han da giao');
+      if(r && r<todayStr()) return _osl+'qua han tre';
+      if(r) return _osl+'con '+daysBetween(todayStr(), r)+' ngay';
+      return _osl;
     }
     default: return '';
   }
@@ -3925,7 +3930,7 @@ function ordersTable(){
       </td>
       <td>${progressCellHtml(o)}</td>
       <td class="small">${o.assignment==='outsource' ? 'Outsource — '+esc(o.outsourcePartner||'—') : (o.assignment==='mixed' ? `<span style="font-weight:700;color:#6366F1">${t('lb_mixed')}</span>`+(o.outsourcePartner?' — '+esc(o.outsourcePartner):'') : t('lb_inhouse'))}</td>
-      <td class="small">${progressNote}${(function(){const fc=computeForecast(o); if(!fc||fc.kind==='done')return ''; const ref=(o.requestedDate||o.dueDate); const late=ref&&fc.date>ref; return `<div style="margin-top:3px;font-size:11px"><span style="${late?'color:var(--st-late);font-weight:700':'color:var(--muted)'}">📅 ${t('lb_forecast')}: ${fmtDate(fc.date)}${fc.kind==='manual'?' '+t('lb_manual'):''}${late?' · '+t('lb_lateKH'):''}</span></div>`;})()}</td>
+      <td class="small" style="min-width:230px;max-width:330px;white-space:normal;word-break:break-word">${oslCellHtml(o, progressNote+(function(){const fc=computeForecast(o); if(!fc||fc.kind==='done')return ''; const ref=(o.requestedDate||o.dueDate); const late=ref&&fc.date>ref; return `<span style="margin-left:6px;${late?'color:var(--st-late);font-weight:700':'color:var(--muted)'}">📅 ${t('lb_forecast')}: ${fmtDate(fc.date)}${fc.kind==='manual'?' '+t('lb_manual'):''}${late?' · '+t('lb_lateKH'):''}</span>`;})())}</td>
       <td class="actions"><a onclick="openOrderView('${o.id}')" style="color:#0EA5E9">👁 Xem</a><a onclick="openCocDialog('${o.id}','coc')" style="color:#4338ca" title="Giấy chứng nhận xuất xưởng / phiếu đo (Word)">📜 COC</a>${canEdit()?`<a onclick="openOrderModal('${o.id}')">${t('lb_edit')}</a><a onclick="deleteOrder('${o.id}')" style="color:var(--st-late)">${t('lb_del')}</a>`:''}</td>
     </tr>${itemsSubRow(o, rowBg)}`;
   }catch(err){
@@ -4009,6 +4014,7 @@ function renderStagesEditor(){
           <option value="doing" ${s.status==='doing'?'selected':''}>Đang làm</option>
           <option value="done" ${s.status==='done'?'selected':''}>Xong ✓</option>
         </select>
+        <input style="width:150px;${s.waitFor?'border-color:#64748b;background:#f1f5f9;font-weight:700':''}" value="${esc(s.waitFor||'')}" placeholder="⏸ chờ gì? (trống = không)" oninput="updStage(${i},'waitFor',this.value)" title="23-12-2026: ghi lý do CHỜ (vd: chờ Sale chốt bản vẽ, chờ ốc). Công đoạn đang chờ thì app không nhắc báo cáo, cột Tình trạng hiện ⏸.">
         <span style="display:flex;gap:3px;align-items:center"><span class="small muted">${_outOn?'gửi':'từ'}</span>
           <input type="date" style="width:118px" value="${esc(s.startDate||'')}" onchange="updStage(${i},'startDate',this.value);renderStagesEditor()" title="Ngày bắt đầu — đổi ngày sẽ tự tính lại cảnh báo">
           <span class="small muted">${_outOn?'nhận về':'tới'}</span>
@@ -5329,7 +5335,7 @@ function setActorName(){
   const n=prompt('Tên của bạn trong nhật ký thay đổi (vd: HT Kiệt):', (function(){ try{ return localStorage.getItem('dhp_actor_name')||''; }catch(e){ return ''; } })());
   if(n===null) return; try{ localStorage.setItem('dhp_actor_name', n.trim()); }catch(e){} renderG0Log(); mPushReRegister();
 }
-const OLOG_FIELDS = {code:'Mã đơn', quoteNo:'Mã báo giá', poNo:'PO', name:'Tên hàng', company:'Khách hàng', qty:'Số lượng', unit:'ĐVT', receivedDate:'Ngày nhận', requestedDate:'Hạn KH', dueDate:'Hạn giao', status:'Trạng thái', assignment:'Phân công', forecastDate:'Dự kiến giao', qcResult:'QC'};
+const OLOG_FIELDS = {code:'Mã đơn', quoteNo:'Mã báo giá', poNo:'PO', orderValue:'Giá trị đơn', name:'Tên hàng', company:'Khách hàng', qty:'Số lượng', unit:'ĐVT', receivedDate:'Ngày nhận', requestedDate:'Hạn KH', dueDate:'Hạn giao', status:'Trạng thái', assignment:'Phân công', forecastDate:'Dự kiến giao', qcResult:'QC'};
 const OLOG_G0 = {drawing:'Có bản vẽ', dims:'Kích thước rõ', tol:'Dung sai', mat:'Vật liệu', qty:'SL xác nhận', checker:'Người kiểm G1', date:'Ngày kiểm G1', note:'Ghi chú G1', ref:'Tham chiếu catalogue', feedbackOk:'G1 OK'};
 function _olv(k,v){
   if(v===true) return '✓'; if(v===false||v==null||v==='') return '—';
@@ -5622,6 +5628,7 @@ function openOrderModal(id){
     document.getElementById('ord_code').value = o.code||'';
     document.getElementById('ord_quote').value = o.quoteNo||'';
     document.getElementById('ord_po').value = o.poNo||'';
+    { const ov=document.getElementById('ord_value'); if(ov) ov.value = o.orderValue ? Number(o.orderValue).toLocaleString('vi-VN') : ''; }
     document.getElementById('ord_company').value = o.company||'';
     document.getElementById('ord_name').value = o.name||'';
     document.getElementById('ord_product').value = o.productSku||''; onPickProduct();
@@ -5670,7 +5677,7 @@ function openOrderModal(id){
     dlLoadForm(null);
     _ordFormBase = null;
     document.getElementById('orderModalTitle').textContent = 'Thêm đơn hàng';
-    ['ord_code','ord_quote','ord_po','ord_company','ord_name','ord_product','ord_qty','ord_unit','ord_received','ord_requested','ord_due','ord_completed','ord_delivered','ord_progress','ord_forecast','ord_drive','ord_note'].forEach(id=>document.getElementById(id).value='');
+    ['ord_code','ord_quote','ord_po','ord_value','ord_company','ord_name','ord_product','ord_qty','ord_unit','ord_received','ord_requested','ord_due','ord_completed','ord_delivered','ord_progress','ord_forecast','ord_drive','ord_note'].forEach(id=>document.getElementById(id).value='');
     onPickProduct();
     editingItems = [];
     editingAtts = [];
@@ -5760,6 +5767,7 @@ function saveOrder(){
     code: code || nextOrderCodeFor(document.getElementById('ord_type').value),
     quoteNo: quoteNo,
     poNo: poNo,
+    orderValue: (function(){ const el=document.getElementById('ord_value'); const v=el?String(el.value||'').replace(/[^\d]/g,''):''; return v?parseInt(v,10):null; })(),
     company: document.getElementById('ord_company').value.trim(),
     name,
     orderType: document.getElementById('ord_type').value,
@@ -6234,6 +6242,386 @@ function progressCellHtml(o){
   ${g.planPct!=null?`<div style="font-size:9px;margin-top:1px;${behind?'color:var(--st-late);font-weight:800':'color:var(--muted)'}" title="Theo giờ đã estimate, tới hôm nay đơn LẼ RA phải đạt ${g.planPct}%. Tổng khối lượng ${g.planHours}h.">${behind?'⛔ chậm '+Math.abs(g.gap)+'% so KH':'KH hôm nay '+g.planPct+'%'} · ${g.planHours}h</div>`:''}
   <div style="font-size:9.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px" title="Giai đoạn: ${esc(ph.label)}${curTxt?' — đang ở công đoạn '+esc(curTxt):''}">${ph.ic} ${esc(ph.label)}${curTxt?' · <b>'+esc(truncate(curTxt,16))+'</b>':''}</div>`;
 }
+/* ===== 23-12-2026 (Kiet): CỘT "TÌNH TRẠNG · HẠN" — nhìn vào là biết đơn tới đâu, làm tiếp gì, ai chưa báo cáo =====
+   Kiet: "app báo cáo đơn giản ngay trên app luôn khỏi hỏi, nhìn vào thấy ngay là ok … trong cột hạn dự báo, báo hàng này
+   làm tới đâu, còn làm tiếp gì và báo cáo làm gì; nếu ai ko báo thì nhắc nhở, quá 3 lần note lại phạt theo luật công ty
+   làm thiếu thông tin đơn hàng 10% giá trị đơn hàng." · "nên update bằng trạng thái ghi rõ trong cột này".
+   • NỢ BÁO CÁO (oweScan):
+     – Công đoạn trong xưởng hết NGÀY KẾ HOẠCH (17h; T7 15h30) mà ngày đó không có tin nào (BĐ / xong a/N / chờ / lỗi) → nợ.
+       Quá ngày kế hoạch: MỖI ngày làm việc phải có ít nhất 1 tin cho tới khi xong.
+     – Đã báo BĐ: hết số giờ kế hoạch + 30′ (giờ làm việc) mà chưa có tin nào sau đó → nợ, không đợi hết ngày.
+     – Gia công ngoài quá ngày hẹn nhận về → người điều phối gửi/nhận (Tuấn Kiệt) nợ "nhận về a/N" hoặc ngày hẹn mới.
+     – Không nợ khi: công đoạn ghi "⏸ chờ …" (s.waitFor) · đơn tạm dừng/đã giao · công đoạn trước của CÙNG người chưa xong ·
+       còn công đoạn gia công ngoài phía trước · J/K/N (lắp, QC, giao) và gia công ngoài khi công đoạn trước chưa xong.
+   • NHẮC (oweRemindTick): máy có quyền ĐIỀU PHỐI trở lên đang mở app, trong giờ làm việc → mỗi 30′ ghi 1 lần nhắc
+     (🔔 n/3) vào nhật ký đơn. Nhắc đủ 3 lần vẫn chưa báo → ghi PHẠT vào đơn (o.penalties): 10% giá trị đơn hàng.
+     Quản lý bấm "bỏ" + lý do để miễn. Báo cáo của thợ = tin Zalo/điện thoại app đọc được (s.reports) hoặc giờ BĐ/xong.
+   • KIỂM LỘ TRÌNH (rckList — Kiet 23/12 + STD DHP-00-BAL-0002 R04): hàng CK368/DHP tự làm từ phôi phải nhuộm; hàng hãng
+     chỉ tiện lỗ, cắt then, khoan taro thì không nhuộm; khách yêu cầu cân bằng (mục 6.1) phải có V; trục cardan nhóm G cân
+     khi n > 300 v/ph; chỉ cân khi đã xong lỗ, then, lỗ bulông (mục 2.5 đk 1); lệnh cân ghi cấp G + tốc độ (mục 2.5 đk 3).
+     Cảnh báo nào đúng ý (vd Kiet cho nhuộm hàng hãng) → bấm "✓ đúng rồi" để tắt cho đơn đó. */
+const OWE_REMIND_MIN = 30;     // nhắc mỗi 30′ giờ làm việc
+const OWE_MAX_REMIND = 3;      // nhắc 3 lần vẫn chưa báo → ghi phạt
+const OWE_PENALTY_PCT = 10;    // % giá trị đơn hàng (luật công ty: làm thiếu thông tin đơn hàng)
+let _oweCache = null;
+function oweNow(){ const d=new Date(); return ymdLocal(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function oweHm(m){ return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+// các khoảng làm việc trong ngày [phút vào, phút ra] — theo giờ xưởng (SHOP_DAY / SHOP_SAT), trừ nghỉ
+function oweSegs(ds){
+  if(dayCapHours(ds)<=0) return [];
+  const SH=shopOf(ds); let segs=[[actMin(SH.start), actMin(SH.end)]];
+  SH.breaks.forEach(function(b){
+    const x=actMin(b[0]), y=actMin(b[1]), out=[];
+    segs.forEach(function(g){ if(y<=g[0] || x>=g[1]){ out.push(g); return; } if(x>g[0]) out.push([g[0], x]); if(y<g[1]) out.push([y, g[1]]); });
+    segs=out;
+  });
+  return segs;
+}
+function oweDayEnd(ds){ const g=oweSegs(ds); return g.length ? ds+'T'+oweHm(g[g.length-1][1]) : null; }
+function oweInShop(iso){ const p=actSplit(iso); if(!p || !p.t) return false; const m=actMin(p.t); return oweSegs(p.d).some(function(g){ return m>=g[0] && m<g[1]; }); }
+function oweAddWorkMin(iso, min){
+  const p=actSplit(iso); if(!p) return null;
+  let d=p.d, t=p.t ? actMin(p.t) : 0, left=Math.max(0, min), guard=0;
+  while(guard++<70){
+    const segs=oweSegs(d);
+    for(let i=0;i<segs.length;i++){
+      const g=segs[i]; if(g[1]<=t) continue;
+      const from=Math.max(g[0], t), avail=g[1]-from;
+      if(left<=avail) return d+'T'+oweHm(from+left);
+      left-=avail;
+    }
+    d=ziAddDays(d, 1); t=0;
+  }
+  return null;
+}
+function oweIso(v){ v=String(v||'').replace(' ', 'T'); if(v.length>=16) return v.slice(0,16); if(v.length===10) return v+'T00:00'; return v; }
+// mọi mốc báo cáo của công đoạn: tin Zalo/điện thoại (s.reports) + giờ BĐ / xong
+function oweReportTimes(s){
+  const L=[];
+  (s.reports||[]).forEach(function(r){
+    if(!r) return; const d=normDate(r.date); if(!d) return;
+    const tm=String(r.time||'').match(/^(\d{1,2}):(\d{2})/);
+    L.push(d+'T'+(tm ? tm[1].padStart(2,'0')+':'+tm[2] : '00:00'));
+  });
+  if(s.actStart) L.push(oweIso(s.actStart));
+  if(s.actEnd) L.push(oweIso(s.actEnd));
+  return L.sort();
+}
+// AI / người điều phối ghi 1 tin báo cáo của thợ vào công đoạn (khi cập nhật tay từ tin Zalo)
+function oweAddReport(s, iso, by, text, act){
+  if(!s) return;
+  const p=actSplit(iso)||{d:todayStr(), t:''};
+  s.reports=(s.reports||[]).concat([{date:p.d, time:p.t||'', by:by||'', text:String(text||'').slice(0,300), via:'tay', act:act||'note', qty:null, at:new Date().toISOString()}]).slice(-12);
+}
+// người điều phối gửi / nhận gia công ngoài (Kiet 17/12: Tuấn Kiệt)
+function oweOutCoordId(){
+  const m=(DATA.meta||{}).outCoordId; if(m) return m;
+  const s=(DATA.staff||[]).find(function(x){ return x && x.active!==false && x.type!=='outsource' && /tuấn\s+kiệt/i.test(x.name||''); });
+  return s ? s.id : '';
+}
+function oweShortName(id){
+  const s=(DATA.staff||[]).find(function(x){ return x && x.id===id; }); if(!s) return '?';
+  if(s.short) return s.short;
+  if(s.type==='outsource') return truncate(s.name||'', 16);
+  const w=String(s.name||'').trim().split(/\s+/), last=w[w.length-1]||'';
+  const dup=(DATA.staff||[]).some(function(x){ return x && x.id!==id && x.type!=='outsource' && String(x.name||'').trim().split(/\s+/).pop()===last; });
+  return (dup && w.length>1) ? w[w.length-2]+' '+last : last;
+}
+function oweStageTxt(s, n){ const nm=String(s.name||'').replace(/^\s*Mục\s*\d+\s*:\s*/i, '').replace(/\s+/g, ' ').trim(); return ((s.code||'')+' '+truncate(nm, n||26)).trim(); }
+function oweQtyTxt(s){ return (s.qtyDone!=null && s.qtyTotal) ? ' '+s.qtyDone+'/'+s.qtyTotal : ''; }
+function oweIsOut(o, s){ return isOutsourceStaff(s.assignee) || (typeof outStageIsOut==='function' && outStageIsOut(o, s)); }
+function oweStageGroups(o){
+  return [{it:null, list:(o.stages||[]).filter(Boolean)}].concat((o.items||[]).filter(Boolean).map(function(it){ return {it:it, list:(it.stages||[]).filter(Boolean)}; }));
+}
+// dòng ✍ thợ cần nhắn — cùng mẫu với phiếu giao việc
+function oweTplLine(o, s, it, isOut){
+  const qn=parseFloat(it && it.qty!=null ? it.qty : (o ? o.qty : NaN)); const qs=(qn>0 ? qn+'/'+qn : '_/_');
+  const head='#'+o.code+(s.code ? ' '+s.code : '');
+  if(isOut) return head+' nhận về '+qs;
+  let mp=[]; try{ mp=measHintPairs(s)||[]; }catch(e){}
+  const isTaro=/^P/i.test(String(s.code||''));
+  return head+' xong '+qs+(isTaro ? ' M_' : '')+(mp.length ? ' đo '+mp.map(function(x){ return x.lbl+' _'; }).join(' ') : '');
+}
+function oweStageDue(o, s, it, prev, now){
+  if(!s || stageState(s)==='done' || s.waitFor) return null;
+  const isOut=oweIsOut(o, s);
+  const who=isOut ? oweOutCoordId() : (s.assignee||'');
+  if(!who || isAiStaff(who) || (!isOut && isOutsourceStaff(who))) return null;
+  if(!s.startDate && !s.actStart) return null;
+  const doing=(s.status==='doing');
+  if(!doing){
+    const base=String(s.code||'').replace(/\d+$/, '').toUpperCase();
+    if((isOut || base==='J' || base==='K' || base==='N') && prev.any) return null;   // chờ công đoạn trước
+    if(!isOut && (prev.out || prev.who[s.assignee])) return null;                     // việc trước của chính người đó / hàng còn ở ngoài
+  }
+  const td=now.slice(0,10), reps=oweReportTimes(s);
+  let due=null;
+  const end=stageEndDate(s);
+  if(end && end<=td){
+    let D=td, g=0;
+    while(g++<45 && D>=end){ const e=oweDayEnd(D); if(e && e<=now) break; D=ziAddDays(D, -1); }
+    const e=oweDayEnd(D);
+    if(D>=end && e && e<=now && !reps.some(function(r){ return r>=D+'T00:00'; }))
+      due={since:e, key:(s.id||s.code)+'@'+D, why:(isOut?'quá ngày hẹn nhận về':'hết ngày kế hoạch')+' '+fmtDate(D)+' mà ngày đó không có tin báo'};
+  }
+  if(!isOut && doing && s.actStart){
+    const st=oweIso(s.actStart);
+    const lim=oweAddWorkMin(st, Math.round(stageHours(s)*60)+OWE_REMIND_MIN);
+    if(lim && lim<=now && !reps.some(function(r){ return r>st; }) && (!due || lim<due.since))
+      due={since:lim, key:(s.id||s.code)+'@run'+st, why:'báo BĐ '+actFmtDT(st)+', đã quá '+stageHours(s)+'h kế hoạch mà chưa báo xong / tiến độ'};
+  }
+  if(!due) return null;
+  return Object.assign(due, {o:o, s:s, it:it, who:who, isOut:isOut, line:oweTplLine(o, s, it, isOut)});
+}
+function oweScan(now){
+  now=now||oweNow(); const out=[];
+  (DATA.orders||[]).forEach(function(o){
+    if(!o || ['hold','delivered','new'].indexOf(o.status)>=0) return;
+    oweStageGroups(o).forEach(function(g){
+      const prev={any:false, out:false, who:{}};
+      g.list.forEach(function(s){
+        const d=oweStageDue(o, s, g.it, prev, now); if(d) out.push(d);
+        if(stageState(s)!=='done'){
+          prev.any=true;
+          if(!s.waitFor){ if(oweIsOut(o, s)) prev.out=true; else if(s.assignee) prev.who[s.assignee]=true; }
+        }
+      });
+    });
+  });
+  return out;
+}
+function oweAll(){ const now=oweNow(); if(_oweCache && _oweCache.now===now) return _oweCache.list; const list=oweScan(now); _oweCache={now:now, list:list}; return list; }
+function oweOfOrder(o){ return oweAll().filter(function(d){ return d.o && o && d.o.id===o.id; }); }
+function oweRemindOf(d){ const r=d.s.owe; return (r && r.key===d.key) ? r : null; }
+function owePenaltyRec(o, s, d, now){
+  const val=parseFloat(o.orderValue)||0;
+  return {id:localId('PH'), at:now, staffId:d.who, orderCode:o.code, stageId:s.id||'', stageCode:s.code||'', key:d.key, pct:OWE_PENALTY_PCT,
+    value:val||null, amount:val ? Math.round(val*OWE_PENALTY_PCT/100) : null,
+    reason:'Không báo cáo '+oweStageTxt(s, 40)+' sau '+OWE_MAX_REMIND+' lần nhắc (nợ từ '+actFmtDT(d.since)+'; '+d.why+') — luật công ty: làm thiếu thông tin đơn hàng phạt '+OWE_PENALTY_PCT+'% giá trị đơn hàng',
+    waived:null};
+}
+// Chạy định kỳ trên máy có quyền điều phối: ghi lần nhắc + ghi phạt
+function oweRemindTick(){
+  try{
+    if(typeof canEdit!=='function' || !canEdit()) return 0;
+    if(typeof supaConfigured==='function' && supaConfigured() && typeof _syncReady!=='undefined' && !_syncReady) return 0;   // chưa tải xong kho chung → không ghi
+    const now=oweNow(); if(!oweInShop(now)) return 0;   // chỉ nhắc trong giờ làm việc
+    _oweCache=null;
+    const list=oweScan(now); let ch=0; const logs={};
+    list.forEach(function(d){
+      const s=d.s, o=d.o;
+      let r=oweRemindOf(d); if(!r) r={key:d.key, n:0, last:'', since:d.since};
+      const gap=r.last ? (actWorkHours(r.last, now)||0)*60 : 1e9;
+      if(gap < OWE_REMIND_MIN-0.5) return;
+      const L=(logs[o.id]=logs[o.id]||{o:o, L:[]}).L;
+      if(r.n < OWE_MAX_REMIND){
+        r.n++; r.last=now; s.owe=r; ch++;
+        L.push('🔔 Nhắc báo cáo lần '+r.n+'/'+OWE_MAX_REMIND+': '+staffName(d.who)+' chưa báo '+oweStageTxt(s, 30)+' — nhắn: ✍ '+d.line);
+      } else if(!r.pen){
+        r.pen=now; s.owe=r; ch++;
+        o.penalties=(o.penalties||[]).concat([owePenaltyRec(o, s, d, now)]);
+        L.push('⚖ Ghi phạt '+staffName(d.who)+' '+OWE_PENALTY_PCT+'% giá trị đơn — '+(s.code||'')+' không báo cáo sau '+OWE_MAX_REMIND+' lần nhắc (luật công ty: làm thiếu thông tin đơn hàng)');
+      }
+    });
+    if(ch){
+      Object.keys(logs).forEach(function(id){ const x=logs[id]; if(!x.L.length) return; logOrderChange(x.o, x.L, '🔔 Nhắc báo cáo'); x.o.updatedAt=new Date().toISOString(); });
+      save();
+    }
+    return ch;
+  }catch(e){ console.error('oweRemindTick', e); return 0; }
+}
+function oweWaive(orderId, pid){
+  if(!canAdmin()){ alert('⛔ Chỉ QUẢN LÝ mới bỏ phạt được.\nBấm "🔓 Đổi quyền" và nhập mật khẩu quản lý.'); return; }
+  const o=(DATA.orders||[]).find(function(x){ return x && x.id===orderId; }); if(!o) return;
+  const p=(o.penalties||[]).find(function(x){ return x && x.id===pid; }); if(!p) return;
+  const why=prompt('Bỏ phạt '+staffName(p.staffId)+' — #'+o.code+' '+(p.stageCode||'')+'\nLý do (vd: đã báo trên Zalo, AI chưa đọc):', '');
+  if(why==null) return;
+  p.waived={by:currentActor(), at:oweNow(), reason:String(why).trim()};
+  logOrderChange(o, ['⚖ Bỏ phạt '+staffName(p.staffId)+' ('+(p.stageCode||'')+')'+(why ? ': '+String(why).trim() : '')], 'Quản lý');
+  o.updatedAt=new Date().toISOString(); save();
+}
+function oweMoney(v){ return (Math.round(v)||0).toLocaleString('vi-VN')+'đ'; }
+
+/* ---- KIỂM LỘ TRÌNH theo quy tắc Kiet + STD cân bằng động ---- */
+function rckOrderText(o){ return [o.name||''].concat((o.items||[]).filter(Boolean).map(function(it){ return it.name||''; })).join('\n'); }
+function rckAllStages(o){ const L=[]; oweStageGroups(o).forEach(function(g){ g.list.forEach(function(s){ L.push(s); }); }); return L; }
+function rckBase(s){ return String((s&&s.code)||'').replace(/\d+$/, '').toUpperCase(); }
+function rckIsDye(s){ return /nhuộm|oxi?t?\s*hóa\s*đen|black\s*ox/i.test(s.name||'') || (rckBase(s)==='I' && /\bđen\b/i.test(s.name||'')); }
+const RCK_MACH = new Set(['A','B','C','D','G','O','P','Q','R','S','T','U','W','E','F']);
+function rckList(o){
+  const out=[]; if(!o || o.status==='delivered') return out;
+  const txt=rckOrderText(o), all=rckAllStages(o);
+  if(!all.length) return out;
+  // 1) Nhuộm (Kiet 23/12): hàng CK368/DHP tự làm từ phôi → nhuộm; hàng hãng chỉ tiện lỗ / cắt then / khoan taro → không nhuộm
+  const own=/CK368[-\s]/i.test(txt+' ') || /Thương hiệu\s*:?\s*(CK368|DHP)\b/i.test(txt) || /\bDHP-(RB|DF|DC|PIN|SEM)/i.test(txt);
+  const made=all.some(function(s){ const b=rckBase(s); return b==='L' || b==='E'; }) || /\bphôi\b/i.test(txt);
+  const dye=all.some(rckIsDye);
+  if(own && made && !dye) out.push({k:'nhuom_thieu', msg:'Hàng CK368/DHP tự làm từ phôi: chưa có công đoạn NHUỘM'});
+  if(!own && dye) out.push({k:'nhuom_thua', msg:'Hàng hãng chỉ tiện lỗ, cắt then, khoan taro thì không nhuộm — kiểm lại công đoạn nhuộm'});
+  // 2) Cân bằng động — STD DHP-00-BAL-0002 R04
+  const vs=all.filter(function(s){ return rckBase(s)==='V' || /cân bằng/i.test(s.name||''); });
+  const noBal=/(không|ko|bỏ|khỏi)\s+(cần\s+)?(cân bằng|CBĐ)/i.test(txt);
+  const req=!noBal && (/cân bằng|CBĐ|balanc|API\s?671/i.test(txt) || /\bG\s?(2[.,]5|6[.,]3)\b/.test(txt));
+  if(req && !vs.length) out.push({k:'cb_thieu', msg:'Khách yêu cầu cân bằng động mà chưa có công đoạn V (STD cân bằng mục 6.1)'});
+  if(!vs.length && !noBal && /cardan|các[\s-]?đăng|trục láp/i.test(txt)) out.push({k:'cb_cardan', msg:'Trục cardan: STD nhóm G phải cân khi n > 300 v/ph — chưa có V (không cân thì ghi lý do)'});
+  if(vs.length){
+    const v=vs[0], iv=all.indexOf(v);
+    const after=all.slice(iv+1).filter(function(s){ return RCK_MACH.has(rckBase(s)) && stageState(s)!=='done'; });
+    const vOn=(stageState(v)!=='pending');
+    const openBefore=vOn ? all.slice(0, iv).filter(function(s){ return RCK_MACH.has(rckBase(s)) && stageState(s)!=='done'; }) : [];
+    const bad=after.concat(openBefore).map(function(s){ return s.code||'?'; });
+    if(bad.length) out.push({k:'cb_truoc', msg:'Cân bằng khi chưa xong '+bad.join(', ')+' (STD mục 2.5: xong lỗ, then, lỗ bulông mới được cân)'});
+    const vt=[v.name, v.note, v.outNote].join(' ')+' '+JSON.stringify(v.outReq||[]);
+    const hasG=/\bG\s?(0[.,]4|1|2[.,]5|6[.,]3|16|40)\b/i.test(vt) || (v.outReq||[]).some(function(r){ return r && String(r.grade||'').trim(); });
+    const hasN=/\d{3,5}\s*(rpm|v\s*\/\s*ph?|vòng)/i.test(vt) || /@\s*\d{3,5}/.test(vt) || (v.outReq||[]).some(function(r){ return r && String(r.rpm||'').trim(); });
+    if(!hasG || !hasN) out.push({k:'cb_lenh', msg:'Lệnh cân bằng thiếu '+[!hasG?'cấp G':'', !hasN?'tốc độ làm việc (v/ph)':''].filter(Boolean).join(' + ')+' (STD mục 2.5 đk 3)'});
+  }
+  const ack=o.routeAck||{};
+  return out.filter(function(x){ return !ack[x.k]; });
+}
+function rckAck(orderId, k){
+  if(!requireEdit()) return;
+  const o=(DATA.orders||[]).find(function(x){ return x && x.id===orderId; }); if(!o) return;
+  const why=prompt('Đánh dấu đúng ý, tắt cảnh báo này cho #'+o.code+'.\nGhi lý do (vd: Kiet cho nhuộm vì tiện lại bề mặt):', '');
+  if(why==null) return;
+  o.routeAck=Object.assign({}, o.routeAck||{}); o.routeAck[k]={by:currentActor(), at:oweNow(), reason:String(why).trim()};
+  logOrderChange(o, ['✓ Lộ trình đúng ý ('+k+')'+(why ? ': '+String(why).trim() : '')], 'Kiểm lộ trình');
+  o.updatedAt=new Date().toISOString(); save();
+}
+
+/* ---- Nội dung ô ---- */
+function oslWho(o, s){
+  if(oweIsOut(o, s)){ const loc=(s.location && !_outLocInhouse(s.location)) ? s.location : (s.assignee ? staffName(s.assignee) : ''); return truncate(loc||'ngoài', 16); }
+  return s.assignee ? oweShortName(s.assignee) : 'chưa giao người';
+}
+function oslSince(o, s){
+  if(oweIsOut(o, s)) return ' (gửi '+(s.actStart ? actFmtDT(s.actStart) : fmtDate(s.startDate))+(s.endDate ? ', hẹn về '+fmtDate(s.endDate) : '')+')';
+  if(s.actStart) return ' (bđ '+actFmtDT(s.actStart)+')';
+  return '';
+}
+function oslInfo(o){
+  const td=todayStr(), I={head:'', color:'#0f172a', done:'', next:'', waits:[], owes:[], pens:[], rck:[]};
+  const all=[]; oweStageGroups(o).forEach(function(g){ g.list.forEach(function(s){ all.push({s:s, it:g.it}); }); });
+  const st=function(x){ return stageState(x.s); };
+  const done=all.filter(function(x){ return st(x)==='done'; });
+  const doing=all.filter(function(x){ return st(x)==='doing' || st(x)==='late'; });
+  const todo=all.filter(function(x){ return st(x)==='pending'; });
+  const itTag=function(x){ return x.it && x.it.name ? ' ['+esc(truncate(x.it.name, 12))+']' : ''; };
+  let shown=null;
+  if(o.status==='delivered'){
+    I.head='🚚 Đã giao'+(o.deliveredDate ? ' '+fmtDate(o.deliveredDate) : ''); I.color='#15803d';
+  } else if(o.status==='hold'){
+    I.head='⏸ Tạm dừng'+(o.holdReason ? ': '+esc(truncate(o.holdReason, 120)) : ''); I.color='#64748b';
+  } else if(!all.length){
+    I.head=(o.status==='new' ? '📥 Đơn mới' : '⚠')+' — chưa lên công đoạn'; I.color='#b45309';
+  } else if(!doing.length && !todo.length){
+    const last=done.map(function(x){ return normDate(x.s.doneDate)||''; }).sort().pop();
+    const due=o.requestedDate||o.dueDate;
+    I.head='✅ Xong gia công'+(last ? ' '+fmtDate(last) : '')+' — chờ giao'+(due===td ? ' · 🚚 hạn giao HÔM NAY' : ''); I.color='#0f766e';
+  } else if(doing.length){
+    I.head=doing.map(function(x){ return (oweIsOut(o, x.s) ? '🏭 Ở ngoài: ' : '🔧 Đang: ')+esc(oweStageTxt(x.s))+itTag(x)+esc(oweQtyTxt(x.s))+' · '+esc(oslWho(o, x.s))+esc(oslSince(o, x.s)); }).join('<br>');
+    I.color=doing.some(function(x){ return st(x)==='late'; }) ? 'var(--st-late)' : '#b45309';
+  } else {
+    shown=todo.find(function(x){ return !x.s.waitFor; })||null;
+    if(shown){
+      const s=shown.s, plan=s.startDate ? normDate(s.startDate) : '';
+      I.head='⏳ Chưa bắt đầu: '+esc(oweStageTxt(s))+itTag(shown)+' · '+esc(oslWho(o, s))+(plan ? ' (KH '+fmtDate(plan)+')' : ' (chưa xếp ngày)')+(plan && plan<=td && !oweIsOut(o, s) ? ' — <span style="color:var(--st-late)">chưa báo BĐ</span>' : '');
+      I.color='#334155';
+    } else { I.head='⏸ Mọi công đoạn còn lại đang chờ'; I.color='#64748b'; }
+  }
+  if(o.status!=='delivered' && o.status!=='hold' && all.length){
+    if(done.length && (doing.length || todo.length)) I.done=done.map(function(x){ return esc(x.s.code||'?')+esc(oweQtyTxt(x.s)); }).join(', ')+' ('+done.length+'/'+all.length+')';
+    const nx=todo.filter(function(x){ return !x.s.waitFor && x!==shown; });
+    if(nx.length) I.next=nx.slice(0, 3).map(function(x){ return esc(oweStageTxt(x.s, 18))+itTag(x)+' · '+esc(oslWho(o, x.s)); }).join(' → ')+(nx.length>3 ? ' → … (+'+(nx.length-3)+')' : ' → giao');
+    else if(doing.length || shown) I.next='giao hàng';
+    todo.filter(function(x){ return x.s.waitFor; }).forEach(function(x){ I.waits.push(esc(oweStageTxt(x.s, 20))+itTag(x)+' chờ: '+esc(truncate(x.s.waitFor, 80))); });
+    oweOfOrder(o).forEach(function(d){ const r=oweRemindOf(d); I.owes.push({d:d, n:r ? r.n : 0, pen:!!(r && r.pen)}); });
+    I.rck=rckList(o);
+  }
+  I.pens=(o.penalties||[]).filter(function(p){ return p && !p.waived; });
+  return I;
+}
+function oslCellHtml(o, deadlineHtml){
+  try{
+    const I=oslInfo(o);
+    let h='<div style="font-weight:800;font-size:11.5px;line-height:1.35;color:'+I.color+'">'+I.head+'</div>';
+    const ln=function(ic, txt, col, tip){ return '<div style="font-size:10.5px;line-height:1.35;margin-top:2px;color:'+(col||'#475569')+'"'+(tip ? ' title="'+esc(tip)+'"' : '')+'>'+ic+' '+txt+'</div>'; };
+    if(I.done) h+=ln('✓', 'Xong: '+I.done, '#15803d');
+    if(I.next) h+=ln('➡', 'Tiếp: '+I.next);
+    I.waits.forEach(function(w){ h+=ln('⏸', w, '#64748b'); });
+    I.owes.forEach(function(x){
+      const d=x.d;
+      h+='<div style="font-size:10.5px;line-height:1.35;margin-top:3px;padding:2px 5px;border-radius:5px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c" title="'+esc(d.why)+'">✍ <b>'+esc(oweShortName(d.who))+'</b> chưa báo: <span style="font-weight:700;color:#7f1d1d">'+esc(d.line)+'</span>'
+        +'<br><span style="color:#991b1b">từ '+esc(actFmtDT(d.since))+(x.n ? ' · 🔔 nhắc '+x.n+'/'+OWE_MAX_REMIND : ' · chưa nhắc')+(x.pen ? ' · ⚖ đã ghi phạt' : '')+'</span></div>';
+    });
+    I.pens.forEach(function(p){
+      h+='<div style="font-size:10.5px;line-height:1.35;margin-top:3px;padding:2px 5px;border-radius:5px;background:#450a0a;color:#fff" title="'+esc(p.reason||'')+'">⚖ Phạt <b>'+esc(staffName(p.staffId))+'</b> '+(p.pct||OWE_PENALTY_PCT)+'% giá trị đơn'+(p.amount ? ' = '+oweMoney(p.amount) : (o.orderValue ? ' = '+oweMoney((parseFloat(o.orderValue)||0)*(p.pct||OWE_PENALTY_PCT)/100) : ' (chưa nhập giá trị đơn)'))+' — '+esc(p.stageCode||'')+' không báo sau '+OWE_MAX_REMIND+' lần nhắc · '+esc(actFmtDT(p.at))
+        +(canAdmin() ? ' <a onclick="event.stopPropagation();oweWaive(\''+o.id+'\',\''+p.id+'\')" style="cursor:pointer;color:#fde68a;font-weight:800">bỏ</a>' : '')+'</div>';
+    });
+    I.rck.forEach(function(x){
+      h+='<div style="font-size:10.5px;line-height:1.35;margin-top:2px;color:#b45309">⚠ '+esc(x.msg)+(canEdit() ? ' <a onclick="event.stopPropagation();rckAck(\''+o.id+'\',\''+x.k+'\')" style="cursor:pointer;color:#0f766e;font-weight:700;white-space:nowrap" title="Đúng ý — tắt cảnh báo này cho đơn này">✓ đúng rồi</a>' : '')+'</div>';
+    });
+    if(deadlineHtml) h+='<div style="margin-top:3px;padding-top:2px;border-top:1px dashed #e2e8f0;font-size:10.5px">'+deadlineHtml+'</div>';
+    return h;
+  }catch(e){ console.error('oslCellHtml', o && o.code, e); return deadlineHtml||''; }
+}
+// chữ thường để lọc cột
+function oslPlain(o){
+  try{
+    const I=oslInfo(o);
+    return [I.head, I.done, I.next].concat(I.waits).join(' ').replace(/<[^>]+>/g, ' ')
+      +(I.owes.length ? ' chua bao chưa báo '+I.owes.map(function(x){ return staffName(x.d.who)+' '+x.d.line; }).join(' ') : '')
+      +(I.pens.length ? ' phat phạt '+I.pens.map(function(p){ return staffName(p.staffId); }).join(' ') : '')
+      +(I.rck.length ? ' lo trinh canh bao '+I.rck.map(function(x){ return x.msg; }).join(' ') : '');
+  }catch(e){ return ''; }
+}
+// Thanh đỏ đầu trang: ai đang nợ báo cáo + phạt hôm nay
+function oweBannerSafe(){ try{ return oweBannerHtml(); }catch(e){ console.error('oweBanner', e); return ''; } }
+function oweBannerHtml(){
+  const L=oweAll(), td=todayStr(), pens=[];
+  (DATA.orders||[]).forEach(function(o){ (o && o.penalties||[]).forEach(function(p){ if(p && !p.waived && String(p.at||'').slice(0,10)===td) pens.push({o:o, p:p}); }); });
+  if(!L.length && !pens.length) return '';
+  const by={}; L.forEach(function(d){ (by[d.who]=by[d.who]||[]).push(d); });
+  const people=Object.keys(by).map(function(w){
+    return '<span style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #fecaca;border-radius:99px;padding:2px 9px;font-size:11px"><b>'+esc(oweShortName(w))+'</b>'
+      +by[w].map(function(d){ const r=oweRemindOf(d); return '<a onclick="openOrderView(\''+d.o.id+'\')" style="cursor:pointer;color:#b91c1c;font-weight:700" title="'+esc(d.why+' — nhắn: '+d.line)+'">#'+esc(d.o.code)+' '+esc(d.s.code||'')+(r && r.n ? ' 🔔'+r.n+'/'+OWE_MAX_REMIND : '')+(r && r.pen ? ' ⚖' : '')+'</a>'; }).join(' · ')+'</span>';
+  }).join('');
+  return '<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#fff1f2;border-bottom:1px solid #fecdd3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +'<b style="color:#b91c1c;font-size:12.5px">✍ '+(L.length ? L.length+' việc chưa báo cáo' : 'Phạt hôm nay')+'</b>'
+    +'<span class="muted small">(nhắc mỗi '+OWE_REMIND_MIN+'′, quá '+OWE_MAX_REMIND+' lần ghi phạt '+OWE_PENALTY_PCT+'% giá trị đơn)</span>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;flex:1">'+people+'</div>'
+    +(pens.length ? '<span style="font-size:11px;font-weight:800;color:#fff;background:#450a0a;border-radius:99px;padding:2px 9px">⚖ '+pens.length+' phạt hôm nay: '+pens.map(function(x){ return esc(oweShortName(x.p.staffId))+' #'+esc(x.o.code)+' '+esc(x.p.stageCode||''); }).join(', ')+'</span>' : '')
+    +'</div>';
+}
+// Dòng "Cập nhật lúc" đầu trang: lần sửa dữ liệu gần nhất (ai, đơn nào) — không phải giờ mở trang
+function oweLastChange(){
+  let best=null;
+  (DATA.orders||[]).forEach(function(o){ const L=o && o.changeLog; if(L && L.length){ const e=L[L.length-1]; if(e && e.at && (!best || e.at>best.e.at)) best={o:o, e:e}; } });
+  if(!best) return null;
+  const d=new Date(best.e.at);
+  return {txt:'Dữ liệu cập nhật '+d.toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'})+' '+d.toLocaleDateString('vi-VN')+' · '+(best.e.ai ? '🤖 AI' : (best.e.by||'?'))+' · #'+best.o.code,
+          tip:(best.e.what||[]).join(' · ')};
+}
+// 📱 điện thoại: việc chưa báo của tôi (thợ) / của cả xưởng (quản lý) + dòng tình trạng trên thẻ đơn
+function mOweHtml(me){
+  const L=oweAll().filter(function(d){ return !me || d.who===me; });
+  if(!L.length) return '';
+  return '<div class="m-card" style="border-left-color:#b91c1c;margin-top:8px;background:#fff1f2"><b style="color:#b91c1c">✍ '+(me ? 'Bạn chưa báo cáo '+L.length+' việc' : L.length+' việc chưa báo cáo')+'</b>'
+    +'<div class="m-sub">Nhắn đúng dòng dưới (thay _ bằng số) lên nhóm BAO CAO, hoặc bấm việc trong app để báo. Nhắc mỗi '+OWE_REMIND_MIN+'′, quá '+OWE_MAX_REMIND+' lần ghi phạt '+OWE_PENALTY_PCT+'% giá trị đơn.</div>'
+    +L.map(function(d){ const r=oweRemindOf(d); return '<div class="m-sub" style="margin-top:6px;color:#7f1d1d" onclick="openOrderView(\''+d.o.id+'\')">'+(me ? '' : '<b>'+esc(oweShortName(d.who))+'</b> · ')+'<span style="font-weight:700">✍ '+esc(d.line)+'</span>'+(r && r.n ? ' · 🔔'+r.n+'/'+OWE_MAX_REMIND : '')+(r && r.pen ? ' · ⚖' : '')+'</div>'; }).join('')+'</div>';
+}
+function mOrderOslHtml(o){
+  try{
+    const I=oslInfo(o);
+    return '<div class="m-sub" style="color:'+I.color+';font-weight:700">'+I.head+'</div>'+(I.next ? '<div class="m-sub">➡ Tiếp: '+I.next+'</div>' : '')
+      +I.waits.map(function(w){ return '<div class="m-sub">⏸ '+w+'</div>'; }).join('')
+      +I.owes.map(function(x){ return '<div class="m-sub" style="color:#b91c1c">✍ '+esc(oweShortName(x.d.who))+' chưa báo '+esc(x.d.s.code||'')+(x.n ? ' · 🔔'+x.n+'/'+OWE_MAX_REMIND : '')+'</div>'; }).join('')
+      +I.pens.map(function(p){ return '<div class="m-sub" style="color:#7f1d1d;font-weight:800">⚖ Phạt '+esc(staffName(p.staffId))+' '+(p.pct||OWE_PENALTY_PCT)+'% giá trị đơn ('+esc(p.stageCode||'')+')</div>'; }).join('');
+  }catch(e){ return ''; }
+}
+setTimeout(oweRemindTick, 25000);
+setInterval(oweRemindTick, 300000);
+
 // Nhãn nơi thực hiện của chi tiết con: nội bộ / outsource / mua hàng
 function itemAssignLabel(a){
   if(a==='outsource') return {txt:'Outsource', bg:'#0EA5E9'};
@@ -11568,7 +11956,7 @@ function renderAlertBar(){
   // Nhắc backup — hiện trước cả cảnh báo trễ hạn vì mất dữ liệu là hỏng hết
   const bkDays = backupOverdueDays();
   const needBackup = false;   // 19-10-2026: bỏ nhắc backup hằng ngày — chỉ lưu JSON khi cần (tab Dữ liệu)
-  const backupBar = rptBannerSafe() + (needBackup ? `<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#ecfeff;border-bottom:1px solid #a5f3fc;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  const backupBar = rptBannerSafe() + oweBannerSafe() + (needBackup ? `<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#ecfeff;border-bottom:1px solid #a5f3fc;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <b style="color:#0e7490;font-size:12.5px">💾 ${bkDays>900?'Chưa từng backup dữ liệu':'Bản backup gần nhất đã '+bkDays+' ngày ('+fmtDate(lastBackupDate())+')'}</b>
       <span class="muted small">Kho chung không có bản sao lưu — một lệnh xoá nhầm là mất trắng ${(DATA.orders||[]).length} đơn.</span>
       <button class="sm" style="margin-left:auto" onclick="backupNow()">Tải backup ngay</button>
@@ -13349,6 +13737,7 @@ function ziApplyRows(rows, via){
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
       if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;
       if(r.act==='wait') n.wait=(n.wait||0)+1;
+      if((r.act==='start' || r.act==='done') && s.waitFor) s.waitFor='';   // 23-12-2026: thợ báo BĐ/xong → hết chờ
       // ⏱ 17-12-2026: người THỰC SỰ làm + giờ BĐ/xong theo giờ tin
       const _iso=r.time ? r.date+'T'+r.time : '';
       const _who=r.who || staffByZalo(r.sender);
@@ -17276,7 +17665,10 @@ function printDiscReminder(){
 /* ---------------- INIT ---------------- */
 function renderAll(){
   if(typeof mOn==='function' && mOn()){ try{ renderMobile(); }catch(e){ console.error('mobile', e); } return; }   // 📱 21-12-2026
-  document.getElementById('topStamp').textContent = 'Cập nhật lúc ' + new Date().toLocaleString('vi-VN');
+  try{ _oweCache=null; }catch(e){}
+  { const st=document.getElementById('topStamp'); let lc=null; try{ lc=oweLastChange(); }catch(e){}   // 23-12-2026: giờ dữ liệu đổi lần cuối + ai đổi (không phải giờ mở trang)
+    st.textContent = lc ? lc.txt : ('Cập nhật lúc ' + new Date().toLocaleString('vi-VN'));
+    st.title = lc ? (lc.tip+'\nMở / vẽ lại trang lúc '+new Date().toLocaleString('vi-VN')) : ''; }
   try{ renderAlertBar(); }catch(e){ console.error('alertBar', e); }
   try{ outTabBadge(); }catch(e){}
   try{ khoTabBadge(); }catch(e){}

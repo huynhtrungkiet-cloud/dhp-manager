@@ -644,6 +644,7 @@ function mJobsHtml(){
   h+='<div id="mPushNag" class="m-card" style="display:none;border-left-color:#C8102E;margin-top:8px"><b>🔔 Bật thông báo</b> để 6h30 sáng nhận việc của bạn + hàng giao.<div class="m-row"><button class="m-btn go sm" onclick="mGo(\'me\')">Bật ngay</button><button class="m-btn gh sm" onclick="mLs(\'dhp_push_nag\',todayStr());mPushPaint()">Để sau</button></div></div>';
   setTimeout(mPushPaint, 0);
   try{ h+=mOweHtml(me); }catch(e){ console.error('mOwe', e); }   // 23-12-2026: việc chưa báo cáo
+  if(canEdit()) h+=grBannerHtml(true);   // 26-12-2026: lỗ H9 chưa báo nhóm
   h+='<div class="m-sub" style="margin:6px 4px 0">'+esc(mDayName(ds))+(dayCapHours(ds)?' · giờ xưởng '+dayCapHours(ds)+'h':' · nghỉ')+'</div>';
   if(!me && !mLs('dhp_actor_name')) h+='<div class="m-card" style="border-left-color:#2563eb;margin-top:10px"><b>👤 Bạn là ai?</b><div class="m-sub">Chọn tên để việc của bạn hiện lên đầu và báo cáo ghi đúng người.</div><div class="m-row">'
     +mPeople().map(function(s){ return '<button class="m-btn gh sm" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')+'</div></div>';
@@ -739,7 +740,8 @@ function mOpenSheet(){
       h+='<div class="m-f"><label>📐 Số đo (mm) — đo cái đầu tiên</label>'+mp.map(function(p,i){
         const c=(st.checks||[]).find(function(x){ return x && x.param===p.param; });
         return '<div class="m-mrow"><div><b>'+esc(p.lbl)+'</b><div class="m-sub" style="margin:0">'+esc(p.param)+'</div></div><input type="text" inputmode="decimal" id="m_v'+i+'" value="'+esc((c&&c.actual1)||'')+'" oninput="mPreview()">'
-          +'<label class="fl"><input type="checkbox" id="m_f'+i+'" '+(c&&c.pass==='fail'?'checked':'')+' onchange="mPreview()" style="width:auto"> Không đạt (vượt dung sai)</label></div>';
+          +(c && grSpecHoles(c, grOrdTxt(o, it)).length ? '<div class="m-sub" style="margin:2px 0 0;color:#0f766e">App tự xếp H7 / H8 / H9 theo số đo</div>' : '')
+          +'<label class="fl"><input type="checkbox" id="m_f'+i+'" '+(c&&c.pass==='fail'&&!c.grA?'checked':'')+' onchange="mPreview()" style="width:auto"> Không đạt (vượt dung sai)</label></div>';
       }).join('')+'</div>';
     } else if(S.act==='meas') h+='<div class="m-empty">Công đoạn này chưa có mẫu đo.</div>';
   }
@@ -4100,7 +4102,7 @@ const MEAS_TOOLS=['Thước cặp','Panme','Đồng hồ so','Calip','Calip nút
 // Checklist QC LÕI (đo được bằng dụng cụ đang có — pass/fail nhanh). Cái khó (cân bằng/hàn) để "khuyến nghị", không bắt buộc.
 const QC_STD_CHECKLIST=[
   {param:'Vệ sinh + ngoại quan (ba via/nứt/gỉ/va đập)', spec:'Sạch, không lỗi bề mặt', tool:'Mắt thường'},
-  {param:'Lỗ lắp trục — GO/NO-GO', spec:'GO lọt · NO-GO KHÔNG lọt (H7)', tool:'Calip nút GO/NO-GO'},
+  {param:'Lỗ lắp trục (đo thước cặp)', spec:'H7 đạt · H8 cho qua · H9 báo nhóm', tool:'Thước cặp'},   // 26-12-2026: xưởng chỉ có thước cặp
   {param:'Rãnh then (rộng/sâu)', spec:'Js9/P9 · DIN 6885', tool:'Dưỡng'},
   {param:'Độ đảo TIR (lỗ↔OD / mặt bích)', spec:'≤ 0.05–0.10 (theo bản vẽ)', tool:'Đồng hồ so'},
   {param:'Momen siết bu lông (nếu có)', spec:'Theo bảng momen', tool:'Cờ lê lực'},
@@ -4154,12 +4156,13 @@ function duplicateStageCodes(){
 function stageChecksHtml(s,i){
   const ck=s.checks||[];
   const rows = ck.map((c,ci)=>`<div style="display:flex;gap:4px;align-items:center;margin-bottom:3px;flex-wrap:wrap">
-    <input style="flex:1;min-width:120px;font-size:11px" value="${esc(c.param||'')}" placeholder="Gia công gì? (Phay rãnh then / Tiện Ø ngoài / Khoan lỗ d2...)" oninput="updStageCheck(${i},${ci},'param',this.value)">
-    <input style="width:120px;font-size:11px" value="${esc(c.spec||'')}" placeholder="YC+dung sai (42H7 / Ø80→Ø50 ±0.05)" oninput="updStageCheck(${i},${ci},'spec',this.value)">
+    <input style="flex:1;min-width:120px;font-size:11px" value="${esc(c.param||'')}" placeholder="Gia công gì? (Phay rãnh then / Tiện Ø ngoài / Khoan lỗ d2...)" oninput="updStageCheck(${i},${ci},'param',this.value)" onchange="grStageEdit(${i},${ci})">
+    <input style="width:120px;font-size:11px" value="${esc(c.spec||'')}" placeholder="YC+dung sai (42H7 / Ø80→Ø50 ±0.05)" oninput="updStageCheck(${i},${ci},'spec',this.value)" onchange="grStageEdit(${i},${ci})">
     <select style="width:96px;font-size:11px" onchange="updStageCheck(${i},${ci},'tool',this.value)" title="Dụng cụ đo"><option value="">— dụng cụ —</option>${MEAS_TOOLS.map(t=>`<option ${c.tool===t?'selected':''}>${t}</option>`).join('')}</select>
-    <input style="width:74px;font-size:11px" value="${esc(c.actual1||'')}" placeholder="đo L1" oninput="updStageCheck(${i},${ci},'actual1',this.value)" title="Đo lần 1 (người làm)">
-    <input style="width:74px;font-size:11px;border-color:#6366F1" value="${esc(c.actual2||'')}" placeholder="đo L2" oninput="updStageCheck(${i},${ci},'actual2',this.value)" title="Đo lần 2 — KIỂM CHÉO (người thứ 2) cho mẫu đầu">
-    <select style="width:70px;font-size:11px" onchange="updStageCheck(${i},${ci},'pass',this.value)"><option value="" ${!c.pass?'selected':''}>—</option><option value="pass" ${c.pass==='pass'?'selected':''}>Đạt</option><option value="fail" ${c.pass==='fail'?'selected':''}>Không</option></select>
+    <input style="width:74px;font-size:11px" value="${esc(c.actual1||'')}" placeholder="đo L1" oninput="updStageCheck(${i},${ci},'actual1',this.value)" onchange="grStageEdit(${i},${ci})" title="Đo lần 1 (người làm)">
+    <input style="width:74px;font-size:11px;border-color:#6366F1" value="${esc(c.actual2||'')}" placeholder="đo L2" oninput="updStageCheck(${i},${ci},'actual2',this.value)" onchange="grStageEdit(${i},${ci})" title="Đo lần 2 — KIỂM CHÉO (người thứ 2) cho mẫu đầu">
+    <span id="gr_s_${i}_${ci}">${grBadge(c, grFormTxt(stageItemName(s)))}</span>
+    <select id="gp_s_${i}_${ci}" style="width:70px;font-size:11px" onchange="updStageCheck(${i},${ci},'pass',this.value)"><option value="" ${!c.pass?'selected':''}>—</option><option value="pass" ${c.pass==='pass'?'selected':''}>Đạt</option><option value="fail" ${c.pass==='fail'?'selected':''}>Không</option></select>
     <a onclick="rmStageCheck(${i},${ci})" style="color:var(--st-late);cursor:pointer;font-weight:800">✕</a>
   </div>`).join('');
   return `<div style="margin-top:6px;border-top:1px dashed var(--line);padding-top:5px">
@@ -4167,7 +4170,7 @@ function stageChecksHtml(s,i){
       <span style="font-size:10.5px;font-weight:800;color:${stageDimOk(s)?'#0EA5E9':'#b91c1c'}">📐 KÍCH THƯỚC CẦN KIỂM${ck.length?' ('+ck.length+')':''}${stageDimOk(s)?'':' ⚠ BẮT BUỘC'}${!stageNeedsDim(s)?' <span style="font-weight:600;color:#64748b">(công đoạn hỗ trợ — tùy chọn)</span>':''}</span>
       <a onclick="addStageCheck(${i})" style="cursor:pointer;color:var(--brand);font-weight:700;font-size:11px">＋ Thêm kích thước</a>
       ${measTpl(s.code)?`<a onclick="addMeasTpl(${i})" style="cursor:pointer;color:#0369a1;font-weight:700;font-size:11px" title="Nạp các kích thước chuẩn của công đoạn — đúng thứ tự thợ nhắn Zalo 'đo …'">📐 Nạp mẫu đo ${esc(paCodeKey(s.code))}</a>`:''}
-      <a onclick="addStandardChecklist(${i})" style="cursor:pointer;color:#0EA5E9;font-weight:700;font-size:11px" title="Nạp 6 mục QC lõi (Đạt/Không) — sạch·GO/NO-GO·then·runout·momen·kích thước tới hạn">✓ Nạp checklist QC chuẩn</a>
+      <a onclick="addStandardChecklist(${i})" style="cursor:pointer;color:#0EA5E9;font-weight:700;font-size:11px" title="Nạp 6 mục QC lõi (Đạt/Không) — sạch·lỗ·then·runout·momen·kích thước tới hạn">✓ Nạp checklist QC chuẩn</a>
       ${!stageNeedsDim(s)?'<span class="small muted">công đoạn hỗ trợ (mua phôi/vận chuyển/QC…) — không bắt buộc kích thước</span>':(stageHasFullDim(s)?'<span class="small muted">đo L2 = kiểm chéo người thứ 2 (mẫu đầu)</span>':(STRICT_STAGE_DOCS?'<span class="small" style="color:#b91c1c">phải điền Thông số + Yêu cầu/dung sai mới cho Xong &amp; in</span>':'<span class="small muted">tạm để tùy chọn (14/12/2026)</span>'))}
     </div>
     ${rows}
@@ -4177,7 +4180,7 @@ function addStageCheck(i){ if(!editingStages[i])return; editingStages[i].checks=
 function addStandardChecklist(i){ if(!editingStages[i])return; editingStages[i].checks=editingStages[i].checks||[];
   QC_STD_CHECKLIST.forEach(x=>editingStages[i].checks.push({param:x.param,spec:x.spec,tool:x.tool,actual1:'',actual2:'',pass:''})); renderStagesEditor(); }
 function rmStageCheck(i,ci){ if(editingStages[i]&&editingStages[i].checks){ editingStages[i].checks.splice(ci,1); renderStagesEditor(); } }
-function updStageCheck(i,ci,k,v){ const c=editingStages[i]&&editingStages[i].checks&&editingStages[i].checks[ci]; if(c) c[k]=v; if(k==='param'||k==='spec'){ try{ outChipRefresh(i); }catch(e){} } }
+function updStageCheck(i,ci,k,v){ const c=editingStages[i]&&editingStages[i].checks&&editingStages[i].checks[ci]; if(c){ c[k]=v; if(k==='pass') delete c.grA; } if(k==='param'||k==='spec'){ try{ outChipRefresh(i); }catch(e){} } }
 function staffName(id){ const s=(DATA.staff||[]).find(x=>x&&x.id===id); return s?s.name:'(?)'; }
 function isOutsourceStaff(id){ const s=(DATA.staff||[]).find(x=>x&&x.id===id); return !!(s && s.type==='outsource'); }
 // "AI claude" (thêm 14/12/2026) là ĐIỀU PHỐI ảo, không đứng máy: không tính sức chứa 8h, không nhận việc gia công,
@@ -4339,7 +4342,7 @@ function insertReworkStage(i){
   const cp=Object.assign({}, st, {id:localId('ST'), code:code, status:'pending', startDate:'', endDate:'', doneDate:'',
     hours:null, otHours:null, rework:true, seq:null,
     note:('Làm lại '+(st.code||'')+(st.note?' — '+st.note:'')),
-    checks:(st.checks||[]).map(function(c){ return Object.assign({},c,{actual1:'',actual2:'',pass:''}); })});
+    checks:(st.checks||[]).map(function(c){ return Object.assign({},c,{actual1:'',actual2:'',pass:'',gr:undefined,grA:undefined,grAt:undefined,grRep:undefined}); })});
   editingStages.splice(i+1,0,cp);
   renderStagesEditor();
   if(typeof updateFormGates==='function') updateFormGates();
@@ -4498,10 +4501,11 @@ function renderMeasuresEditor(){
   wrap.innerHTML = `<div style="display:flex;gap:6px;font-size:10px;font-weight:800;color:var(--muted);padding:0 2px 3px">
     <span style="flex:1">Thông số / kích thước</span><span style="width:110px">Yêu cầu (bản vẽ)</span><span style="width:110px">Thực đo</span><span style="width:78px">Kết luận</span><span style="width:14px"></span></div>` +
     editingMeasures.map((m,i)=>`<div style="display:flex;gap:6px;margin-bottom:4px;align-items:center">
-      <input style="flex:1;font-size:11px" value="${esc(m.param||'')}" placeholder="VD: Ø lỗ trục d1" oninput="updMeasure(${i},'param',this.value)">
-      <input style="width:110px;font-size:11px" value="${esc(m.spec||'')}" placeholder="42H7" oninput="updMeasure(${i},'spec',this.value)">
-      <input style="width:110px;font-size:11px" value="${esc(m.actual||'')}" placeholder="42.018" oninput="updMeasure(${i},'actual',this.value)">
-      <select style="width:78px;font-size:11px" onchange="updMeasure(${i},'pass',this.value)">
+      <input style="flex:1;font-size:11px" value="${esc(m.param||'')}" placeholder="VD: Ø lỗ trục d1" oninput="updMeasure(${i},'param',this.value)" onchange="grMeasureEdit(${i})">
+      <input style="width:110px;font-size:11px" value="${esc(m.spec||'')}" placeholder="42H7" oninput="updMeasure(${i},'spec',this.value)" onchange="grMeasureEdit(${i})">
+      <input style="width:110px;font-size:11px" value="${esc(m.actual||'')}" placeholder="42.018" oninput="updMeasure(${i},'actual',this.value)" onchange="grMeasureEdit(${i})">
+      <span id="gr_m_${i}">${grBadge(m, grFormTxt(''))}</span>
+      <select id="gp_m_${i}" style="width:78px;font-size:11px" onchange="updMeasure(${i},'pass',this.value)">
         <option value="" ${!m.pass?'selected':''}>—</option>
         <option value="pass" ${m.pass==='pass'?'selected':''}>Đạt ✓</option>
         <option value="fail" ${m.pass==='fail'?'selected':''}>Không ✕</option>
@@ -4519,7 +4523,7 @@ function qcLockGuard(){
   return true;
 }
 function addMeasure(){ if(!qcLockGuard()) return; editingMeasures.push({param:'',spec:'',actual:'',pass:''}); renderMeasuresEditor(); }
-function updMeasure(i,k,v){ if(editingMeasures[i]){ editingMeasures[i][k]=v; if(k==='pass') renderMeasuresEditor(); } }
+function updMeasure(i,k,v){ if(editingMeasures[i]){ editingMeasures[i][k]=v; if(k==='pass'){ delete editingMeasures[i].grA; renderMeasuresEditor(); } } }
 function rmMeasure(i){ editingMeasures.splice(i,1); renderMeasuresEditor(); }
 
 /* ---- Trình soạn VẬT TƯ MUA / PHÔI (gửi kế toán) ---- */
@@ -4940,7 +4944,7 @@ function openOrderView(id){
     if(!all.length) return '<span class="muted">— chưa khai báo công đoạn —</span>';
     return all.map(({s,it})=>{ const st=stageState(s); const lbl={done:'Xong ✓',doing:'Đang làm',late:'TRỄ',pending:'Chưa'}[st];
       const ck=(s.checks||[]).filter(Boolean); const ckFail=ck.filter(c=>c.pass==='fail').length; const ckPass=ck.filter(c=>c.pass==='pass').length;
-      const ckTxt=ck.length?` <span style="color:${ckFail?'var(--st-late)':'#0EA5E9'};font-weight:700" title="${ck.map(c=>(c.param||'')+': YC '+(c.spec||'-')+(c.actual1?' / đo '+c.actual1:'')+(c.actual2?' (chéo '+c.actual2+')':'')+(c.pass==='pass'?' ✓':c.pass==='fail'?' ✕':'')).join('\n')}">📐 ${ckPass}/${ck.length}${ckFail?' ⚠'+ckFail:''}</span>`:'';
+      const ckTxt=ck.length?` <span style="color:${ckFail?'var(--st-late)':'#0EA5E9'};font-weight:700" title="${ck.map(c=>(c.param||'')+': YC '+(c.spec||'-')+(c.actual1?' / đo '+c.actual1:'')+(c.actual2?' (chéo '+c.actual2+')':'')+(c.pass==='pass'?' ✓':c.pass==='fail'?' ✕':'')+(grTag(c,grOrdTxt(o,{name:it}))?' '+grTag(c,grOrdTxt(o,{name:it})):'')).join('\n')}">📐 ${ckPass}/${ck.length}${ckFail?' ⚠'+ckFail:''}</span>${ck.map(c=>grBadge(c,grOrdTxt(o,{name:it}))).filter(Boolean).map(x=>' '+x).join('')}`:'';
       return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:3px;font-size:12px">
         <span style="background:${STAGE_COLORS[st]};color:${st==='pending'?'#475569':'#fff'};border-radius:4px;padding:1px 6px;font-weight:800;min-width:26px;text-align:center">${esc(s.code||'?')}</span>
         <span style="flex:1">${esc(s.name||'')}${it?' <span class="muted">▦ '+esc(truncate(it,16))+'</span>':''}${outViewWho(o,s)}${ckTxt}</span>
@@ -4948,7 +4952,7 @@ function openOrderView(id){
       </div>`; }).join('');
   })();
   const matHtml = (o.materials||[]).filter(Boolean).length ? '<ul style="margin:4px 0;padding-left:18px">'+(o.materials||[]).filter(Boolean).map(m=>`<li>${esc(m.material||'')}${m.spec?' — '+esc(m.spec):''}${m.qty?' × '+esc(m.qty)+(m.unit?' '+esc(m.unit):''):''}${m.supplier?' <span class="muted">(NCC: '+esc(m.supplier)+')</span>':''}</li>`).join('')+'</ul>' : '';
-  const measHtml = (o.measures||[]).filter(Boolean).length ? '<ul style="margin:4px 0;padding-left:18px">'+(o.measures||[]).filter(Boolean).map(m=>`<li>${esc(m.param||'')}: KH ${esc(m.spec||'-')} / đo ${esc(m.actual||'-')} ${m.pass==='pass'?'✓ Đạt':m.pass==='fail'?'<span style="color:var(--st-late)">✕ Không đạt</span>':''}</li>`).join('')+'</ul>' : '';
+  const measHtml = (o.measures||[]).filter(Boolean).length ? '<ul style="margin:4px 0;padding-left:18px">'+(o.measures||[]).filter(Boolean).map(m=>`<li>${esc(m.param||'')}: KH ${esc(m.spec||'-')} / đo ${esc(m.actual||'-')} ${m.pass==='pass'?'✓ Đạt':m.pass==='fail'?'<span style="color:var(--st-late)">✕ Không đạt</span>':''} ${grBadge(m,grOrdTxt(o))}</li>`).join('')+'</ul>' : '';
   const attHtml = (o.attachments||[]).filter(a=>a&&a.url).map(a=>`<a href="${esc(a.url)}" target="_blank" style="color:#0EA5E9;margin-right:10px">🔗 ${esc(a.label||'link')}</a>`).join('');
   document.getElementById('ord_view_body').innerHTML = `
     ${orderProgressBlockHtml(o)}
@@ -5155,9 +5159,9 @@ function printQcSheet(id){
   // Gộp: kích thước theo từng công đoạn (đã có) + đo nghiệm thu cuối (measures)
   const stageChecks=allOrderChecks(o);
   let rowsArr=[];
-  stageChecks.forEach(c=> rowsArr.push({src:c.stage+(c.who?' · 👤 '+c.who:''), param:c.param, spec:c.spec, tool:c.tool, actual:(c.a2||c.a1||''), pass:c.pass}));
-  (o.measures||[]).filter(Boolean).forEach(m=> rowsArr.push({src:'QC cuối', param:m.param||'', spec:m.spec||'', tool:m.tool||'', actual:m.actual||'', pass:m.pass}));
-  const measRows = rowsArr.length ? rowsArr.map((r,i)=>`<tr><td>${i+1}</td><td class="muted" style="font-size:10px">${esc(r.src)}</td><td>${esc(r.param)}</td><td>${esc(r.spec)}</td><td>${esc(r.tool)}</td><td>${esc(r.actual)}</td><td class="${r.pass==='pass'?'pass':r.pass==='fail'?'fail':''}">${r.pass==='pass'?'Đạt':r.pass==='fail'?'Không đạt':'—'}</td></tr>`).join('')
+  stageChecks.forEach(c=> rowsArr.push({src:c.stage+(c.who?' · 👤 '+c.who:''), param:c.param, spec:c.spec, tool:c.tool, actual:(c.a2||c.a1||''), pass:c.pass, gr:c.gr}));
+  (o.measures||[]).filter(Boolean).forEach(m=> rowsArr.push({src:'QC cuối', param:m.param||'', spec:m.spec||'', tool:m.tool||'', actual:m.actual||'', pass:m.pass, gr:grTag(m, grOrdTxt(o))}));
+  const measRows = rowsArr.length ? rowsArr.map((r,i)=>`<tr><td>${i+1}</td><td class="muted" style="font-size:10px">${esc(r.src)}</td><td>${esc(r.param)}</td><td>${esc(r.spec)}</td><td>${esc(r.tool)}</td><td>${esc(r.actual)}</td><td class="${r.pass==='pass'?'pass':r.pass==='fail'?'fail':''}">${r.pass==='pass'?'Đạt':r.pass==='fail'?'Không đạt':'—'}${r.gr?' '+esc(r.gr):''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="muted">Chưa nhập kích thước/thông số đo.</td></tr>';
   const nPass=rowsArr.filter(r=>r.pass==='pass').length, nFail=rowsArr.filter(r=>r.pass==='fail').length;
   const res=o.qcResult==='pass'?'<span class="pass">✓ ĐẠT</span>':o.qcResult==='fail'?'<span class="fail">✕ KHÔNG ĐẠT</span>':'— Chưa kết luận —';
@@ -5291,7 +5295,7 @@ function allOrderChecks(o){
   const out=[];
   // 14-12-2026 (Kiet): không có người đo cuối → số đo nghiệm thu = số đo của TỪNG công đoạn; sai ở khâu nào thì người làm khâu đó chịu trách nhiệm → ghi kèm người làm.
   const who=(id)=>{ if(!id) return ''; const st=(DATA.staff||[]).find(x=>x&&x.id===id); return st?(st.name||''):''; };
-  const add=(s,itName)=>{ (s.checks||[]).filter(Boolean).forEach(c=>out.push({stage:(s.code||'')+' '+(s.name||''), item:itName||'', who:who(s.assignee), param:c.param||'', spec:c.spec||'', tool:c.tool||'', a1:c.actual1||'', a2:c.actual2||'', pass:c.pass||''})); };
+  const add=(s,itName)=>{ (s.checks||[]).filter(Boolean).forEach(c=>out.push({stage:(s.code||'')+' '+(s.name||''), item:itName||'', who:who(s.assignee), param:c.param||'', spec:c.spec||'', tool:c.tool||'', a1:c.actual1||'', a2:c.actual2||'', pass:c.pass||'', gr:grTag(c, grOrdTxt(o, {name:itName}))})); };
   (o.stages||[]).filter(Boolean).forEach(s=>add(s,''));
   (o.items||[]).filter(Boolean).forEach(it=>(it.stages||[]).filter(Boolean).forEach(s=>add(s,it.name||'')));
   return out;
@@ -5307,7 +5311,7 @@ function stageSheetHtml(o, s, itName, opt){
   const rows = (ck.length?ck:[{},{},{},{}]).map((c,i)=>`<tr>
     <td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.tool||'')}</td>
     <td>${esc(c.a1||c.actual1||'')}</td><td>${esc(c.a2||c.actual2||'')}</td>
-    <td class="${c.pass==='pass'?'pass':c.pass==='fail'?'fail':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':''}</td></tr>`).join('');
+    <td class="${c.pass==='pass'?'pass':c.pass==='fail'?'fail':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':''}${c.pass&&grTag(c,grOrdTxt(o,{name:itName}))?' '+esc(grTag(c,grOrdTxt(o,{name:itName}))):''}</td></tr>`).join('');
   // 15-12-2026 (Kiet): in phiếu gia công theo NGÀY cho thợ — số đơn in sẵn từ app, không ghi tay (tránh ghi nhầm #297/#296)
   const _day=opt.day?normDate(opt.day):'';
   const _dw=(o.attachments||[]).filter(a=>a&&String(a.label||'').trim()).map(a=>String(a.label).trim());
@@ -5365,7 +5369,7 @@ function printCertificate(id){
     <tr><th>Tên sản phẩm</th><td colspan="3">${esc(o.name||'')}${o.productSku?' · <b>Mã SP:</b> '+esc(o.productSku):''}</td></tr>
     <tr><th>Số lượng</th><td>${o.qty!=null?esc(String(o.qty)):''} ${esc(o.unit||'')}</td><th>Người kiểm QC</th><td>${esc(o.inspector||'')}</td></tr>
     <tr><th>Ngày nghiệm thu</th><td>${o.inspectDate?fmtDate(o.inspectDate):fmtDate(todayStr())}</td><th>Số kích thước đạt</th><td>${(function(){const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({pass:m.pass})));return all.filter(c=>c.pass==='pass').length+'/'+all.length;})()}</td></tr></table>
-    ${(function(){const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({param:m.param,spec:m.spec,actual:m.actual,pass:m.pass,stage:'QC cuối',who:o.inspector||''})));return all.length?`<table style="margin-top:6px"><thead><tr><th style="width:28px">TT</th><th>Kích thước</th><th>Yêu cầu</th><th>Thực đo</th><th>Người làm / đo</th><th style="width:60px">KL</th></tr></thead><tbody>${all.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.a2||c.a1||c.actual||'')}</td><td style="font-size:10px">${esc(((c.stage||'').split(' ')[0]||'')+(c.who?' · '+c.who:''))}</td><td class="${c.pass==='pass'?'pass':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':'—'}</td></tr>`).join('')}</tbody></table>`:'';})()}
+    ${(function(){const all=allOrderChecks(o).concat((o.measures||[]).filter(Boolean).map(m=>({param:m.param,spec:m.spec,actual:m.actual,pass:m.pass,gr:grTag(m,grOrdTxt(o)),stage:'QC cuối',who:o.inspector||''})));return all.length?`<table style="margin-top:6px"><thead><tr><th style="width:28px">TT</th><th>Kích thước</th><th>Yêu cầu</th><th>Thực đo</th><th>Người làm / đo</th><th style="width:60px">KL</th></tr></thead><tbody>${all.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.param||'')}</td><td>${esc(c.spec||'')}</td><td>${esc(c.a2||c.a1||c.actual||'')}</td><td style="font-size:10px">${esc(((c.stage||'').split(' ')[0]||'')+(c.who?' · '+c.who:''))}</td><td class="${c.pass==='pass'?'pass':''}">${c.pass==='pass'?'Đạt':c.pass==='fail'?'Không':'—'}${c.gr?' '+esc(c.gr):''}</td></tr>`).join('')}</tbody></table>`:'';})()}
     <p class="muted" style="margin-top:10px">Sản phẩm trên đã được kiểm tra theo bản vẽ/yêu cầu kỹ thuật của khách hàng và đạt yêu cầu chất lượng. Xưởng CK368 chứng nhận đủ điều kiện xuất xưởng.</p>
     <div class="sign"><div><b>Người kiểm QC</b><div class="line">${esc(o.inspector||'')}</div></div>
       <div><b>Điều phối / TPKT</b><div class="line">(Ký, ghi rõ họ tên)</div></div>
@@ -5915,7 +5919,7 @@ function qcGapList(stList, measures){
   const fail=[]; let miss=0;
   (stList||[]).forEach(function(s){ if(!s) return; (s.checks||[]).forEach(function(c){
     if(!c || !String(c.param||'').trim()) return;
-    if(c.pass==='fail') fail.push(((s.code||'')+' '+truncate(c.param,26)+' '+(String(c.actual1||'').trim()||'?')+(c.spec?' (YC '+c.spec+')':'')).trim());
+    if(c.pass==='fail') fail.push(((s.code||'')+' '+truncate(c.param,26)+' '+(String(c.actual1||'').trim()||'?')+(c.gr?' = '+c.gr:'')+(c.spec?' (YC '+c.spec+')':'')).trim());
     else if(c.kind!=='ok' && !String(c.actual1||'').trim()) miss++;
   }); });
   (measures||[]).forEach(function(m){ if(m && m.pass==='fail') fail.push(('QC '+truncate(m.param||'',26)+' '+(m.actual||'?')+(m.spec?' (YC '+m.spec+')':'')).trim()); });
@@ -7033,7 +7037,7 @@ function coordPanelHtml(){
    ========================================================================================== */
 const MEAS_TPL = {
   A:{w:'tiện', items:[
-    {param:'Ø lỗ trục (bore)', tool:'Panme', how:'đo 2 hướng vuông góc, ghi số lớn hơn', ex:'40.01'},
+    {param:'Ø lỗ trục (bore)', tool:'Thước cặp', how:'đo 2 hướng vuông góc, ghi số lớn hơn', ex:'40.01'},
     {param:'Ø ngoài (OD)', tool:'Panme', how:'đo giữa và 2 đầu', ex:'63.50'},
     {param:'Chiều dài tổng L', tool:'Thước cặp', how:'', ex:'120.0'},
     {param:'Độ đảo lỗ ↔ OD (TIR)', tool:'Đồng hồ so', how:'kẹp theo lỗ, xoay 1 vòng, ghi biên độ kim', ex:'0.02'}]},
@@ -7129,6 +7133,151 @@ function measParseLabeled(txt){
 function measMerge(s){ s.checks=s.checks||[]; const have=new Set(s.checks.map(c=>tfNorm(c.param||''))); let n=0; measTplChecks(s.code).forEach(c=>{ if(!have.has(tfNorm(c.param))){ s.checks.push(c); n++; } }); return n; }
 function addMeasTpl(i){ const s=editingStages[i]; if(!s) return; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderStagesEditor(); }
 function addItemMeasTpl(i,si){ const s=editingItems[i]&&editingItems[i].stages[si]; if(!s) return; s._openDim=true; if(!measMerge(s)) alert('Công đoạn này đã có đủ các mục trong mẫu đo.'); renderItemsEditor(); }
+/* ==========================================================================================
+   📏 CẤP DUNG SAI LỖ THEO SỐ ĐO THƯỚC CẶP — 26-12-2026 (Kiet): "xưởng chỉ có thước cặp nên nếu vượt H7
+   thì là H mấy app tự điều chỉnh ghi vào, H8 cho qua, H9 báo cáo lên nhóm báo cáo".
+   • Số đo THẬT giữ nguyên. App chỉ ghi THÊM cấp đạt được (c.gr) và chỉnh Đạt / Không.
+   • Yêu cầu H7: đo ra H8 → Đạt, ghi rõ "H8". H9 trở lên → Không đạt + soạn tin báo nhóm BAO CAO (người đăng, app không tự nhắn).
+   • Nhỏ hơn kích thước danh nghĩa: chỉ nhắc đo lại, không tự đổi kết luận.
+   • Phiếu, chứng chỉ, COC in đúng cấp đạt được ("Đạt H8"), không in thành H7.
+   Cỡ lỗ lấy từ ô yêu cầu (42H7, 8H7/10H7…); để trống thì lấy theo tên đơn, chọn lỗ gần số đo nhất (lệch ≤ 0.5 mm).
+   ========================================================================================== */
+// ISO 286-1, đơn vị µm: [đến Ø, IT6, IT7, IT8, IT9, IT10, IT11]
+const GR_IT=[[3,6,10,14,25,40,60],[6,8,12,18,30,48,75],[10,9,15,22,36,58,90],[18,11,18,27,43,70,110],[30,13,21,33,52,84,130],[50,16,25,39,62,100,160],
+  [80,19,30,46,74,120,190],[120,22,35,54,87,140,220],[180,25,40,63,100,160,250],[250,29,46,72,115,185,290],[315,32,52,81,130,210,320],[400,36,57,89,140,230,360],[500,40,63,97,155,250,400]];
+function grIt(d, g){ const r=GR_IT.find(function(x){ return d<=x[0]; }); return (r && g>=6 && g<=11) ? r[g-5]/1000 : null; }   // mm
+function grLvl(d, v){ for(let g=6; g<=11; g++){ const t=grIt(d, g); if(t==null) return null; if(v-d<=t+1e-6) return g; } return 12; }   // 12 = vượt H11
+function grName(k){ return k>11 ? 'trên H11' : 'H'+k; }
+function grNum(x){ return parseFloat(String(x).replace(',', '.')); }
+// Các lỗ có cấp H trong chuỗi: "42H7" · "Ø8H7/10H7" · "d1/d2 = 42/45H7". Bỏ qua bề rộng then ("then 12H9").
+function grHoles(txt){
+  const out=[], re=/((?:[Øø⌀φ]?\s*\d+(?:[.,]\d+)?\s*(?:mm)?\s*\/\s*)*)[Øø⌀φ]?\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?\s*H\s?(\d{1,2})(?!\d)/g; let m;
+  const T=String(txt||'');
+  while((m=re.exec(T))){
+    if(/(then|rãnh|keyway|key|ren)\s*:?\s*$/i.test(T.slice(Math.max(0, m.index-12), m.index))) continue;
+    const g=+m[3], L=(m[1].match(/\d+(?:[.,]\d+)?/g)||[]).concat([m[2]]).map(grNum);
+    if(g<6 || g>11) continue;
+    L.forEach(function(d){ if(d>=2 && d<=500) out.push({d:d, g:g}); });
+  }
+  return out;
+}
+function grOrdTxt(o, it){ return [(it&&it.name)||'', (o&&o.name)||''].concat(((o&&o.items)||[]).filter(Boolean).map(function(x){ return x.name||''; })).join('\n'); }
+function grSpecHoles(c, txt){
+  const p=tfNorm(c.param||'');
+  if(c.kind==='ok' || /then|ranh|so lo/.test(p)) return [];
+  if(!/^(ø|phi|lo|bore|d ?\d)/.test(p) && /(^|[^a-z])(rong|sau|dai|dao|tir|lech|khe|ngoai|od|ren|pcd|vi tri|cach)([^a-z]|$)/.test(p)) return [];
+  if(/(^|[^a-z])(ngoai|od)([^a-z]|$)/.test(p)) return [];
+  let H=grHoles(c.nom ? c.nom+' '+(c.spec||'') : c.spec);
+  if(!H.length) H=grHoles((c.param||'')+' '+(c.spec||''));
+  if(!H.length && !String(c.spec||'').trim() && measKeyOfParam(c.param)==='lo') H=grHoles(txt).map(function(h){ return {d:h.d, g:h.g, guess:true}; });
+  return H;
+}
+// → null (không xếp được) hoặc {st:'in'|'ok8'|'rep'|'under', k, list:[{d,g,v,k}]}
+function grEval(c, txt){
+  if(!c) return null;
+  const act=[c.actual1!=null ? c.actual1 : c.actual, c.actual2].map(function(x){ return String(x==null?'':x).replace(/(\d),(\d{1,3})(?!\d)/g, '$1.$2'); }).join(' ');
+  const N=(act.match(/\d+(?:\.\d+)?/g)||[]).map(Number); if(!N.length) return null;
+  const H=grSpecHoles(c, txt); if(!H.length) return null;
+  const list=[];
+  const byPos=!H[0].guess && H.length===N.length && N.every(function(v,i){ return Math.abs(v-H[i].d)<=2; });
+  N.forEach(function(v, i){
+    let h=byPos ? H[i] : null;
+    if(!h){ H.forEach(function(x){ const e=Math.abs(v-x.d); if(e<=0.5 && (!h || e<Math.abs(v-h.d))) h=x; }); }
+    if(h) list.push({d:h.d, g:h.g, v:v, k:(v<h.d-1e-6 ? 0 : grLvl(h.d, v))});
+  });
+  if(!list.length) return null;
+  const over=list.filter(function(x){ return x.k>x.g; }), k=over.reduce(function(a,x){ return Math.max(a, x.k); }, 0);
+  const rep=over.some(function(x){ return !(x.g===7 && x.k===8); });
+  return {st: rep ? 'rep' : (list.some(function(x){ return !x.k; }) ? 'under' : (over.length ? 'ok8' : 'in')), k:k, list:list};
+}
+function grTag(c, txt){ const e=grEval(c, txt); return e ? ((e.st==='ok8' || e.st==='rep') ? grName(e.k) : '') : (c&&c.gr)||''; }
+function grMm(x){ return String(Math.round(x*1000)/1000); }
+function grLineOf(e){   // "Ø45H7 đo 45.05 = H9, vượt H7 0.025 mm"
+  return e.list.filter(function(x){ return x.k>x.g; }).map(function(x){ return 'Ø'+x.d+'H'+x.g+' đo '+x.v+' = '+grName(x.k)+', vượt H'+x.g+' '+grMm(x.v-x.d-grIt(x.d, x.g))+' mm'; }).join('; ');
+}
+function grNote(e){
+  if(!e) return '';
+  if(e.st==='ok8') return 'Lỗ '+grLineOf(e)+' → H8 cho qua, app ghi Đạt H8';
+  if(e.st==='rep') return 'Lỗ '+grLineOf(e)+' → ghi CHƯA ĐẠT, cần báo nhóm BAO CAO';
+  if(e.st==='under') return 'Lỗ nhỏ hơn danh nghĩa: '+e.list.filter(function(x){ return !x.k; }).map(function(x){ return 'Ø'+x.d+' đo '+x.v; }).join(', ')+' → đo lại';
+  return '';
+}
+// Ghi cấp đạt được + Đạt/Không vào 1 dòng đo (gọi mỗi khi số đo đổi). Không đụng số đo.
+function grSet(c, txt){
+  const e=grEval(c, txt); if(!c) return null;
+  if(e && e.st==='ok8'){ c.pass='pass'; c.grA=1; }
+  else if(e && e.st==='rep'){ c.pass='fail'; c.grA=1; }
+  else {
+    if(c.grA && c.pass==='fail'){ c.pass=''; }   // lần trước app tự ghi Không đạt, số mới không còn vượt
+    delete c.grA;
+    if(e && e.st==='in' && !c.pass) c.pass='pass';
+  }
+  if(e && (e.st==='ok8' || e.st==='rep')){ c.gr=grName(e.k); c.grAt=new Date().toISOString(); }
+  else { delete c.gr; delete c.grAt; }
+  return e;
+}
+// Xếp cấp lại cho cả đơn (AI gọi sau khi ghi số đo bằng tay). Trả về các dòng vượt cấp.
+function grOrder(o){
+  const out=[]; if(!o) return out;
+  orderAllStages(o).forEach(function(z){ const it=(o.items||[]).find(function(x){ return x && (x.stages||[]).indexOf(z.s)>=0; }); (z.s.checks||[]).forEach(function(c){ const e=grSet(c, grOrdTxt(o, it)); if(e && e.st!=='in') out.push({s:z.s, c:c, e:e}); }); });
+  (o.measures||[]).forEach(function(c){ const e=grSet(c, grOrdTxt(o)); if(e && e.st!=='in') out.push({s:null, c:c, e:e}); });
+  return out;
+}
+function grBadge(c, txt){
+  const e=grEval(c, txt); if(!e || e.st==='in') return '';
+  const S={ok8:['H8 ✓','#0f766e','#ccfbf1'], rep:[grName(e.k)+' ⚠','#fff','#b91c1c'], under:['nhỏ hơn Ø','#92400e','#fef3c7']}[e.st];
+  return '<span title="'+esc(grNote(e))+'" style="font-size:10px;font-weight:800;color:'+S[1]+';background:'+S[2]+';border-radius:5px;padding:1px 6px;white-space:nowrap">'+S[0]+'</span>';
+}
+function grPaint(idBadge, idSel, c, txt){
+  const b=document.getElementById(idBadge); if(b) b.innerHTML=grBadge(c, txt);
+  const s=document.getElementById(idSel); if(s) s.value=c.pass||'';
+}
+function grFormTxt(itName){ return [itName||'', (document.getElementById('ord_name')||{}).value||''].concat((typeof editingItems!=='undefined' ? editingItems||[] : []).filter(Boolean).map(function(x){ return x.name||''; })).join('\n'); }
+function grStageEdit(i, ci){ const s=editingStages[i], c=s&&s.checks&&s.checks[ci]; if(!c) return; const t=grFormTxt(stageItemName(s)); grSet(c, t); grPaint('gr_s_'+i+'_'+ci, 'gp_s_'+i+'_'+ci, c, t); }
+function grItemEdit(i, si, ci){ const it=editingItems[i], s=it&&it.stages[si], c=s&&s.checks&&s.checks[ci]; if(!c) return; const t=grFormTxt(it.name); grSet(c, t); grPaint('gr_i_'+i+'_'+si+'_'+ci, 'gp_i_'+i+'_'+si+'_'+ci, c, t); try{ updateItemsSummary(); }catch(e){} }
+function grMeasureEdit(i){ const c=editingMeasures[i]; if(!c) return; const t=grFormTxt(''); grSet(c, t); grPaint('gr_m_'+i, 'gp_m_'+i, c, t); }
+
+/* ---- H9 trở lên: danh sách chờ báo nhóm BAO CAO (chỉ số đo ghi từ khi có mục này) ---- */
+function grReadOf(c){ return String(c.actual1!=null ? c.actual1 : (c.actual||''))+'|'+String(c.actual2||''); }
+function grPending(){
+  const L=[];
+  (DATA.orders||[]).forEach(function(o){ if(!o) return;
+    const add=function(c, s, it){ if(!c || !c.gr || !c.grAt || (c.grRep && c.grRep.v===grReadOf(c))) return; const e=grEval(c, grOrdTxt(o, it)); if(e && e.st==='rep') L.push({o:o, s:s, it:it, c:c, e:e}); };
+    (o.stages||[]).forEach(function(s){ if(s) (s.checks||[]).forEach(function(c){ add(c, s, null); }); });
+    (o.items||[]).forEach(function(it){ if(it) (it.stages||[]).forEach(function(s){ if(s) (s.checks||[]).forEach(function(c){ add(c, s, it); }); }); });
+    (o.measures||[]).forEach(function(c){ add(c, null, null); });
+  });
+  return L;
+}
+function grReportText(L){
+  return '📏 LỖ VƯỢT DUNG SAI (đo thước cặp)\n'+(L||grPending()).map(function(x){
+    const who=x.s ? (x.s.actBy||x.s.assignee) : '';
+    return '#'+x.o.code+' '+(x.s ? ((x.s.code||'')+' '+(x.s.name||'')).trim() : 'QC cuối')+(who ? ' ('+staffName(who)+')' : '')+': '+grLineOf(x.e);
+  }).join('\n');
+}
+function grCopyReport(){
+  const T=grReportText(); const ok=function(){ alert('✓ Đã copy tin báo.\nDán vào nhóm Zalo "BAO CAO CONG VIEC - CK368", gửi xong bấm "✓ Đã báo nhóm".'); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(T).then(ok, function(){ prompt('Copy tin này:', T); });
+  else prompt('Copy tin này:', T);
+}
+function grMarkReported(){
+  if(!requireEdit()) return;
+  const L=grPending(); if(!L.length) return;
+  if(!confirm('Đã đăng lên nhóm BAO CAO '+L.length+' lỗ này rồi?\n\n'+grReportText(L))) return;
+  const by={}; L.forEach(function(x){ x.c.grRep={at:oweNow(), by:currentActor(), v:grReadOf(x.c)}; (by[x.o.id]=by[x.o.id]||{o:x.o, w:[]}).w.push('📏 Đã báo nhóm BAO CAO: lỗ '+grLineOf(x.e)); });
+  Object.keys(by).forEach(function(id){ logOrderChange(by[id].o, by[id].w, 'Lỗ vượt dung sai'); by[id].o.updatedAt=new Date().toISOString(); });
+  save();
+}
+function grBannerHtml(mobile){
+  try{
+    const L=grPending(); if(!L.length) return '';
+    const rows=L.map(function(x){ return '<a onclick="openOrderView(\''+x.o.id+'\')" style="cursor:pointer;color:#9a3412;font-weight:700">#'+esc(x.o.code)+' '+esc(x.s ? x.s.code||'' : 'QC')+'</a> <span style="color:#7c2d12">'+esc(grLineOf(x.e))+'</span>'; });
+    const act=canEdit() ? '<button class="'+(mobile?'m-btn gh sm':'ghost sm')+'" onclick="grCopyReport()">📋 Copy tin báo nhóm</button> <button class="'+(mobile?'m-btn gh sm':'ghost sm')+'" onclick="grMarkReported()">✓ Đã báo nhóm</button>' : '';
+    const head='<b style="color:#9a3412;font-size:12.5px">📏 '+L.length+' lỗ từ H9 trở lên chưa báo nhóm BAO CAO</b>';
+    if(mobile) return '<div class="m-card" style="border-left-color:#ea580c;margin-top:8px;background:#fff7ed">'+head+rows.map(function(r){ return '<div class="m-sub">'+r+'</div>'; }).join('')+(act?'<div class="m-row" style="margin-top:6px">'+act+'</div>':'')+'</div>';
+    return '<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#fff7ed;border-bottom:1px solid #fed7aa;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+head+'<div style="flex:1;font-size:11.5px">'+rows.join(' · ')+'</div>'+act+'</div>';
+  }catch(e){ console.error('grBanner', e); return ''; }
+}
 // Dòng "đo:" in dưới công đoạn trên phiếu giao việc
 function measHintParams(st){
   if(!st) return [];
@@ -7163,7 +7312,8 @@ function measZaloText(codes){
     const num=t.items.map((x,i)=>ks[i]?measLblOf(ks[i])+' = '+x.param:'').filter(Boolean);
     return `• ${t.w} (${k}): ${num.join(' · ')}${ok.length?' — '+ok.map(x=>x.param).join(', ')+': không ghi số, hỏng thì nhắn "lỗi …"':''}\n   VD: ${measZaloEx(k)}`; }).join('\n')
     +'\n• Ren: ghi cỡ ren trước chữ "đo" (vd: khoan taro xong 2/2 ren M8 đo số lỗ 2 cách 15 sâu 12). Không ghi M8 lẫn vào số đo.'
-    +'\n• Số nào vượt dung sai: ghi "không đạt" ngay sau số đó (vd: rộng 14.05 không đạt). Vẫn báo xong, app ghi CHƯA ĐẠT, hàng vẫn đi tiếp.'
+    +'\n• Lỗ trục: chỉ ghi số thật trên thước cặp, app tự xếp H7 / H8 / H9.'
+    +'\n• Số khác vượt dung sai: ghi "không đạt" ngay sau số đó (vd: rộng 14.05 không đạt). Vẫn báo xong, app ghi CHƯA ĐẠT, hàng vẫn đi tiếp.'
     +'\n• Mẫu đầu: người thứ 2 đo kiểm chéo.';
 }
 function measCopyZalo(){
@@ -8749,7 +8899,7 @@ function addItemStageCheck(i,si){
 }
 function updItemStageCheck(i,si,ci,k,v){
   const s=editingItems[i]&&editingItems[i].stages[si]; if(!s||!s.checks||!s.checks[ci]) return;
-  s.checks[ci][k]=v;
+  s.checks[ci][k]=v; if(k==='pass') delete s.checks[ci].grA;
   if(k==='actual1'||k==='actual2'||k==='pass') updateItemsSummary();
 }
 function rmItemStageCheck(i,si,ci){
@@ -8775,13 +8925,14 @@ function itemStageDimHtml(it,i,si){
   if(!s._openDim) return head;
   const rows=ck.map(function(c,ci){
     return '<div style="display:flex;gap:3px;align-items:center;flex-wrap:wrap;margin-bottom:3px">'
-      +'<input style="flex:1;min-width:150px;font-size:11px" value="'+esc(c.param||'')+'" placeholder="Kích thước theo bản vẽ (Chiều dài moay-ơ LN / Lỗ trục Ød2...)" oninput="updItemStageCheck('+i+','+si+','+ci+',\'param\',this.value)">'
-      +'<input style="width:74px;font-size:11px" value="'+esc(c.nom||'')+'" placeholder="Danh nghĩa" title="Kích thước danh nghĩa (mm)" oninput="updItemStageCheck('+i+','+si+','+ci+',\'nom\',this.value)">'
-      +'<input style="width:96px;font-size:11px" value="'+esc(c.spec||'')+'" placeholder="Dung sai" title="Dung sai / kiểu lắp — vd ± 0.5 · H7 · 0.05 TIR" oninput="updItemStageCheck('+i+','+si+','+ci+',\'spec\',this.value)">'
-      +'<input style="width:64px;font-size:11px;background:#fffbeb" value="'+esc(c.actual1||'')+'" placeholder="Đo 1" oninput="updItemStageCheck('+i+','+si+','+ci+',\'actual1\',this.value)">'
-      +'<input style="width:64px;font-size:11px;background:#fffbeb" value="'+esc(c.actual2||'')+'" placeholder="Đo 2" oninput="updItemStageCheck('+i+','+si+','+ci+',\'actual2\',this.value)">'
+      +'<input style="flex:1;min-width:150px;font-size:11px" value="'+esc(c.param||'')+'" placeholder="Kích thước theo bản vẽ (Chiều dài moay-ơ LN / Lỗ trục Ød2...)" oninput="updItemStageCheck('+i+','+si+','+ci+',\'param\',this.value)" onchange="grItemEdit('+i+','+si+','+ci+')">'
+      +'<input style="width:74px;font-size:11px" value="'+esc(c.nom||'')+'" placeholder="Danh nghĩa" title="Kích thước danh nghĩa (mm)" oninput="updItemStageCheck('+i+','+si+','+ci+',\'nom\',this.value)" onchange="grItemEdit('+i+','+si+','+ci+')">'
+      +'<input style="width:96px;font-size:11px" value="'+esc(c.spec||'')+'" placeholder="Dung sai" title="Dung sai / kiểu lắp — vd ± 0.5 · H7 · 0.05 TIR" oninput="updItemStageCheck('+i+','+si+','+ci+',\'spec\',this.value)" onchange="grItemEdit('+i+','+si+','+ci+')">'
+      +'<input style="width:64px;font-size:11px;background:#fffbeb" value="'+esc(c.actual1||'')+'" placeholder="Đo 1" oninput="updItemStageCheck('+i+','+si+','+ci+',\'actual1\',this.value)" onchange="grItemEdit('+i+','+si+','+ci+')">'
+      +'<input style="width:64px;font-size:11px;background:#fffbeb" value="'+esc(c.actual2||'')+'" placeholder="Đo 2" oninput="updItemStageCheck('+i+','+si+','+ci+',\'actual2\',this.value)" onchange="grItemEdit('+i+','+si+','+ci+')">'
       +'<input style="width:120px;font-size:11px" list="qcToolList" value="'+esc(c.tool||'')+'" placeholder="Dụng cụ đo" oninput="updItemStageCheck('+i+','+si+','+ci+',\'tool\',this.value)">'
-      +'<select style="width:74px;font-size:11px" onchange="updItemStageCheck('+i+','+si+','+ci+',\'pass\',this.value)">'
+      +'<span id="gr_i_'+i+'_'+si+'_'+ci+'">'+grBadge(c, grFormTxt(it.name))+'</span>'
+      +'<select id="gp_i_'+i+'_'+si+'_'+ci+'" style="width:74px;font-size:11px" onchange="updItemStageCheck('+i+','+si+','+ci+',\'pass\',this.value)">'
         +'<option value=""'+(!c.pass?' selected':'')+'>—</option>'
         +'<option value="pass"'+(c.pass==='pass'?' selected':'')+'>ĐẠT</option>'
         +'<option value="fail"'+(c.pass==='fail'?' selected':'')+'>KHÔNG</option></select>'
@@ -8931,12 +9082,14 @@ function cocDualSpec(c){
   const n1=cocLead(parts[0]), n2=cocLead(parts[1]), v2=cocLead(a2);
   if(!(isFinite(n1)&&isFinite(n2)&&isFinite(v2)) || Math.abs(n1-n2)<0.5) return null;
   if(Math.abs(v2-n2)>=Math.abs(v2-n1)) return null;
-  const kq=c.pass==='pass'?'ĐẠT':(c.pass==='fail'?'KHÔNG':''), base=String(c.param).trim();
+  const kq0=c.pass==='pass'?'ĐẠT':(c.pass==='fail'?'KHÔNG':''), base=String(c.param).trim();
   return [[parts[0], c.actual1], [parts[1], a2]].map(function(x,k){
-    const sp=cocSpec(x[0]);
+    const sp=cocSpec(x[0]), kq=cocKq(kq0, {param:c.param, spec:x[0], actual1:x[1]});
     return {DIM_TEN:base+' ('+(k+1)+')', DIM_DN:sp.nom, DIM_DS:sp.tol, DIM_A1:String(x[1]||''), DIM_A2:'', DIM_DUNGCU:(c.tool||''), DIM_KQ:kq};
   });
 }
+// 26-12-2026: lỗ yêu cầu H7 mà đo ra H8 (được cho qua) → COC ghi "ĐẠT H8", không để khách hiểu là đạt H7
+function cocKq(kq, c){ const g=kq==='ĐẠT' ? grTag(c, '') : ''; return g ? kq+' '+g : kq; }
 function cocDimRows(checks){
   const out=[];
   (checks||[]).forEach(function(c){
@@ -8944,7 +9097,7 @@ function cocDimRows(checks){
     const two=cocDualSpec(c); if(two){ two.forEach(function(x){ out.push(x); }); return; }
     const sp=c.nom ? {nom:c.nom, tol:(c.spec||'')} : cocSpec(c.spec);
     out.push({DIM_TEN:String(c.param).trim(), DIM_DN:sp.nom, DIM_DS:sp.tol, DIM_A1:String(c.actual1||''), DIM_A2:String(c.actual2||''),
-      DIM_DUNGCU:(c.tool||''), DIM_KQ:(c.pass==='pass'?'ĐẠT':(c.pass==='fail'?'KHÔNG':''))});
+      DIM_DUNGCU:(c.tool||''), DIM_KQ:cocKq(c.pass==='pass'?'ĐẠT':(c.pass==='fail'?'KHÔNG':''), c)});
   });
   return out;
 }
@@ -8984,7 +9137,7 @@ function cocGather(o, cfg){
   const n=isParts.length, pad=function(x){ return String(x).padStart(2,'0'); };
   const bom=isParts.map(function(p,idx){
     const bad=p.dims.some(function(d){return d.DIM_KQ==='KHÔNG';});
-    const allOk=p.dims.length && p.dims.every(function(d){ return d.DIM_KQ==='ĐẠT' && String(d.DIM_A1||'').trim(); });
+    const allOk=p.dims.length && p.dims.every(function(d){ return /^ĐẠT/.test(d.DIM_KQ) && String(d.DIM_A1||'').trim(); });
     return {BOM_TT:String(idx+1), BOM_TEN:p.IS_TEN, BOM_MA:p.IS_MA, BOM_BANVE:p.IS_BANVE, BOM_VL:p.IS_VL, BOM_SL:p.IS_SL,
             BOM_IS:'IS-'+pad(idx+1), BOM_KQ: bad?'KHÔNG ĐẠT':(allOk?'ĐẠT':'')};
   });
@@ -12042,7 +12195,7 @@ function renderAlertBar(){
   // Nhắc backup — hiện trước cả cảnh báo trễ hạn vì mất dữ liệu là hỏng hết
   const bkDays = backupOverdueDays();
   const needBackup = false;   // 19-10-2026: bỏ nhắc backup hằng ngày — chỉ lưu JSON khi cần (tab Dữ liệu)
-  const backupBar = rptBannerSafe() + oweBannerSafe() + (needBackup ? `<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#ecfeff;border-bottom:1px solid #a5f3fc;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  const backupBar = rptBannerSafe() + oweBannerSafe() + grBannerHtml() + (needBackup ? `<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#ecfeff;border-bottom:1px solid #a5f3fc;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <b style="color:#0e7490;font-size:12.5px">💾 ${bkDays>900?'Chưa từng backup dữ liệu':'Bản backup gần nhất đã '+bkDays+' ngày ('+fmtDate(lastBackupDate())+')'}</b>
       <span class="muted small">Kho chung không có bản sao lưu — một lệnh xoá nhầm là mất trắng ${(DATA.orders||[]).length} đơn.</span>
       <button class="sm" style="margin-left:auto" onclick="backupNow()">Tải backup ngay</button>
@@ -13559,7 +13712,8 @@ const ZI_MAU='📌 MẪU BÁO CÁO CÔNG VIỆC — mỗi việc 1 dòng, có #s
   +'  #290 cắt dây chờ phôi\n'
   +'  #281 phay lỗi 1/4 rãnh then lệch 0.2\n\n'
   +'• Nhiều cái: ghi số của cái đo đầu tiên\n'
-  +'• Số vượt dung sai: ghi "không đạt" ngay sau số đó (vd: rộng 14.05 không đạt). Vẫn báo xong, hàng vẫn đi tiếp';
+  +'• Lỗ trục: chỉ ghi số thật trên thước cặp, app tự xếp H7 / H8 / H9\n'
+  +'• Số khác vượt dung sai: ghi "không đạt" ngay sau số đó (vd: rộng 14.05 không đạt). Vẫn báo xong, hàng vẫn đi tiếp';
 let ZI=null;
 const ZI_DONE=/(^| )(xong|da xong|hoan thanh|hoan tat|done|finish|nhan ve|da nhan ve|nhan hang ve)( |$|[.,!])/;   // "nhận về" = hàng gia công ngoài đã về
 const ZI_ORDER_DONE=/(^| )(xong don|hoan thanh don|don xong|don hoan thanh|xong ca don)( |$|[.,!])/;   // cả đơn xong → Hoàn thành — chờ giao
@@ -13691,6 +13845,12 @@ function ziParseSeg(seg, raw, date, sender, force){
       }
     }
     if(LP.threads.length) r.notes.push('Ren '+LP.threads.join(', ')+' (không tính là số đo)');
+    // 26-12-2026: lỗ đo thước cặp → app tự xếp H7 / H8 / H9
+    const _gt=grOrdTxt(f.o, r.x&&r.x.it);
+    r.meas.forEach(function(m){ const e=grEval(Object.assign({}, target[m.ci], {actual1:m.val}), _gt); if(!e) return;
+      if(e.st==='ok8') m.pass='pass'; else if(e.st==='rep') m.pass='fail';
+      if(e.st==='ok8' || e.st==='rep') m.gr=grName(e.k);
+      const t=grNote(e); if(t) r.notes.push(t); });
     const fl=r.meas.filter(function(m){ return (m.pass||r.pass)==='fail'; });
     if(fl.length) r.notes.push('Số đo CHƯA ĐẠT: '+fl.map(function(m){ return m.lbl+' '+m.val; }).join(', ')+' — vẫn báo '+(r.act==='done'?'xong':'số đo')+', không chặn giao');
   }
@@ -13814,11 +13974,11 @@ function ziApplyRows(rows, via){
   const n={done:0,start:0,ncr:0,meas:0}; const touched={}; const zlog={};
   rows.forEach(function(r){
     const _fl=r.meas.filter(function(m){ return (m.pass||r.pass)==='fail'; });
-    (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(_fl.length?' · CHƯA ĐẠT: '+_fl.map(function(m){ return (m.lbl||'')+' '+m.val; }).join(', '):'')+(r.sender?' — '+r.sender:''));
+    (zlog[r.o.id]=zlog[r.o.id]||[]).push(((r.x&&r.x.s)?((r.x.s.code||'')+' '+(r.x.s.name||'')).trim()+' ':'')+(ZI_ACT[r.act]?ZI_ACT[r.act][0]:r.act)+(r.qty?' '+r.qty.ok+'/'+r.qty.total:'')+(r.meas.length?' · '+r.meas.length+' số đo':'')+(_fl.length?' · CHƯA ĐẠT: '+_fl.map(function(m){ return (m.lbl||'')+' '+m.val+(m.gr?' = '+m.gr:''); }).join(', '):'')+(r.meas.some(function(m){ return m.gr==='H8' && m.pass==='pass'; })?' · H8 cho qua: '+r.meas.filter(function(m){ return m.gr==='H8' && m.pass==='pass'; }).map(function(m){ return (m.lbl||'')+' '+m.val; }).join(', '):'')+(r.sender?' — '+r.sender:''));
     const s=r.x&&r.x.s;
     if(s){
       if(r.tplFill && !(s.checks||[]).some(function(c){ return c&&String(c.param||'').trim(); })) s.checks=measTplChecks(s.code);   // tạo kích thước theo mẫu đo
-      r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=m.pass||r.pass; n.meas++; } });
+      r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=m.pass||r.pass; delete c.grA; grSet(c, grOrdTxt(r.o, r.x&&r.x.it)); n.meas++; } });
       if(r.act==='done' && stageState(s)!=='done'){ s.status='done'; s.doneDate=r.date; if(!s.startDate) s.startDate=r.date; n.done++; }
       if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
       if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;

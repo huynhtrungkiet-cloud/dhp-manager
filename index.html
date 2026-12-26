@@ -119,8 +119,10 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
   .ref-p{font-size:10.5px;color:var(--muted);white-space:normal;overflow-wrap:anywhere;}
   /* 🖼 cột Hình · Thông tin (26-12-2026) */
   .pc{cursor:pointer}
-  .pc-r,.pc-strip{display:flex;gap:5px;align-items:center}
-  .pc-strip{flex-wrap:wrap;margin:8px 0;cursor:pointer}
+  .pc-r,.pc-strip{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+  .pc-r{max-width:190px}
+  .pc-r.m{gap:4px;min-width:152px} .pc-r.m .pc-t{width:48px;height:48px}   /* từ 3 hình: 3 hình một hàng rồi xuống dòng */
+  .pc-strip{margin:8px 0;cursor:pointer}
   .pc-t{position:relative;display:inline-block;width:50px;height:50px;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#f8fafc;flex:0 0 auto}
   .pc-strip .pc-t{width:66px;height:66px}
   .pc-t img{width:100%;height:100%;object-fit:cover;display:block}
@@ -15097,7 +15099,9 @@ const PIC_CAT_AUTO = [
   [/\bkhop noi card?an\b|\bcardan\b/, 'DONG_IT_CARDAN.jpeg', 'Minh họa: trục cardan']
 ];
 const PIC_MAX = 24;              // hình tối đa mỗi đơn
-var _picMem = {}, _picBig = {}, _picBigL = [], _picAsk = {}, _picHydT = null, _picFam = null, _picFamAt = 0;
+const PIC_AUTO_MAX = 6;          // hình catalogue tự lấy tối đa mỗi đơn (đơn nhiều loại hàng → mỗi loại 1 hình)
+const PIC_CELL = 6;              // hình hiện trong ô bảng đơn
+var _picMem = {}, _picBig = {}, _picBigL = [], _picAsk = {}, _picHydT = null, _picFam = null, _picFamAt = 0, _picLine = null, _picLineAt = 0;
 var PV = {id:'', sel:0, add:'before', zoom:false};
 function picOrder(id){ return (DATA.orders||[]).find(function(x){ return x && x.id===id; }) || null; }
 function picOwn(o){ return ((o&&o.photos)||[]).filter(function(p){ return p && p.id && PIC_BY[p.k]; }); }
@@ -15115,26 +15119,58 @@ function picFamList(){
   L.sort(function(a,b){ return b.n.length-a.n.length; });
   _picFamAt=Date.now(); return (_picFam=L);
 }
-function picCatRule(tx){
-  const t=tfNorm(tx); let best=null, at=1e9; if(!t) return null;
-  PIC_CAT_AUTO.forEach(function(r){ const i=t.search(r[0]); if(i>=0 && i<at){ at=i; best=r; } });
-  return best;
+// các dòng hàng có trong chữ tx, theo thứ tự xuất hiện. Đơn nhiều loại → nhiều dòng. Hai mẫu chồng lên nhau (KBE2D / KBE2,
+// "Nor-mex TNM G" / "Nor-mex") → lấy mẫu bắt đầu trước, bằng nhau thì mẫu đứng trước trong bảng.
+function picCatRules(tx){
+  const t=tfNorm(tx), M=[]; if(!t) return M;
+  PIC_CAT_AUTO.forEach(function(r, n){
+    const rx=r.g||(r.g=new RegExp(r[0].source,'g')); let m; rx.lastIndex=0;
+    while((m=rx.exec(t))){ M.push({r:r, n:n, a:m.index, b:m.index+m[0].length}); if(!m[0].length) rx.lastIndex++; }
+  });
+  M.sort(function(x,y){ return x.a-y.a || x.n-y.n; });
+  let end=-1; const out=[], seen={};
+  M.forEach(function(x){ if(x.a<end) return; end=x.b; if(!seen[x.r[1]]){ seen[x.r[1]]=1; out.push(x.r); } });
+  return out;
+}
+const PIC_DEMO=/^Minh họa/;      // hình cùng kiểu của hãng khác, không phải đúng hàng của đơn
+function picOrderRules(o){       // tên hàng không nhận ra dòng nào (vd ghi nhầm tên khách) → tìm trong tên công đoạn
+  const R=picCatRules(picText(o));
+  return R.length ? R : picCatRules(orderAllStages(o).map(function(x){ return x.s.name||''; }).join(' ; '));
+}
+// ảnh thợ chụp hàng xong ở đơn khác cùng dòng (chỉ lấy đơn có đúng 1 dòng hàng, mới nhất trước) → thay cho hình minh họa
+function picSameLine(r, o){
+  if(!_picLine || Date.now()-_picLineAt>3000){
+    _picLine={}; _picLineAt=Date.now();
+    (DATA.orders||[]).forEach(function(x){
+      const a=picOwn(x).filter(function(p){ return p.k==='after'; }); if(!a.length) return;
+      const R=picOrderRules(x); if(R.length!==1 || !PIC_DEMO.test(R[0][2])) return;
+      (_picLine[R[0][0].source]=_picLine[R[0][0].source]||[]).push({o:x, p:a[a.length-1]});
+    });
+    Object.keys(_picLine).forEach(function(k){ _picLine[k].sort(function(x,y){ return String(y.p.at||'').localeCompare(String(x.p.at||'')); }); });
+  }
+  const f=(_picLine[r[0].source]||[]).find(function(x){ return x.o.id!==o.id; });
+  return f ? Object.assign({}, f.p, {k:'cat', auto:true, same:true, cap:'Hàng cùng dòng xưởng đã làm, đơn #'+(f.o.code||'')}) : null;
 }
 function picAuto(o){
-  const out=[], tx=picText(o), n=_picNorm(tx);
-  picFamList().forEach(function(f){ if(out.length<2 && n.indexOf(f.n)>=0 && !out.some(function(x){ return x.id===f.p.id; })) out.push(Object.assign({}, f.p, {auto:true, cap:f.p.cap||f.p.fam})); });
-  // tên hàng không nhận ra dòng nào (vd ghi nhầm tên khách) → tìm trong tên công đoạn
-  const r=picCatRule(tx) || picCatRule(orderAllStages(o).map(function(x){ return x.s.name||''; }).join(' ; '));
-  // hình "Minh họa" chỉ dùng khi chưa có hình nào thật của dòng đó
-  if(r && !(out.length && /^Minh họa/.test(r[2])) && !out.some(function(x){ return _picNorm(x.fam||'').indexOf(_picNorm(r[2].replace(/^\S+ /,'')))>=0; })) out.push({auto:true, k:'cat', url:'catalogue_img/'+r[1], cap:r[2]});
+  const out=[], n=_picNorm(picText(o)), own=picOwn(o);
+  picFamList().forEach(function(f){ if(out.length<PIC_AUTO_MAX && n.indexOf(f.n)>=0 && !out.some(function(x){ return x.id===f.p.id; })) out.push(Object.assign({}, f.p, {auto:true, cap:f.p.cap||f.p.fam})); });
+  picOrderRules(o).forEach(function(r){
+    if(out.length>=PIC_AUTO_MAX) return;
+    if(PIC_DEMO.test(r[2])){       // minh họa: chỉ khi đơn chưa có ảnh thợ chụp, bản vẽ hay hình nào khác (Kiet 26-12-2026)
+      if(own.length || out.length) return;
+      const sl=picSameLine(r, o); if(sl){ out.push(sl); return; }
+    } else if(out.some(function(x){ return _picNorm(x.fam||'').indexOf(_picNorm(r[2].replace(/^\S+ /,'')))>=0; })) return;
+    out.push({auto:true, k:'cat', demo:PIC_DEMO.test(r[2]), url:'catalogue_img/'+r[1], cap:r[2]});
+  });
   if(!out.length && o.productSku){ const u=productImageBySku(o.productSku); if(u) out.push({auto:true, k:'cat', url:u, cap:o.productSku}); }
-  return out.slice(0,2);
+  return out;
 }
-// mọi hình của đơn: trước → sau → bản vẽ → catalogue (mới nhất trước trong từng loại)
+// mọi hình của đơn: ảnh thợ chụp (trước → sau) → catalogue đúng dòng → bản vẽ; minh họa chỉ khi không có gì khác. Mới nhất trước trong từng loại
 function picList(o){
-  const own=picOwn(o), out=[];
-  PIC_KINDS.forEach(function(K){ own.filter(function(p){ return p.k===K.k; }).sort(function(a,b){ return String(b.at||'').localeCompare(String(a.at||'')); }).forEach(function(p){ out.push(p); }); });
+  const own=picOwn(o), out=[], add=function(k){ own.filter(function(p){ return p.k===k; }).sort(function(a,b){ return String(b.at||'').localeCompare(String(a.at||'')); }).forEach(function(p){ out.push(p); }); };
+  add('before'); add('after'); add('cat');
   if(!own.some(function(p){ return p.k==='cat'; })) picAuto(o).forEach(function(p){ out.push(p); });
+  add('dwg');
   return out;
 }
 // 2 dòng thông tin chính: lấy từ yêu cầu đo của công đoạn (kích thước có số), không có thì để trống
@@ -15161,19 +15197,18 @@ function picImg(p, big){
 }
 function picThumb(p, on){
   const K=PIC_BY[p.k];
-  const demo=p.auto && /^Minh họa/.test(p.cap||'');      // hình cùng kiểu, không phải đúng hàng của đơn
-  return '<span class="pc-t'+(on?' on':'')+(p.k==='cat'?' fit':'')+'" style="--pc:'+K.c+'" title="'+esc(K.full+(p.cap?' — '+p.cap:'')+(p.auto?' (hình chung của dòng hàng, app tự lấy)':(p.at?' · '+mPicWhen(p):'')))+'">'+picImg(p)+'<i>'+esc(demo?'Minh họa':K.lb)+'</i></span>';
+  return '<span class="pc-t'+(on?' on':'')+(p.k==='cat'?' fit':'')+'" style="--pc:'+K.c+'" title="'+esc(K.full+(p.cap?' — '+p.cap:'')+(p.auto?' (hình chung của dòng hàng, app tự lấy)':(p.at?' · '+mPicWhen(p):'')))+'">'+picImg(p)+'<i>'+esc(p.demo?'Minh họa':p.same?'Cùng dòng':K.lb)+'</i></span>';
 }
 function mPicWhen(p){ let d=''; try{ d=new Date(p.at).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){} return (p.ai?'🤖 AI':(p.by||''))+(d?' · '+d:''); }
 // Ô trong bảng đơn
 function picCellHtml(o){
   const all=picList(o), show=[];
   PIC_KINDS.forEach(function(K){ const p=all.find(function(x){ return x.k===K.k; }); if(p) show.push(p); });
-  all.forEach(function(p){ if(show.length<3 && show.indexOf(p)<0) show.push(p); });
-  const L=show.slice(0,3), more=all.length-L.length, inf=picInfoList(o);
+  all.forEach(function(p){ if(show.length<PIC_CELL && show.indexOf(p)<0) show.push(p); });
+  const L=all.filter(function(p){ return show.indexOf(p)>=0; }).slice(0,PIC_CELL), more=all.length-L.length, inf=picInfoList(o);
   const infTx=inf.map(function(x){ return (x.pr?x.pr+': ':'')+x.sp; });
   return '<div class="pc" onclick="openOrderPics(\''+o.id+'\')" title="Bấm để xem lớn / thêm hình">'
-    +(L.length ? '<div class="pc-r">'+L.map(function(p){ return picThumb(p); }).join('')+(more>0?'<b class="pc-m">+'+more+'</b>':(canWork()&&L.length<3?'<b class="pc-m add">＋</b>':''))+'</div>'
+    +(L.length ? '<div class="pc-r'+(L.length>2?' m':'')+'">'+L.map(function(p){ return picThumb(p); }).join('')+(more>0?'<b class="pc-m">+'+more+'</b>':(canWork()&&L.length<3?'<b class="pc-m add">＋</b>':''))+'</div>'
                : (canWork()?'<span class="pc-none">＋ Thêm hình</span>':'<span class="muted">—</span>'))
     +(inf.length?'<div class="pc-inf" title="'+esc(infTx.slice(0,12).join('\n'))+'">'+infTx.slice(0,2).map(function(x){ return '<div>'+esc(x)+'</div>'; }).join('')+'</div>':'')
     +'</div>';
@@ -15264,7 +15299,7 @@ async function picAdd(orderId, file, opt){
     if(k==='cat' && opt.fam) p.fam=String(opt.fam).trim().slice(0,40);
     o.photos=(o.photos||[]).concat([p]);
     logOrderChange(o, ['🖼 Thêm hình '+PIC_BY[k].full.toLowerCase()+(cap?': '+cap:'')], 'Hình');
-    o.updatedAt=at; _picFam=null; save(); n++;
+    o.updatedAt=at; _picFam=_picLine=null; save(); n++;
     if(!up) outToast('🖼 Hình đang nằm trên <b>máy này</b>, chưa lên được kho chung. App tự đẩy lại khi mở lại có mạng.');
   }
   return n;
@@ -15273,7 +15308,7 @@ function _picEdit(pid, fn, what){
   const o=picOrder(PV.id); if(!o || !canWork()) return;
   const p=(o.photos||[]).find(function(x){ return x && x.id===pid; }); if(!p) return;
   const w=fn(o, p); if(w===false) return;
-  logOrderChange(o, [w||what], 'Hình'); o.updatedAt=new Date().toISOString(); _picFam=null; save(); picRender();
+  logOrderChange(o, [w||what], 'Hình'); o.updatedAt=new Date().toISOString(); _picFam=_picLine=null; save(); picRender();
 }
 function picSetKind(pid, k){ if(!PIC_BY[k]) return; _picEdit(pid, function(o,p){ if(p.k===k) return false; const a=PIC_BY[p.k].full; p.k=k; PV.sel=pid; return '🖼 Đổi loại hình: '+a+' → '+PIC_BY[k].full; }); }
 function picSetCap(pid, v){ _picEdit(pid, function(o,p){ v=String(v||'').trim().slice(0,160); if((p.cap||'')===v) return false; p.cap=v; return '🖼 Chú thích hình: '+(v||'(bỏ)'); }); }
@@ -15307,7 +15342,7 @@ function picAddKind(k){ PV.add=k; picRenderAdd(); }
 function _picFig(p){
   const K=PIC_BY[p.k];
   return '<figure class="pv-f'+(PV.zoom?' zoom':'')+'" style="--pc:'+K.c+'">'+'<div class="pv-i" onclick="PV.zoom=!PV.zoom;picRender()" title="Bấm để phóng to / thu nhỏ">'+picImg(p, true)+'</div>'
-    +'<figcaption><b>'+esc(K.full)+'</b>'+(p.cap?' — '+esc(p.cap):'')+'<div class="muted">'+(p.auto?'hình chung của dòng hàng, app tự lấy':esc(mPicWhen(p)))+'</div></figcaption></figure>';
+    +'<figcaption><b>'+esc(p.demo?'Hình minh họa':p.same?'Ảnh xưởng':K.full)+'</b>'+(p.cap?' — '+esc(p.demo?p.cap.replace(/^Minh họa: /,''):p.cap):'')+'<div class="muted">'+(p.auto?'hình chung của dòng hàng, app tự lấy':esc(mPicWhen(p)))+'</div></figcaption></figure>';
 }
 function picRender(){
   const o=picOrder(PV.id), box=document.getElementById('pv_main'); if(!o||!box) return;

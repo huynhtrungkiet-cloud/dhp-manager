@@ -155,6 +155,11 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
   .pv-file input{position:absolute;width:1px;height:1px;opacity:0}
   .pv-file.busy{opacity:.6;pointer-events:none}
   .pv-add .small{margin-top:7px}
+  /* 🧾 lỗi trong ngày theo người (26-12-2026) */
+  .err-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start}
+  .err-l{font-size:12px;line-height:1.45;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line)}
+  .err-l .muted{font-size:11.5px}
+  .err-l.off{opacity:.55}
   .footer-note{margin-top:40px;padding:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.6;}
   .actions a{cursor:pointer;color:var(--brand);font-weight:700;font-size:12px;margin-right:10px;}
   .legend{display:flex;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--ink);margin-bottom:6px;}
@@ -682,7 +687,6 @@ function mJobsHtml(){
   h+='<div id="mPushNag" class="m-card" style="display:none;border-left-color:#C8102E;margin-top:8px"><b>🔔 Bật thông báo</b> để 6h30 sáng nhận việc của bạn + hàng giao.<div class="m-row"><button class="m-btn go sm" onclick="mGo(\'me\')">Bật ngay</button><button class="m-btn gh sm" onclick="mLs(\'dhp_push_nag\',todayStr());mPushPaint()">Để sau</button></div></div>';
   setTimeout(mPushPaint, 0);
   try{ h+=mOweHtml(me); }catch(e){ console.error('mOwe', e); }   // 23-12-2026: việc chưa báo cáo
-  if(canEdit()) h+=grBannerHtml(true);   // 26-12-2026: lỗ H9 chưa báo nhóm
   h+='<div class="m-sub" style="margin:6px 4px 0">'+esc(mDayName(ds))+(dayCapHours(ds)?' · giờ xưởng '+dayCapHours(ds)+'h':' · nghỉ')+'</div>';
   if(!me && !mLs('dhp_actor_name')) h+='<div class="m-card" style="border-left-color:#2563eb;margin-top:10px"><b>👤 Bạn là ai?</b><div class="m-sub">Chọn tên để việc của bạn hiện lên đầu và báo cáo ghi đúng người.</div><div class="m-row">'
     +mPeople().map(function(s){ return '<button class="m-btn gh sm" onclick="mSetMe(\''+s.id+'\')">'+esc(s.name)+'</button>'; }).join('')+'</div></div>';
@@ -1292,7 +1296,7 @@ window.addEventListener('DOMContentLoaded', function(){
   <div class="tab" data-tab="kpi" onclick="goTab('kpi')">📊 <span data-i18n="tab_kpi">KPI &amp; Báo cáo</span></div>
   <div class="tab" data-tab="outsource" onclick="goTab('outsource')">🔁 <span data-i18n="tab_outsource">Outsource</span></div>
   <div class="tab" data-tab="kho" onclick="goTab('kho')">📦 <span data-i18n="tab_kho">Kho &amp; Vật tư</span></div>
-  <div class="tab" data-tab="ncr" onclick="goTab('ncr')">⚠ <span data-i18n="tab_ncr">Ghi nhận NCR</span></div>
+  <div class="tab" data-tab="ncr" onclick="goTab('ncr')">⚠ <span data-i18n="tab_ncr">Lỗi &amp; NCR</span></div>
   <div class="tab" data-tab="guide" onclick="goTab('guide')">📋 Quy trình &amp; Hướng dẫn</div>
   <div class="tab" data-tab="stats" onclick="goTab('stats')">📈 Thống kê</div>
   <div class="tab" data-tab="data" onclick="goTab('data')">⚙ <span data-i18n="tab_data">Dữ liệu &amp; Đồng bộ</span></div>
@@ -2693,7 +2697,7 @@ const I18N = {
   tab_kpi:     {vi:'KPI & Báo cáo', en:'KPI & Reports'},
   tab_outsource:{vi:'Outsource', en:'Outsource'},
   tab_kho:     {vi:'Kho & Vật tư', en:'Stock & Tools'},
-  tab_ncr:     {vi:'Ghi nhận NCR', en:'NCR Records'},
+  tab_ncr:     {vi:'Lỗi & NCR', en:'Issues & NCR'},
   tab_data:    {vi:'Dữ liệu & Đồng bộ', en:'Data & Sync'},
   /* ---- Bảng đơn hàng ---- */
   th_code:     {vi:'Mã đơn · BG / PO', en:'Order · Quote / PO'},   // 26-12-2026 (Kiet): gộp cột Mã báo giá / PO vào đây
@@ -3440,8 +3444,6 @@ function renderGrid(){
 
     ${workloadChartHtml(internalStaff.filter(s=>!isAiStaff(s)))}
 
-    ${finishPanelHtml()}
-
     <h2 class="sec" style="margin-top:30px"><span class="bar"></span>📦 ${t('tab_orders')}</h2>
     ${ordersSectionHtml()}
   `;
@@ -3888,6 +3890,7 @@ function ordersSectionHtml(){
       ${canEdit()?`<button class="ghost sm" onclick="openBulkItems()" style="border-color:#4338ca;color:#4338ca;font-weight:700" title="Dựng chi tiết con + công đoạn cho hàng loạt đơn cũ, đọc từ danh sách trong Tên hàng">⚙ Dựng hàng loạt</button>`:''}
       ${canEdit()?`<button class="ghost sm" onclick="paOpen()" style="border-color:#b45309;color:#b45309;font-weight:700" title="Rải người + ngày cho các công đoạn đang thiếu — thợ phải có đủ hai thứ này mới thấy việc">⚡ Gán người &amp; ngày${(function(){try{const n=(DATA.orders||[]).filter(o=>o&&o.status!=='delivered'&&((o.stages||[]).concat(...(o.items||[]).map(i=>i.stages||[]))).some(st=>st&&st.status!=='done'&&st.status!=='doing'&&!st.doneDate&&(!st.assignee||!st.startDate))).length;return n?` <span style="background:#b45309;color:#fff;border-radius:99px;padding:0 5px;font-size:10px">${n}</span>`:'';}catch(e){return '';}})()}</button>`:''}
       <button class="ghost sm" onclick="openCocPicker()" style="border-color:#4338ca;color:#4338ca;font-weight:700" title="Chọn đơn → xuất giấy chứng nhận xuất xưởng / phiếu đo (Word)">📜 Chứng nhận / Phiếu đo</button>
+      <button class="ghost sm" onclick="openJobPrint()" style="border-color:#0EA5E9;color:#0369a1;font-weight:700" title="In phiếu giao việc cho xưởng, phiếu gia công cho thợ, tin Zalo giao việc">🖨 Phiếu giao việc</button>
       <button class="ghost sm" onclick="printStatusReport()" style="border-color:#173E7C;color:#173E7C;font-weight:700" title="In / lưu PDF danh sách đơn CHƯA GIAO gom theo trạng thái (mới nhận, đã phân công, đang gia công, chờ QC, chờ giao…) — theo bộ lọc đang chọn">🖨 Báo cáo theo trạng thái</button>
       <button class="ghost sm" onclick="printActualReport()" style="border-color:#0F766E;color:#0F766E;font-weight:700" title="Giờ THỰC TẾ từng công đoạn (giờ tin Zalo BĐ → xong, ai làm) so với giờ kế hoạch + bảng giờ/sp trung bình theo loại công đoạn & nhóm hàng — dùng để ước tính đơn mới">⏱ Giờ thực tế</button>
       <button class="ghost sm" onclick="printPriorityReport()" style="border-color:#C8102E;color:#C8102E;font-weight:700" title="In / lưu PDF đơn CHƯA GIAO theo THỨ TỰ ƯU TIÊN (ô Thứ tự / Nhóm / Việc cần làm trong đơn), có giờ xuất để cập nhật nhiều lần trong ngày">🖨 Báo cáo theo ưu tiên</button>
@@ -4008,7 +4011,7 @@ function ordersTable(){
         const mark={auto:'~',stale:'⟳',manual:' (tay)',est:'?'}[efi.kind]||'';
         const past = ef < todayStr();   // ngày dự kiến đã trôi qua mà đơn chưa giao
         const _ai=aiFinishDate(o);
-        return `<span style="${(late||past)?'color:var(--st-late);font-weight:700':'font-weight:600'}" title="${esc(src)}${late?' — TRỄ so với hạn KH':''}${past?' — ngày này ĐÃ QUA':''}">${fmtDate(ef)}${mark}${past?' ⏰':(late?' ⚠':'')}</span>`+(_ai?`<div style="font-size:10px;${ref&&_ai>ref?'color:var(--st-late);font-weight:700':'color:#6d28d9'}" title="AI ước tính theo sức chứa xưởng (mục Dự báo 1 tuần tới)">🤖 ${fmtDate(_ai)}</div>`:'');
+        return `<span style="${(late||past)?'color:var(--st-late);font-weight:700':'font-weight:600'}" title="${esc(src)}${late?' — TRỄ so với hạn KH':''}${past?' — ngày này ĐÃ QUA':''}">${fmtDate(ef)}${mark}${past?' ⏰':(late?' ⚠':'')}</span>`+(_ai?`<div style="font-size:10px;${ref&&_ai>ref?'color:var(--st-late);font-weight:700':'color:#6d28d9'}" title="AI ước tính theo sức chứa xưởng ">🤖 ${fmtDate(_ai)}</div>`:'');
       })()}</td>
       <td>
         <select style="font-size:11px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:${statusByKey(o.status).color};color:#fff;font-weight:700;cursor:pointer"
@@ -6344,15 +6347,18 @@ function progressCellHtml(o){
      – Gia công ngoài quá ngày hẹn nhận về → người điều phối gửi/nhận (Tuấn Kiệt) nợ "nhận về a/N" hoặc ngày hẹn mới.
      – Không nợ khi: công đoạn ghi "⏸ chờ …" (s.waitFor) · đơn tạm dừng/đã giao · công đoạn trước của CÙNG người chưa xong ·
        còn công đoạn gia công ngoài phía trước · J/K/N (lắp, QC, giao) và gia công ngoài khi công đoạn trước chưa xong.
-   • NHẮC (oweRemindTick): máy có quyền ĐIỀU PHỐI trở lên đang mở app, trong giờ làm việc → mỗi 30′ ghi 1 lần nhắc
-     (🔔 n/3) vào nhật ký đơn. Nhắc đủ 3 lần vẫn chưa báo → ghi PHẠT vào đơn (o.penalties): 10% giá trị đơn hàng.
+   • NHẮC (oweRemindTick): 26-12-2026 đổi từ mỗi 30′ sang 1 LẦN MỖI CUỐI NGÀY làm việc (🔔 n/3), ghi vào nhật ký đơn.
+     Nhắc đủ 3 lần vẫn chưa báo → ghi PHẠT vào đơn (o.penalties): 10% giá trị đơn hàng.
+   • HIỆN Ở ĐÂU (Kiet 26-12-2026 "gom vào bỏ vào phần lỗi hay NCR, ko cần hiển thị nữa … tổng kết cuối ngày nhắc nhở từng
+     người luôn"): chỉ ở tab "Lỗi & NCR" (errDayHtml), xếp theo người. Bảng đơn + đầu trang không hiện nữa.
      Quản lý bấm "bỏ" + lý do để miễn. Báo cáo của thợ = tin Zalo/điện thoại app đọc được (s.reports) hoặc giờ BĐ/xong.
    • KIỂM LỘ TRÌNH (rckList — Kiet 23/12 + STD DHP-00-BAL-0002 R04): hàng CK368/DHP tự làm từ phôi phải nhuộm; hàng hãng
      chỉ tiện lỗ, cắt then, khoan taro thì không nhuộm; khách yêu cầu cân bằng (mục 6.1) phải có V; trục cardan nhóm G cân
      khi n > 300 v/ph; chỉ cân khi đã xong lỗ, then, lỗ bulông (mục 2.5 đk 1); lệnh cân ghi cấp G + tốc độ (mục 2.5 đk 3).
      Cảnh báo nào đúng ý (vd Kiet cho nhuộm hàng hãng) → bấm "✓ đúng rồi" để tắt cho đơn đó. */
-const OWE_REMIND_MIN = 30;     // nhắc mỗi 30′ giờ làm việc
-const OWE_MAX_REMIND = 3;      // nhắc 3 lần vẫn chưa báo → ghi phạt
+const OWE_REMIND_MIN = 30;     // đang làm quá giờ kế hoạch + 30′ mà chưa báo → tính là chưa báo
+const OWE_MAX_REMIND = 3;      // nhắc 3 lần (mỗi cuối ngày 1 lần) vẫn chưa báo → ghi phạt
+const OWE_EOD_FROM = '2026-12-26';   // bắt đầu đếm kiểu cuối ngày
 const OWE_PENALTY_PCT = 10;    // % giá trị đơn hàng (luật công ty: làm thiếu thông tin đơn hàng)
 let _oweCache = null;
 function oweNow(){ const d=new Date(); return ymdLocal(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
@@ -6369,7 +6375,6 @@ function oweSegs(ds){
   return segs;
 }
 function oweDayEnd(ds){ const g=oweSegs(ds); return g.length ? ds+'T'+oweHm(g[g.length-1][1]) : null; }
-function oweInShop(iso){ const p=actSplit(iso); if(!p || !p.t) return false; const m=actMin(p.t); return oweSegs(p.d).some(function(g){ return m>=g[0] && m<g[1]; }); }
 function oweAddWorkMin(iso, min){
   const p=actSplit(iso); if(!p) return null;
   let d=p.d, t=p.t ? actMin(p.t) : 0, left=Math.max(0, min), guard=0;
@@ -6484,39 +6489,53 @@ function oweScan(now){
 }
 function oweAll(){ const now=oweNow(); if(_oweCache && _oweCache.now===now) return _oweCache.list; const list=oweScan(now); _oweCache={now:now, list:list}; return list; }
 function oweOfOrder(o){ return oweAll().filter(function(d){ return d.o && o && d.o.id===o.id; }); }
-function oweRemindOf(d){ const r=d.s.owe; return (r && r.key===d.key) ? r : null; }
+// số lần đã nhắc (mỗi cuối ngày làm việc tính 1 lần); có tin báo sau lần nhắc cuối → đếm lại từ đầu
+function oweRemindOf(d){ const r=d.s.owe; return (r && r.v===2 && !oweReportTimes(d.s).some(function(x){ return x.slice(0,10)>r.last; })) ? r : null; }
+// cùng 1 lần nợ mà 2 máy cùng ghi (26-12-2026: #304, #308, #311 bị ghi đôi) → chỉ tính 1; bỏ 1 là bỏ cả đôi
+function penKey(p){ return (p.stageId||p.stageCode||'')+'|'+(p.key||p.id); }
+function penUniq(o){
+  const by={}, L=[];
+  ((o&&o.penalties)||[]).forEach(function(p){ if(!p) return; const k=penKey(p), x=by[k]; if(!x){ L.push(by[k]=p); return; } if(p.waived && !x.waived){ L[L.indexOf(x)]=p; by[k]=p; } });
+  return L;
+}
 function owePenaltyRec(o, s, d, now){
   const val=parseFloat(o.orderValue)||0;
-  return {id:localId('PH'), at:now, staffId:d.who, orderCode:o.code, stageId:s.id||'', stageCode:s.code||'', key:d.key, pct:OWE_PENALTY_PCT,
+  return {id:'PH-'+d.key, at:now, staffId:d.who, orderCode:o.code, stageId:s.id||'', stageCode:s.code||'', key:d.key, pct:OWE_PENALTY_PCT,
     value:val||null, amount:val ? Math.round(val*OWE_PENALTY_PCT/100) : null,
-    reason:'Không báo cáo '+oweStageTxt(s, 40)+' sau '+OWE_MAX_REMIND+' lần nhắc (nợ từ '+actFmtDT(d.since)+'; '+d.why+') — luật công ty: làm thiếu thông tin đơn hàng phạt '+OWE_PENALTY_PCT+'% giá trị đơn hàng',
+    reason:'Không báo cáo '+oweStageTxt(s, 40)+' sau '+OWE_MAX_REMIND+' lần nhắc cuối ngày (nợ từ '+actFmtDT(d.since)+'; '+d.why+') — luật công ty: làm thiếu thông tin đơn hàng phạt '+OWE_PENALTY_PCT+'% giá trị đơn hàng',
     waived:null};
 }
-// Chạy định kỳ trên máy có quyền điều phối: ghi lần nhắc + ghi phạt
+// Ngày làm việc gần nhất đã hết giờ
+function oweLastEnd(now){ let D=now.slice(0,10); for(let i=0;i<15;i++){ const e=oweDayEnd(D); if(e && e<=now) return {d:D, e:e}; D=ziAddDays(D, -1); } return null; }
+// Chạy định kỳ trên máy có quyền điều phối: HẾT GIỜ mỗi ngày làm việc → ghi 1 lần nhắc cho việc chưa báo; quá 3 lần → ghi phạt.
+// 26-12-2026 (Kiet: "tổng kết cuối ngày nhắc nhở từng người luôn"): thay kiểu nhắc mỗi 30′. Máy tắt lúc hết giờ → lần mở sau ghi bù.
+// Mã phạt, giờ ghi, tên người ghi đều cố định theo ngày → 2 máy cùng chạy vẫn ra 1 bản ghi.
 function oweRemindTick(){
   try{
     if(typeof canEdit!=='function' || !canEdit()) return 0;
     if(typeof supaConfigured==='function' && supaConfigured() && typeof _syncReady!=='undefined' && !_syncReady) return 0;   // chưa tải xong kho chung → không ghi
-    const now=oweNow(); if(!oweInShop(now)) return 0;   // chỉ nhắc trong giờ làm việc
+    const now=oweNow(), E=oweLastEnd(now); if(!E || E.d<OWE_EOD_FROM) return 0;
     _oweCache=null;
-    const list=oweScan(now); let ch=0; const logs={};
+    const list=oweScan(now).filter(function(d){ return d.since<=E.e; }); let ch=0; const logs={};
     list.forEach(function(d){
-      const s=d.s, o=d.o;
-      let r=oweRemindOf(d); if(!r) r={key:d.key, n:0, last:'', since:d.since};
-      const gap=r.last ? (actWorkHours(r.last, now)||0)*60 : 1e9;
-      if(gap < OWE_REMIND_MIN-0.5) return;
+      const s=d.s, o=d.o, r0=oweRemindOf(d); if(r0 && r0.last>=E.d) return;
+      const r=r0 ? Object.assign({}, r0) : {v:2, n:0, last:'', since:d.since};
       const L=(logs[o.id]=logs[o.id]||{o:o, L:[]}).L;
+      r.last=E.d; r.key=d.key;
       if(r.n < OWE_MAX_REMIND){
-        r.n++; r.last=now; s.owe=r; ch++;
-        L.push('🔔 Nhắc báo cáo lần '+r.n+'/'+OWE_MAX_REMIND+': '+staffName(d.who)+' chưa báo '+oweStageTxt(s, 30)+' — nhắn: ✍ '+d.line);
+        r.n++; s.owe=r; ch++;
+        L.push('🔔 Cuối ngày '+fmtDate(E.d)+', lần '+r.n+'/'+OWE_MAX_REMIND+': '+staffName(d.who)+' chưa báo '+oweStageTxt(s, 30)+' — nhắn: ✍ '+d.line);
       } else if(!r.pen){
-        r.pen=now; s.owe=r; ch++;
-        o.penalties=(o.penalties||[]).concat([owePenaltyRec(o, s, d, now)]);
-        L.push('⚖ Ghi phạt '+staffName(d.who)+' '+OWE_PENALTY_PCT+'% giá trị đơn — '+(s.code||'')+' không báo cáo sau '+OWE_MAX_REMIND+' lần nhắc (luật công ty: làm thiếu thông tin đơn hàng)');
+        r.pen=E.e; s.owe=r; ch++;
+        const p=owePenaltyRec(o, s, d, E.e);
+        if(!(o.penalties||[]).some(function(x){ return x && penKey(x)===penKey(p); })) o.penalties=(o.penalties||[]).concat([p]);
+        L.push('⚖ Ghi phạt '+staffName(d.who)+' '+OWE_PENALTY_PCT+'% giá trị đơn — '+(s.code||'')+' không báo cáo sau '+OWE_MAX_REMIND+' lần nhắc cuối ngày (luật công ty: làm thiếu thông tin đơn hàng)');
       }
     });
     if(ch){
-      Object.keys(logs).forEach(function(id){ const x=logs[id]; if(!x.L.length) return; logOrderChange(x.o, x.L, '🔔 Nhắc báo cáo'); x.o.updatedAt=new Date().toISOString(); });
+      const at=new Date(E.e+':00').toISOString();
+      Object.keys(logs).forEach(function(id){ const x=logs[id]; if(!x.L.length) return;
+        x.o.changeLog=(x.o.changeLog||[]).concat([{at:at, by:'App', ai:false, via:'🔔 Tổng kết cuối ngày', what:x.L.slice(0,25)}]).slice(-60); x.o.updatedAt=new Date().toISOString(); });
       save();
     }
     return ch;
@@ -6528,7 +6547,8 @@ function oweWaive(orderId, pid){
   const p=(o.penalties||[]).find(function(x){ return x && x.id===pid; }); if(!p) return;
   const why=prompt('Bỏ phạt '+staffName(p.staffId)+' — #'+o.code+' '+(p.stageCode||'')+'\nLý do (vd: đã báo trên Zalo, AI chưa đọc):', '');
   if(why==null) return;
-  p.waived={by:currentActor(), at:oweNow(), reason:String(why).trim()};
+  const w={by:currentActor(), at:oweNow(), reason:String(why).trim()};
+  (o.penalties||[]).forEach(function(x){ if(x && !x.waived && penKey(x)===penKey(p)) x.waived=w; });
   logOrderChange(o, ['⚖ Bỏ phạt '+staffName(p.staffId)+' ('+(p.stageCode||'')+')'+(why ? ': '+String(why).trim() : '')], 'Quản lý');
   o.updatedAt=new Date().toISOString(); save();
 }
@@ -6630,7 +6650,7 @@ function oslInfo(o){
     oweOfOrder(o).forEach(function(d){ const r=oweRemindOf(d); I.owes.push({d:d, n:r ? r.n : 0, pen:!!(r && r.pen)}); });
     I.rck=rckList(o);
   }
-  I.pens=(o.penalties||[]).filter(function(p){ return p && !p.waived; });
+  I.pens=penUniq(o).filter(function(p){ return !p.waived; });
   return I;
 }
 function oslCellHtml(o, deadlineHtml){
@@ -6641,15 +6661,6 @@ function oslCellHtml(o, deadlineHtml){
     if(I.done) h+=ln('✓', 'Xong: '+I.done, '#15803d');
     if(I.next) h+=ln('➡', 'Tiếp: '+I.next);
     I.waits.forEach(function(w){ h+=ln('⏸', w, '#64748b'); });
-    I.owes.forEach(function(x){
-      const d=x.d;
-      h+='<div style="font-size:10.5px;line-height:1.35;margin-top:3px;padding:2px 5px;border-radius:5px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c" title="'+esc(d.why)+'">✍ <b>'+esc(oweShortName(d.who))+'</b> chưa báo: <span style="font-weight:700;color:#7f1d1d">'+esc(d.line)+'</span>'
-        +'<br><span style="color:#991b1b">từ '+esc(actFmtDT(d.since))+(x.n ? ' · 🔔 nhắc '+x.n+'/'+OWE_MAX_REMIND : ' · chưa nhắc')+(x.pen ? ' · ⚖ đã ghi phạt' : '')+'</span></div>';
-    });
-    I.pens.forEach(function(p){
-      h+='<div style="font-size:10.5px;line-height:1.35;margin-top:3px;padding:2px 5px;border-radius:5px;background:#450a0a;color:#fff" title="'+esc(p.reason||'')+'">⚖ Phạt <b>'+esc(staffName(p.staffId))+'</b> '+(p.pct||OWE_PENALTY_PCT)+'% giá trị đơn'+(p.amount ? ' = '+oweMoney(p.amount) : (o.orderValue ? ' = '+oweMoney((parseFloat(o.orderValue)||0)*(p.pct||OWE_PENALTY_PCT)/100) : ' (chưa nhập giá trị đơn)'))+' — '+esc(p.stageCode||'')+' không báo sau '+OWE_MAX_REMIND+' lần nhắc · '+esc(actFmtDT(p.at))
-        +(canAdmin() ? ' <a onclick="event.stopPropagation();oweWaive(\''+o.id+'\',\''+p.id+'\')" style="cursor:pointer;color:#fde68a;font-weight:800">bỏ</a>' : '')+'</div>';
-    });
     I.rck.forEach(function(x){
       h+='<div style="font-size:10.5px;line-height:1.35;margin-top:2px;color:#b45309">⚠ '+esc(x.msg)+(canEdit() ? ' <a onclick="event.stopPropagation();rckAck(\''+o.id+'\',\''+x.k+'\')" style="cursor:pointer;color:#0f766e;font-weight:700;white-space:nowrap" title="Đúng ý — tắt cảnh báo này cho đơn này">✓ đúng rồi</a>' : '')+'</div>';
     });
@@ -6667,23 +6678,68 @@ function oslPlain(o){
       +(I.rck.length ? ' lo trinh canh bao '+I.rck.map(function(x){ return x.msg; }).join(' ') : '');
   }catch(e){ return ''; }
 }
-// Thanh đỏ đầu trang: ai đang nợ báo cáo + phạt hôm nay
-function oweBannerSafe(){ try{ return oweBannerHtml(); }catch(e){ console.error('oweBanner', e); return ''; } }
-function oweBannerHtml(){
-  const L=oweAll(), td=todayStr(), pens=[];
-  (DATA.orders||[]).forEach(function(o){ (o && o.penalties||[]).forEach(function(p){ if(p && !p.waived && String(p.at||'').slice(0,10)===td) pens.push({o:o, p:p}); }); });
-  if(!L.length && !pens.length) return '';
-  const by={}; L.forEach(function(d){ (by[d.who]=by[d.who]||[]).push(d); });
-  const people=Object.keys(by).map(function(w){
-    return '<span style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #fecaca;border-radius:99px;padding:2px 9px;font-size:11px"><b>'+esc(oweShortName(w))+'</b>'
-      +by[w].map(function(d){ const r=oweRemindOf(d); return '<a onclick="openOrderView(\''+d.o.id+'\')" style="cursor:pointer;color:#b91c1c;font-weight:700" title="'+esc(d.why+' — nhắn: '+d.line)+'">#'+esc(d.o.code)+' '+esc(d.s.code||'')+(r && r.n ? ' 🔔'+r.n+'/'+OWE_MAX_REMIND : '')+(r && r.pen ? ' ⚖' : '')+'</a>'; }).join(' · ')+'</span>';
-  }).join('');
-  return '<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#fff1f2;border-bottom:1px solid #fecdd3;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-    +'<b style="color:#b91c1c;font-size:12.5px">✍ '+(L.length ? L.length+' việc chưa báo cáo' : 'Phạt hôm nay')+'</b>'
-    +'<span class="muted small">(nhắc mỗi '+OWE_REMIND_MIN+'′, quá '+OWE_MAX_REMIND+' lần ghi phạt '+OWE_PENALTY_PCT+'% giá trị đơn)</span>'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;flex:1">'+people+'</div>'
-    +(pens.length ? '<span style="font-size:11px;font-weight:800;color:#fff;background:#450a0a;border-radius:99px;padding:2px 9px">⚖ '+pens.length+' phạt hôm nay: '+pens.map(function(x){ return esc(oweShortName(x.p.staffId))+' #'+esc(x.o.code)+' '+esc(x.p.stageCode||''); }).join(', ')+'</span>' : '')
-    +'</div>';
+/* ===== 26-12-2026 (Kiet): LỖI TRONG NGÀY THEO TỪNG NGƯỜI — nằm trong tab "Lỗi & NCR", thay các băng đầu trang =====
+   Mỗi người 1 thẻ: ✍ việc chưa báo · ⚖ phạt trong ngày · 📏 lỗ đo vượt H8 (H9 trở lên). Có tin soạn sẵn để nhắc riêng từng người
+   lúc cuối ngày (không nhắn nhóm BAO CAO nữa). errDayText(ngày, mã người) = tin của 1 người; bỏ trống mã người = cả xưởng. */
+var ERR_DAY='';
+function errDayData(ds){
+  const td=todayStr(); ds=ds||td; const by={};
+  const of=function(w){ w=w||'?'; return by[w]=by[w]||{id:w, name:w==='?'?'Chưa rõ người':staffName(w), owes:[], pens:[], h9:[]}; };
+  if(ds===td){ oweAll().forEach(function(d){ of(d.who).owes.push(d); }); grPending().forEach(function(x){ of(x.s ? (x.s.actBy||x.s.assignee) : '').h9.push(x); }); }
+  (DATA.orders||[]).forEach(function(o){ penUniq(o).forEach(function(p){ if(String(p.at||'').slice(0,10)===ds) of(p.staffId).pens.push({o:o, p:p}); }); });
+  return Object.keys(by).map(function(k){ return by[k]; }).sort(function(a,b){ return (b.owes.length+b.pens.length+b.h9.length)-(a.owes.length+a.pens.length+a.h9.length); });
+}
+function errDayText(ds, who){
+  ds=ds||todayStr();
+  return errDayData(ds).filter(function(x){ return !who || x.id===who; }).map(function(x){
+    const L=['📋 Tổng kết '+fmtDate(ds)+' — '+x.name], pens=x.pens.filter(function(y){ return !y.p.waived; });
+    if(x.owes.length){ L.push('✍ Chưa báo '+x.owes.length+' việc, nhắn lại đúng dòng này (thay _ bằng số):'); x.owes.forEach(function(d){ L.push(d.line); }); }
+    if(x.h9.length){ L.push('📏 Lỗ đo vượt H8, xem lại:'); x.h9.forEach(function(y){ L.push('#'+y.o.code+(y.s ? ' '+(y.s.code||'') : ' QC cuối')+': '+grLineOf(y.e)); }); }
+    if(pens.length) L.push('⚖ Ghi phạt '+pens.length+' lần do không báo cáo: '+pens.map(function(y){ return '#'+y.o.code+' '+(y.p.stageCode||''); }).join(', '));
+    return L.length>1 ? L.join('\n') : '';
+  }).filter(Boolean).join('\n\n');
+}
+function errDayCopy(ds, who){
+  const T=errDayText(ds, who); if(!T){ outToast('Không có gì cần nhắc.'); return; }
+  const ok=function(){ outToast('✓ Đã copy tin nhắc'+(who ? ' '+esc(staffName(who)) : ' cả xưởng')+'. Dán vào Zalo của người đó.'); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(T).then(ok, function(){ prompt('Copy tin này:', T); }); else prompt('Copy tin này:', T);
+}
+function errDayGo(ds){ ERR_DAY=(!ds || ds>=todayStr()) ? '' : ds; renderNcr(); }
+function errDayHtml(){
+  try{
+    const td=todayStr(), ds=ERR_DAY||td, L=errDayData(ds), mo=ds.slice(0,7), adm=canAdmin();
+    const lk=function(o, tx){ return '<a onclick="openOrderView(\''+o.id+'\')" style="cursor:pointer;font-weight:700;color:var(--brand)">#'+esc(o.code)+' '+esc(tx||'')+'</a>'; };
+    const sum={}; (DATA.orders||[]).forEach(function(o){ penUniq(o).forEach(function(p){ if(String(p.at||'').slice(0,7)!==mo) return; const x=sum[p.staffId]=sum[p.staffId]||{n:0, w:0}; if(p.waived) x.w++; else x.n++; }); });
+    const sumTx=Object.keys(sum).filter(function(w){ return sum[w].n; }).sort(function(a,b){ return sum[b].n-sum[a].n; }).map(function(w){ return esc(oweShortName(w))+' <b>'+sum[w].n+'</b>'+(sum[w].w ? ' <span class="muted">(đã bỏ '+sum[w].w+')</span>' : ''); }).join(' · ');
+    const card=function(x){
+      const nP=x.pens.filter(function(y){ return !y.p.waived; }).length;
+      return '<div class="card" style="margin:0;padding:12px 14px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:14px">'+esc(x.name)+'</b><span class="small muted">'
+        +[x.owes.length ? x.owes.length+' chưa báo' : '', nP ? nP+' phạt' : '', x.h9.length ? x.h9.length+' lỗ vượt H8' : ''].filter(Boolean).join(' · ')+'</span>'
+        +(errDayText(ds, x.id) && x.id!=='?' ? '<button class="ghost sm" style="margin-left:auto" onclick="errDayCopy(\''+ds+'\',\''+x.id+'\')">📋 Copy tin nhắc</button>' : '')+'</div>'
+        +x.owes.map(function(d){ const r=oweRemindOf(d); return '<div class="err-l">✍ '+lk(d.o, d.s.code)+' chưa báo từ '+esc(actFmtDT(d.since))+(r && r.n ? ' · đã nhắc '+r.n+'/'+OWE_MAX_REMIND : '')+'<div class="muted">'+esc(d.line)+'</div></div>'; }).join('')
+        +x.h9.map(function(y){ return '<div class="err-l">📏 '+lk(y.o, y.s ? y.s.code : 'QC')+' '+esc(grLineOf(y.e))+'</div>'; }).join('')
+        +x.pens.map(function(y){ const p=y.p, amt=p.amount || (y.o.orderValue ? (parseFloat(y.o.orderValue)||0)*(p.pct||OWE_PENALTY_PCT)/100 : 0);
+          return '<div class="err-l'+(p.waived ? ' off' : '')+'" title="'+esc(p.reason||'')+'">⚖ '+lk(y.o, p.stageCode)+' phạt '+(p.pct||OWE_PENALTY_PCT)+'% giá trị đơn'+(amt ? ' = '+oweMoney(amt) : '')
+            +(p.waived ? ' <span class="muted">— đã bỏ'+(p.waived.reason ? ': '+esc(p.waived.reason) : '')+'</span>' : (adm ? ' <a onclick="oweWaive(\''+y.o.id+'\',\''+p.id+'\')" style="cursor:pointer;color:#0f766e;font-weight:800">bỏ</a>' : ''))+'</div>'; }).join('')+'</div>';
+    };
+    const nH9=L.reduce(function(a,x){ return a+x.h9.length; }, 0);
+    return '<h2 class="sec" style="margin-top:0"><span class="bar"></span>🧾 Lỗi trong ngày theo từng người</h2>'
+      +'<div class="toolbar" style="align-items:center"><button class="ghost sm" onclick="errDayGo(\''+ziAddDays(ds,-1)+'\')">‹</button><b>'+(ds===td ? 'Hôm nay ' : '')+esc(fmtDate(ds))+'</b><button class="ghost sm" onclick="errDayGo(\''+ziAddDays(ds,1)+'\')"'+(ds===td ? ' disabled' : '')+'>›</button>'
+      +(errDayText(ds) ? '<button class="ghost sm" onclick="errDayCopy(\''+ds+'\')">📋 Copy cả xưởng</button>' : '')
+      +(nH9 && canEdit() ? '<button class="ghost sm" onclick="grMarkReported()" title="Ẩn các lỗ này khỏi danh sách. Kết quả đo vẫn giữ nguyên">✓ Đã xử lý '+nH9+' lỗ</button>' : '')
+      +(sumTx ? '<span class="small muted" style="margin-left:auto">Phạt tháng '+Number(mo.slice(5))+': '+sumTx+'</span>' : '')+'</div>'
+      +(L.length ? '<div class="err-g">'+L.map(card).join('')+'</div>' : '<div class="card"><div class="empty" style="padding:18px">Không có lỗi nào'+(ds===td ? ' tới giờ này' : '')+'.</div></div>')
+      +'<div class="small muted" style="margin:6px 2px 22px">Hết giờ mỗi ngày app tính 1 lần nhắc cho việc chưa báo; quá '+OWE_MAX_REMIND+' lần thì ghi phạt '+OWE_PENALTY_PCT+'% giá trị đơn.</div>';
+  }catch(e){ console.error('errDayHtml', e); return ''; }
+}
+// số nhỏ trên tab "Lỗi & NCR"
+function errBadge(){
+  const tab=document.querySelector('.tab[data-tab="ncr"]'); if(!tab) return;
+  const old=tab.querySelector('.tabBadge'); if(old) old.remove();
+  let n=0; try{ n=oweAll().length+grPending().length; }catch(e){} if(!n) return;
+  const b=document.createElement('span'); b.className='tabBadge'; b.title=n+' lỗi hôm nay';
+  b.style.cssText='display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;background:var(--st-late);color:#fff;border-radius:99px;font-size:10px;font-weight:800;margin-left:6px;padding:0 4px';
+  b.textContent=n; tab.appendChild(b);
 }
 // Dòng "Cập nhật lúc" đầu trang: lần sửa dữ liệu gần nhất (ai, đơn nào) — không phải giờ mở trang
 function oweLastChange(){
@@ -6696,19 +6752,18 @@ function oweLastChange(){
 }
 // 📱 điện thoại: việc chưa báo của tôi (thợ) / của cả xưởng (quản lý) + dòng tình trạng trên thẻ đơn
 function mOweHtml(me){
-  const L=oweAll().filter(function(d){ return !me || d.who===me; });
+  if(!me) return '';   // 26-12-2026: quản lý xem ở tab Lỗi & NCR, không hiện đầu trang
+  const L=oweAll().filter(function(d){ return d.who===me; });
   if(!L.length) return '';
-  return '<div class="m-card" style="border-left-color:#b91c1c;margin-top:8px;background:#fff1f2"><b style="color:#b91c1c">✍ '+(me ? 'Bạn chưa báo cáo '+L.length+' việc' : L.length+' việc chưa báo cáo')+'</b>'
-    +'<div class="m-sub">Nhắn đúng dòng dưới (thay _ bằng số) lên nhóm BAO CAO, hoặc bấm việc trong app để báo. Nhắc mỗi '+OWE_REMIND_MIN+'′, quá '+OWE_MAX_REMIND+' lần ghi phạt '+OWE_PENALTY_PCT+'% giá trị đơn.</div>'
+  return '<div class="m-card" style="border-left-color:#b91c1c;margin-top:8px;background:#fff1f2"><b style="color:#b91c1c">✍ '+'Bạn chưa báo cáo '+L.length+' việc'+'</b>'
+    +'<div class="m-sub">Bấm việc trong app để báo, hoặc nhắn đúng dòng dưới (thay _ bằng số). Hết giờ mỗi ngày tính 1 lần nhắc, quá '+OWE_MAX_REMIND+' lần ghi phạt '+OWE_PENALTY_PCT+'% giá trị đơn.</div>'
     +L.map(function(d){ const r=oweRemindOf(d); return '<div class="m-sub" style="margin-top:6px;color:#7f1d1d" onclick="openOrderView(\''+d.o.id+'\')">'+(me ? '' : '<b>'+esc(oweShortName(d.who))+'</b> · ')+'<span style="font-weight:700">✍ '+esc(d.line)+'</span>'+(r && r.n ? ' · 🔔'+r.n+'/'+OWE_MAX_REMIND : '')+(r && r.pen ? ' · ⚖' : '')+'</div>'; }).join('')+'</div>';
 }
 function mOrderOslHtml(o){
   try{
     const I=oslInfo(o);
     return '<div class="m-sub" style="color:'+I.color+';font-weight:700">'+I.head+'</div>'+(I.next ? '<div class="m-sub">➡ Tiếp: '+I.next+'</div>' : '')
-      +I.waits.map(function(w){ return '<div class="m-sub">⏸ '+w+'</div>'; }).join('')
-      +I.owes.map(function(x){ return '<div class="m-sub" style="color:#b91c1c">✍ '+esc(oweShortName(x.d.who))+' chưa báo '+esc(x.d.s.code||'')+(x.n ? ' · 🔔'+x.n+'/'+OWE_MAX_REMIND : '')+'</div>'; }).join('')
-      +I.pens.map(function(p){ return '<div class="m-sub" style="color:#7f1d1d;font-weight:800">⚖ Phạt '+esc(staffName(p.staffId))+' '+(p.pct||OWE_PENALTY_PCT)+'% giá trị đơn ('+esc(p.stageCode||'')+')</div>'; }).join('');
+      +I.waits.map(function(w){ return '<div class="m-sub">⏸ '+w+'</div>'; }).join('');
   }catch(e){ return ''; }
 }
 setTimeout(oweRemindTick, 25000);
@@ -7173,7 +7228,7 @@ function addItemMeasTpl(i,si){ const s=editingItems[i]&&editingItems[i].stages[s
    📏 CẤP DUNG SAI LỖ THEO SỐ ĐO THƯỚC CẶP — 26-12-2026 (Kiet): "xưởng chỉ có thước cặp nên nếu vượt H7
    thì là H mấy app tự điều chỉnh ghi vào, H8 cho qua, H9 báo cáo lên nhóm báo cáo".
    • Số đo THẬT giữ nguyên. App chỉ ghi THÊM cấp đạt được (c.gr) và chỉnh Đạt / Không.
-   • Yêu cầu H7: đo ra H8 → Đạt, ghi rõ "H8". H9 trở lên → Không đạt + soạn tin báo nhóm BAO CAO (người đăng, app không tự nhắn).
+   • Yêu cầu H7: đo ra H8 → Đạt, ghi rõ "H8". H9 trở lên → Không đạt + vào tab "Lỗi & NCR" theo người (26-12-2026: không báo nhóm nữa).
    • Nhỏ hơn kích thước danh nghĩa: chỉ nhắc đo lại, không tự đổi kết luận.
    • Phiếu, chứng chỉ, COC in đúng cấp đạt được ("Đạt H8"), không in thành H7.
    Cỡ lỗ lấy từ ô yêu cầu (42H7, 8H7/10H7…); để trống thì lấy theo tên đơn, chọn lỗ gần số đo nhất (lệch ≤ 0.5 mm).
@@ -7234,7 +7289,7 @@ function grLineOf(e){   // "Ø45H7 đo 45.05 = H9, vượt H7 0.025 mm"
 function grNote(e){
   if(!e) return '';
   if(e.st==='ok8') return 'Lỗ '+grLineOf(e)+' → H8 cho qua, app ghi Đạt H8';
-  if(e.st==='rep') return 'Lỗ '+grLineOf(e)+' → ghi CHƯA ĐẠT, cần báo nhóm BAO CAO';
+  if(e.st==='rep') return 'Lỗ '+grLineOf(e)+' → ghi CHƯA ĐẠT, vào tab Lỗi & NCR';
   if(e.st==='under') return 'Lỗ nhỏ hơn danh nghĩa: '+e.list.filter(function(x){ return !x.k; }).map(function(x){ return 'Ø'+x.d+' đo '+x.v; }).join(', ')+' → đo lại';
   return '';
 }
@@ -7273,7 +7328,7 @@ function grStageEdit(i, ci){ const s=editingStages[i], c=s&&s.checks&&s.checks[c
 function grItemEdit(i, si, ci){ const it=editingItems[i], s=it&&it.stages[si], c=s&&s.checks&&s.checks[ci]; if(!c) return; const t=grFormTxt(it.name); grSet(c, t); grPaint('gr_i_'+i+'_'+si+'_'+ci, 'gp_i_'+i+'_'+si+'_'+ci, c, t); try{ updateItemsSummary(); }catch(e){} }
 function grMeasureEdit(i){ const c=editingMeasures[i]; if(!c) return; const t=grFormTxt(''); grSet(c, t); grPaint('gr_m_'+i, 'gp_m_'+i, c, t); }
 
-/* ---- H9 trở lên: danh sách chờ báo nhóm BAO CAO (chỉ số đo ghi từ khi có mục này) ---- */
+/* ---- H9 trở lên: danh sách chờ xử lý, hiện ở tab Lỗi & NCR (chỉ số đo ghi từ khi có mục này) ---- */
 function grReadOf(c){ return String(c.actual1!=null ? c.actual1 : (c.actual||''))+'|'+String(c.actual2||''); }
 function grPending(){
   const L=[];
@@ -7291,28 +7346,13 @@ function grReportText(L){
     return '#'+x.o.code+' '+(x.s ? ((x.s.code||'')+' '+(x.s.name||'')).trim() : 'QC cuối')+(who ? ' ('+staffName(who)+')' : '')+': '+grLineOf(x.e);
   }).join('\n');
 }
-function grCopyReport(){
-  const T=grReportText(); const ok=function(){ alert('✓ Đã copy tin báo.\nDán vào nhóm Zalo "BAO CAO CONG VIEC - CK368", gửi xong bấm "✓ Đã báo nhóm".'); };
-  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(T).then(ok, function(){ prompt('Copy tin này:', T); });
-  else prompt('Copy tin này:', T);
-}
 function grMarkReported(){
   if(!requireEdit()) return;
   const L=grPending(); if(!L.length) return;
-  if(!confirm('Đã đăng lên nhóm BAO CAO '+L.length+' lỗ này rồi?\n\n'+grReportText(L))) return;
-  const by={}; L.forEach(function(x){ x.c.grRep={at:oweNow(), by:currentActor(), v:grReadOf(x.c)}; (by[x.o.id]=by[x.o.id]||{o:x.o, w:[]}).w.push('📏 Đã báo nhóm BAO CAO: lỗ '+grLineOf(x.e)); });
+  if(!confirm('Đã nhắc / xử lý xong '+L.length+' lỗ này?\n\n'+grReportText(L))) return;
+  const by={}; L.forEach(function(x){ x.c.grRep={at:oweNow(), by:currentActor(), v:grReadOf(x.c)}; (by[x.o.id]=by[x.o.id]||{o:x.o, w:[]}).w.push('📏 Đã nhắc / xử lý: lỗ '+grLineOf(x.e)); });
   Object.keys(by).forEach(function(id){ logOrderChange(by[id].o, by[id].w, 'Lỗ vượt dung sai'); by[id].o.updatedAt=new Date().toISOString(); });
   save();
-}
-function grBannerHtml(mobile){
-  try{
-    const L=grPending(); if(!L.length) return '';
-    const rows=L.map(function(x){ return '<a onclick="openOrderView(\''+x.o.id+'\')" style="cursor:pointer;color:#9a3412;font-weight:700">#'+esc(x.o.code)+' '+esc(x.s ? x.s.code||'' : 'QC')+'</a> <span style="color:#7c2d12">'+esc(grLineOf(x.e))+'</span>'; });
-    const act=canEdit() ? '<button class="'+(mobile?'m-btn gh sm':'ghost sm')+'" onclick="grCopyReport()">📋 Copy tin báo nhóm</button> <button class="'+(mobile?'m-btn gh sm':'ghost sm')+'" onclick="grMarkReported()">✓ Đã báo nhóm</button>' : '';
-    const head='<b style="color:#9a3412;font-size:12.5px">📏 '+L.length+' lỗ từ H9 trở lên chưa báo nhóm BAO CAO</b>';
-    if(mobile) return '<div class="m-card" style="border-left-color:#ea580c;margin-top:8px;background:#fff7ed">'+head+rows.map(function(r){ return '<div class="m-sub">'+r+'</div>'; }).join('')+(act?'<div class="m-row" style="margin-top:6px">'+act+'</div>':'')+'</div>';
-    return '<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#fff7ed;border-bottom:1px solid #fed7aa;display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+head+'<div style="flex:1;font-size:11.5px">'+rows.join(' · ')+'</div>'+act+'</div>';
-  }catch(e){ console.error('grBanner', e); return ''; }
 }
 // Dòng "đo:" in dưới công đoạn trên phiếu giao việc
 function measHintParams(st){
@@ -7381,97 +7421,16 @@ function printMeasTemplates(staffId){
   });
   printDoc('Mau do '+(staffId?staffName(staffId):'tung nguoi'), body);
 }
-function finishBuckets(){
-  const today=todayStr(), next=nextWorkDay(today);
-  const B={today:[], next:[], stale:[], today_ds:today, next_ds:next};
-  (DATA.orders||[]).forEach(o=>{
-    if(!o || o.status==='delivered' || o.status==='hold') return;
-    const ef=expectedFinishInfo(o); if(!ef) return;
-    if(ef.kind==='stale'){ B.stale.push({o,ef}); return; }   // lịch đã trôi — app tạm tính, không tin được
-    if(ef.date===today) B.today.push({o,ef});
-    else if(ef.date===next) B.next.push({o,ef});
-  });
-  const byCode=(a,b)=>String(a.o.code||'').localeCompare(String(b.o.code||''),'vi',{numeric:true});
-  B.today.sort(byCode); B.next.sort(byCode); B.stale.sort(byCode);
-  return B;
-}
-function finishCardHtml(x){
-  const o=x.o, ef=x.ef, ref=o.requestedDate||o.dueDate, late=ref&&ef.date>ref;
-  // các công đoạn CÒN LẠI (chưa xong) — để biết hôm nay ai phải làm gì cho đơn này xong
-  const rest=orderAllStages(o).filter(z=>stageState(z.s)!=='done');
-  const restTxt=rest.length ? rest.slice(0,4).map(z=>(z.s.code||'?')+(z.s.assignee?' · '+staffName(z.s.assignee):(z.s.location?' @'+z.s.location:''))).join(' → ')+(rest.length>4?' …':'')
-                            : 'xong hết công đoạn — chờ QC / giao';
-  const mark={auto:'~', manual:' (tay)', est:'?'}[ef.kind]||'';
-  return `<div onclick="openOrderView('${o.id}')" style="cursor:pointer;border:1px solid var(--line);border-left:4px solid ${colorForOrder(o)};border-radius:8px;padding:6px 9px;background:#fff;margin-bottom:5px">
-    <div style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(o.code)}</b> — ${esc(truncate(o.name,48))}</div>
-    <div class="small muted" style="margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.company||'')}${ref?' · hạn KH '+fmtDate(ref):''}${late?' <b style="color:var(--st-late)">⚠ trễ KH</b>':''}${mark?' · <span title="Ngày tự tính (chưa khai đủ ngày công đoạn)">'+esc(mark)+'</span>':''}</div>
-    <div style="font-size:10.5px;margin-top:2px;color:#475569">▶ ${esc(restTxt)}</div>
-  </div>`;
-}
-function fcDM(d){ d=String(d||''); return d.length>=10 ? d.slice(8,10)+'/'+d.slice(5,7) : fmtDate(d); }
-function fcCardHtml(o, d){
-  const ref=o.requestedDate||o.dueDate, late=ref&&d>ref;
-  const plan=expectedFinishDate(o);
-  const rest=orderAllStages(o).filter(z=>stageState(z.s)!=='done');
-  const tip=(rest.length?'Còn: '+rest.map(z=>(z.s.code||'?')+(z.s.assignee?' · '+staffName(z.s.assignee):(z.s.location?' @'+z.s.location:''))).join(' → '):'Xong hết công đoạn — chờ QC / giao')
-    +(plan?'\nLịch đang khai (cột Dự kiến HT): '+fmtDate(plan):'');
-  return `<div onclick="openOrderView('${o.id}')" title="${esc(tip)}" style="cursor:pointer;border:1px solid var(--line);border-left:4px solid ${colorForOrder(o)};border-radius:7px;padding:5px 7px;background:#fff;margin-bottom:5px">
-    <div style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b>${esc(o.code)}</b> ${esc(truncate(o.name,34))}</div>
-    <div style="font-size:10px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" class="muted">${esc(truncate(o.company||'',22))}${ref?' · KH '+fcDM(ref):''}${late?' <b style="color:var(--st-late)">⚠ trễ</b>':''}</div>
-    ${plan&&plan!==d?`<div style="font-size:9.5px;color:#64748b">lịch: ${fcDM(plan)}${plan<d?' <b style="color:#b45309">→ AI thấy chậm hơn</b>':''}</div>`:''}
-  </div>`;
-}
-let fcShowLater=false;
-function finishPanelHtml(){
-  const B=finishBuckets();
-  if(!dailyPrintDate) dailyPrintDate=B.today_ds;
-  const F=shopForecast(); const T=todayStr();
-  const first=new Date(T+'T00:00:00').getDay()===0?nextWorkDay(T):T;
-  const days=[first]; while(days.length<6) days.push(nextWorkDay(days[days.length-1]));
-  const last=days[days.length-1];
-  const col={}; days.forEach(d=>col[d]=[]); const later=[], none=[];
-  (DATA.orders||[]).forEach(o=>{
-    if(!o || o.status==='delivered' || o.status==='hold') return;
-    const r=F.byOrder[o.id]; if(!r) return;
-    if(r.none || !r.date){ none.push({o,why:r.why||''}); return; }
-    let d=r.date<first?first:r.date;
-    if(d<=last){ if(!col[d]) d=nextWorkDay(addDaysStr(d,-1)); (col[d]||col[first]).push(o); } else later.push({o,d:r.date});
-  });
-  const byDue=(a,b)=>String(a.requestedDate||a.dueDate||'9').localeCompare(String(b.requestedDate||b.dueDate||'9'));
-  days.forEach(d=>col[d].sort(byDue)); later.sort((a,b)=>a.d.localeCompare(b.d));
-  const nInh=(DATA.staff||[]).filter(s=>s&&s.active!==false&&s.type!=='outsource'&&!isAiStaff(s)).length;
-  const lateCnt=days.reduce((t,d)=>t+col[d].filter(o=>{ const r=o.requestedDate||o.dueDate; return r&&d>r; }).length,0)+later.filter(x=>{ const r=x.o.requestedDate||x.o.dueDate; return r&&x.d>r; }).length;
-  return `
-    <h2 class="sec"><span class="bar"></span>📅 Dự báo hoàn thành 1 tuần tới — AI ước tính</h2>
-    <div class="card">
-      <div class="small" style="margin:0 0 8px;padding:5px 9px;background:#eef2ff;border-radius:7px;color:#3730a3">🤖 <b>Từ 14/12/2026:</b> tiến độ trong app do AI (Claude) cập nhật từ báo cáo nhóm Zalo &amp; mail đơn hàng — <b>HT Kiệt chỉ duyệt và chỉnh sửa</b>.</div>
-      <div class="toolbar" style="margin:0 0 10px;align-items:center">
-        <b class="small">🖨 Phiếu giao việc cho xưởng:</b>
-        <button class="ghost sm" onclick="printDailyJobs('${B.today_ds}')">Hôm nay (${esc(fmtDate(B.today_ds))})</button>
-        <button class="ghost sm" onclick="printDailyJobs('${B.next_ds}')">Ngày mai (${esc(dayLabelVi(B.next_ds))})</button>
-        <input type="date" value="${esc(dailyPrintDate)}" onchange="dailyPrintDate=this.value" style="font-size:12px">
-        <button class="ghost sm" onclick="printDailyJobs(dailyPrintDate)">In ngày đã chọn</button>
-        <button class="ghost sm" onclick="copyDailyJobsZalo(dailyPrintDate)" title="Copy bản chữ gọn của phiếu giao việc ngày đã chọn để dán vào nhóm Zalo">📋 Tin Zalo ngày đã chọn</button>
-        <button class="ghost sm" onclick="printDailyStageSheets(dailyPrintDate)" style="border-color:#0EA5E9;color:#0369a1" title="Chỉ in phiếu gia công (mỗi việc 1 tờ: số đơn, công đoạn, nội dung, bản vẽ, ô đo) cho các việc của ngày đã chọn">🖨 Phiếu gia công cho thợ</button>
-      </div>
-      <div class="small muted" style="margin:-4px 0 8px">In phiếu giao việc là in kèm luôn <b>phiếu gia công</b> cho từng việc của từng thợ (số đơn in sẵn — thợ không phải ghi tay).</div>
-      <div class="small muted" style="margin-bottom:8px">Cách tính: mô phỏng xưởng chạy tới với <b>${nInh} thợ nội bộ × 8h/ngày</b> (trừ nghỉ phép, Chủ nhật), đơn <b>hạn KH gần làm trước</b>, công đoạn nối tiếp theo thứ tự khai; gia công ngoài theo ngày đã khai.
-        Hệ số thực tế/định mức <b>×${F.cal.f.toFixed(2)}</b> ${F.cal.n>=5?`(từ ${F.cal.n} công đoạn đã xong)`:`(mới có ${F.cal.n} công đoạn đủ ngày BĐ + XONG — cần ≥5, tạm dùng ×1)`} — thợ báo BĐ/XONG đúng ngày càng nhiều, dự báo càng sát.
-        ${lateCnt?` <b style="color:var(--st-late)">⚠ ${lateCnt} đơn dự báo trễ hạn KH.</b>`:''}</div>
-      <div style="display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:8px;overflow-x:auto">
-        ${days.map(d=>`<div style="min-width:0;background:${d===T?'#f0fdf4':'#f8fafc'};border:1px solid ${d===T?'#86efac':'var(--line)'};border-radius:9px;padding:6px">
-          <div style="font-weight:800;font-size:12px;color:${d===T?'#15803D':'#1D4ED8'};margin-bottom:5px">${d===T?'Hôm nay · ':''}${esc(dayLabelVi(d))} <span class="muted" style="font-weight:600">(${col[d].length})</span></div>
-          ${col[d].length?col[d].map(o=>fcCardHtml(o,d)).join(''):'<div class="small muted">—</div>'}
-        </div>`).join('')}
-      </div>
-      <div class="small" style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap">
-        ${later.length?`<a onclick="fcShowLater=!fcShowLater;renderGrid()" style="cursor:pointer;color:#1D4ED8;font-weight:700">${fcShowLater?'▼':'▶'} ${later.length} đơn xong sau ${esc(fmtDate(last))}</a>`:''}
-        ${none.length?`<span style="color:#B45309">⚠ ${none.length} đơn chưa ước được (chưa khai công đoạn): ${none.slice(0,15).map(x=>`<a onclick="openOrderModal('${x.o.id}')" style="cursor:pointer;color:#B45309;font-weight:700">${esc(x.o.code)}</a>`).join(', ')}${none.length>15?' …':''}</span>`:''}
-      </div>
-      ${fcShowLater&&later.length?`<div style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px">${later.map(x=>`<div><div class="small" style="font-weight:700;color:#475569">🤖 ${esc(fmtDate(x.d))}</div>${fcCardHtml(x.o,x.d)}</div>`).join('')}</div>`:''}
-      ${coordPanelHtml()}
-      ${B.stale.length?`<div class="small" style="margin-top:8px;color:#B45309">⟳ <b>${B.stale.length} đơn có lịch công đoạn đã trôi qua</b> mà chưa xong: ${B.stale.slice(0,12).map(x=>`<a onclick="openOrderModal('${x.o.id}')" style="cursor:pointer;color:#B45309;font-weight:700">${esc(x.o.code)}</a>`).join(', ')}${B.stale.length>12?' …':''} — mở đơn, khai lại ngày công đoạn (dự báo AI ở trên đã tính lại từ hôm nay).</div>`:''}
-    </div>`;
+// 26-12-2026 (Kiet "bỏ cái dự kiến luôn, ko cần thống kê, người xem tự xem ở từng job"): bỏ khung "Dự báo hoàn thành 1 tuần tới".
+// Các nút in phiếu giao việc của khung đó → nút "🖨 Phiếu giao việc" trên bảng đơn; gửi / nhận gia công ngoài → tab Outsource.
+function openJobPrint(){
+  let bg=document.getElementById('modalJobs');
+  if(!bg){ bg=document.createElement('div'); bg.className='modal-bg'; bg.id='modalJobs'; document.body.appendChild(bg); }
+  const td=todayStr(), nx=nextWorkDay(td); if(!dailyPrintDate || dailyPrintDate<td) dailyPrintDate=td;
+  bg.innerHTML='<div class="modal" style="max-width:460px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">🖨 Phiếu giao việc</h3><button class="ghost sm" onclick="closeModal(\'modalJobs\')">✕ Đóng</button></div>'
+    +'<div class="toolbar" style="margin:14px 0 10px;align-items:center"><button class="ghost sm" onclick="dailyPrintDate=\''+td+'\';openJobPrint()">Hôm nay</button><button class="ghost sm" onclick="dailyPrintDate=\''+nx+'\';openJobPrint()">'+esc(dayLabelVi(nx))+'</button><input type="date" value="'+esc(dailyPrintDate)+'" onchange="dailyPrintDate=this.value" style="font-size:13px"></div>'
+    +'<div class="toolbar" style="margin:0"><button onclick="printDailyJobs(dailyPrintDate)" title="Tờ tổng hợp + mỗi thợ 1 tờ, kèm phiếu gia công từng việc">In phiếu giao việc</button><button class="ghost" onclick="copyDailyJobsZalo(dailyPrintDate)">📋 Tin Zalo</button><button class="ghost" onclick="printDailyStageSheets(dailyPrintDate)" title="Mỗi việc 1 tờ: số đơn, công đoạn, bản vẽ, ô đo">In phiếu gia công cho thợ</button></div></div>';
+  openModal('modalJobs');
 }
 // Dữ liệu phiếu giao việc 1 ngày — dùng chung cho bản in và tin Zalo
 function dailyJobsData(ds){
@@ -9709,6 +9668,8 @@ function renderNcr(){
   const openN = recs.filter(n=>n.status==='open').length, imp = recs.filter(n=>n.importImpact);
   const weeks = imp.reduce((a,n)=>a+(parseFloat(n.leadWeeks)||0),0);
   el.innerHTML = `
+    ${errDayHtml()}
+    <h2 class="sec"><span class="bar"></span>⚠ Sai lệch đã ghi nhận (NCR)</h2>
     <div class="grid grid-3">
       ${kpiCard('Tổng số ghi nhận NCR', DATA.ncrRecords.length, 'lượt phát hiện sai lệch', '')}
       ${kpiCard('Số đơn có ít nhất 1 NCR', withNcr, `trên tổng ${DATA.orders.length} đơn đang theo dõi`, '')}
@@ -12225,50 +12186,21 @@ function backupOverdueDays(){
   const d = daysBetween(last, todayStr());
   return (d==null||d<0) ? 0 : d;
 }
+// 26-12-2026 (Kiet "bỏ tab trên có mấy thông tin đó, bỏ ra cho nhẹ"): không còn băng nhắc đầu trang, chỉ còn số nhỏ trên tab.
+// Báo cáo tháng / quý chưa gửi → đã có sẵn ở đầu tab KPI & Báo cáo · chưa báo, phạt, lỗ vượt H8 → tab Lỗi & NCR · đơn trễ → xem ngay trong bảng đơn.
 function renderAlertBar(){
-  const el = document.getElementById('alertBar'); if(!el) return;
+  const el = document.getElementById('alertBar'); if(el){ el.style.display='none'; el.innerHTML=''; }
   const alerts = getDeadlineAlerts();
-  // Nhắc backup — hiện trước cả cảnh báo trễ hạn vì mất dữ liệu là hỏng hết
-  const bkDays = backupOverdueDays();
-  const needBackup = false;   // 19-10-2026: bỏ nhắc backup hằng ngày — chỉ lưu JSON khi cần (tab Dữ liệu)
-  const backupBar = rptBannerSafe() + oweBannerSafe() + grBannerHtml() + (needBackup ? `<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:#ecfeff;border-bottom:1px solid #a5f3fc;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <b style="color:#0e7490;font-size:12.5px">💾 ${bkDays>900?'Chưa từng backup dữ liệu':'Bản backup gần nhất đã '+bkDays+' ngày ('+fmtDate(lastBackupDate())+')'}</b>
-      <span class="muted small">Kho chung không có bản sao lưu — một lệnh xoá nhầm là mất trắng ${(DATA.orders||[]).length} đơn.</span>
-      <button class="sm" style="margin-left:auto" onclick="backupNow()">Tải backup ngay</button>
-    </div>` : '');
-  if(backupBar && !alerts.length){ el.style.display='block'; el.innerHTML=backupBar; return; }
-  // Badge số lượng trên tab Lịch phân công (đã gộp Đơn hàng vào đây)
   const tab = document.querySelector('.tab[data-tab="grid"]');
   if(tab){
     tab.querySelector('.tabBadge')?.remove();
     if(alerts.length){
-      const b=document.createElement('span'); b.className='tabBadge';
+      const b=document.createElement('span'); b.className='tabBadge'; b.title=alerts.length+' đơn quá hạn hoặc còn ≤3 ngày';
       b.style.cssText='display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;background:var(--st-late);color:#fff;border-radius:99px;font-size:10px;font-weight:800;margin-left:6px;padding:0 4px';
       b.textContent=alerts.length; tab.appendChild(b);
     }
   }
-  if(!alerts.length){ el.style.display='none'; el.innerHTML=''; return; }
-  if(sessionStorage.getItem('dhp_alert_hidden')==='1'){
-    if(backupBar){ el.style.display='block'; el.innerHTML=backupBar; } else el.style.display='none';
-    return;
-  }
-  const lateN = alerts.filter(a=>a.type==='late').length;
-  const soonN = alerts.filter(a=>a.type==='soon').length;
-  el.style.display='block';
-  el.innerHTML = backupBar + `<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:10px 20px;background:${lateN?'#fef2f2':'#fffbeb'};border-bottom:1px solid ${lateN?'#fecaca':'#fde68a'}">
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <b style="color:${lateN?'var(--st-late)':'var(--st-prod)'};font-size:13px">🔔 ${lateN?lateN+' đơn QUÁ HẠN':''}${lateN&&soonN?' · ':''}${soonN?soonN+' đơn sắp tới hạn (≤3 ngày)':''} — chưa giao</b>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1">
-        ${alerts.slice(0,6).map(a=>{
-          const ref=a.o.requestedDate||a.o.dueDate;
-          const lbl=a.type==='late'?`trễ ${-a.d}n`:(a.d===0?'hôm nay':`còn ${a.d}n`);
-          return `<span onclick="goTab('orders')" title="${esc(a.o.name)}" style="cursor:pointer;font-size:11px;background:#fff;border:1px solid ${a.type==='late'?'#fecaca':'#fde68a'};border-radius:99px;padding:2px 9px;white-space:nowrap"><b>${esc(a.o.code)}</b> · ${esc(truncate(a.o.company||'',16))} · <span style="color:${a.type==='late'?'var(--st-late)':'var(--st-prod)'};font-weight:700">${lbl}</span></span>`;
-        }).join('')}
-        ${alerts.length>6?`<span class="muted small" style="align-self:center">+${alerts.length-6} đơn khác</span>`:''}
-      </div>
-      <a onclick="sessionStorage.setItem('dhp_alert_hidden','1');renderAlertBar()" style="cursor:pointer;color:var(--muted);font-size:12px;font-weight:700">✕ Ẩn</a>
-    </div>
-  </div>`;
+  errBadge();
 }
 
 /* =====================================================================================
@@ -13359,21 +13291,6 @@ function rptCompose(how){
 }
 
 /* ---------- THANH NHẮC + TỰ XUẤT ĐẦU QUÝ ---------- */
-function rptBannerHtml(){
-  if(typeof canAdmin!=='function' || !canAdmin() || !(DATA.orders||[]).length) return '';
-  const c=rptCfg(), t=todayStr(); if(c.snooze===t) return '';
-  const out=[], pm=rptPrevMonth(t), mk=rptMonthKey(pm[0],pm[1]), pq=rptPrevQuarter(t), qk=pq[0]+'-Q'+pq[1];
-  const bar=function(bg,bd,html){ return '<div style="max-width:var(--main-max,1480px);margin:0 auto;padding:8px 20px;background:'+bg+';border-bottom:1px solid '+bd+';display:flex;align-items:center;gap:10px;flex-wrap:wrap">'+html+'</div>'; };
-  if(mk>='2026-09' && !c.done[mk]) out.push(bar('#eef2ff','#c7d2fe','<b style="color:#3730a3;font-size:12.5px">📊 Báo cáo tháng '+pm[1]+'/'+pm[0]+' đã chốt sổ — chưa gửi.</b><span class="muted small">Gửi anh Kiệt, CC Tuấn &amp; Hằng HR: tải Word + soạn sẵn mail.</span>'
-    +'<button class="sm" style="margin-left:auto" onclick="openRptMonth('+pm[0]+','+pm[1]+')">Mở báo cáo &amp; gửi</button>'));
-  if(qk>='2026-Q3' && !c.qdone[qk]) out.push(bar('#fff7ed','#fed7aa','<b style="color:#9a3412;font-size:12.5px">⚠ Báo cáo sai phạm quý '+pq[1]+'/'+pq[0]+(c.qauto[qk]?' — app đã tự xuất file Word ngày '+fmtDate(c.qauto[qk])+'.':' — chưa xuất.')+'</b>'
-    +'<span class="muted small">Gom NCR, đơn trễ, công đoạn trễ, "Đạt" không ghi số đo, điền giờ trễ, lỗi điều phối.</span>'
-    +'<button class="sm" style="margin-left:auto" onclick="openRptQuarter('+pq[0]+','+pq[1]+')">Mở · Excel · gửi mail</button>'));
-  if(!out.length) return '';
-  const later='<a onclick="rptCfg().snooze=todayStr();save();renderAlertBar()" style="cursor:pointer;color:var(--muted);font-size:12px;font-weight:700;margin-left:6px" title="Ẩn nhắc tới hết hôm nay">Để mai</a>';
-  return out.join('').replace(/<\/div>$/, later+'</div>');
-}
-function rptBannerSafe(){ try{ return rptBannerHtml(); }catch(e){ console.error('rptBanner',e); return ''; } }
 async function rptAutoQuarter(){
   if(typeof canAdmin!=='function' || !canAdmin() || !(DATA.orders||[]).length) return;
   const c=rptCfg(), pq=rptPrevQuarter(todayStr()), qk=pq[0]+'-Q'+pq[1];
@@ -15812,6 +15729,7 @@ function renderOutsource(){
   const nOpen = ships.filter(function(x){ return !x.s.actualReturnDate; }).length;
   const nOver = ships.filter(function(x){ return x.st.k === 0; }).length;
   el.innerHTML = `
+    ${canEdit()?`<div class="card" style="margin-bottom:14px;padding-top:4px">${coordPanelHtml()}</div>`:''}
     <div class="toolbar">
       <button onclick="openOutModal()">＋ Ghi nhận lô hàng outsource</button>
       <button class="secondary" onclick="openPartnerPrompt()">＋ Thêm đối tác outsource</button>

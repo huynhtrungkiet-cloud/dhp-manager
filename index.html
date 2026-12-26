@@ -877,6 +877,7 @@ function mOrderCard(o, compact){
   return '<div class="m-card" style="border-left-color:'+(o.status==='done_waiting'?'#14B8A6':(lateVsDue||(due&&due<td)?'#EF4444':'#3B82F6'))+'" onclick="openOrderView(\''+o.id+'\')">'
     +'<div style="display:flex;gap:8px;align-items:flex-start"><span class="m-no">#'+esc(o.code)+'</span><span class="m-sub" style="margin:2px 0 0;flex:1">'+esc(truncate(String(o.name||'').replace(/\s+/g,' '), compact?70:110))+'</span></div>'
     +'<div class="m-sub">'+(o.company?'🏢 '+esc(truncate(o.company,40))+' · ':'')+(mQtyTxt(o)?esc(mQtyTxt(o)):'')+'</div>'
+    +(shipText(o) ? '<div class="m-sub" style="font-size:15px;font-weight:800;color:'+shipColor(o)+'">'+esc(shipText(o))+'</div>' : '')
     +'<div class="m-row" style="margin-top:6px"><span class="m-pill" style="background:'+(S.color&&S.color.indexOf('var(')<0?S.color:'#475569')+'">'+esc(stLabel(S).replace(/^\d+\.\s*/,''))+'</span>'
     +(o.status==='done_waiting' ? '<span class="m-sub" style="margin:0">✅ đã xong'+(o.completedDate?' '+esc(fmtDate(o.completedDate)):'')+'</span>'
       : (ef?'<span class="m-sub" style="margin:0">📅 xong '+esc(fmtDate(ef.date))+' <span style="color:#94a3b8">('+(kindTxt[ef.kind]||ef.kind)+')</span></span>':''))+'</div>'
@@ -892,13 +893,13 @@ function mDeliverHtml(){
   open.forEach(function(o){
     if(o.status==='done_waiting'){ waiting.push(o); return; }
     const ef=expectedFinishInfo(o); const due=mOrderDue(o);
-    const d=(ef&&ef.date)||due;
+    const sh=shipInfo(o); const d=(sh&&sh.fixed&&sh.date)||(ef&&ef.date)||due;   // đã hẹn giao → xếp theo ngày hẹn
     if(due && due<td) late.push(o);
     else if(!d) nodate.push(o);
     else if(d<=end) (byDay[d<td?td:d]=byDay[d<td?td:d]||[]).push(o);
     else later.push(o);
   });
-  let h='<div class="m-sub" style="margin:8px 4px 0">Ngày <b>xong</b> = lịch gia công trong app (hoặc ngày hẹn đã nhập). <b>Hạn khách</b> = ngày khách yêu cầu. AI cập nhật theo Zalo + mail mỗi 30 phút.</div>';
+  let h='<div class="m-sub" style="margin:8px 4px 0">Dòng <b>🚚</b> = ngày giao báo khách. Ngày <b>xong</b> = lịch gia công trong app. <b>Hạn khách</b> = ngày khách yêu cầu. AI cập nhật theo Zalo + mail mỗi 30 phút.</div>';
   if(waiting.length){ h+='<div class="m-h">📦 Đã xong — chờ giao <span class="c">'+waiting.length+'</span></div>'+waiting.map(function(o){ return mOrderCard(o); }).join(''); }
   if(late.length){ h+='<div class="m-h" style="color:#b91c1c">⚠ Quá hạn khách <span class="c">'+late.length+'</span></div>'+late.sort(function(a,b){ return mOrderDue(a).localeCompare(mOrderDue(b)); }).map(function(o){ return mOrderCard(o); }).join(''); }
   Object.keys(byDay).sort().forEach(function(d){
@@ -4021,7 +4022,7 @@ function ordersTable(){
         </select>
       </td>
       <td class="small" style="min-width:176px;white-space:normal">${picCellHtml(o)}</td>
-      <td class="small" style="min-width:230px;max-width:330px;white-space:normal;word-break:break-word">${oslCellHtml(o, progressNote+(function(){const fc=computeForecast(o); if(!fc||fc.kind==='done')return ''; const ref=(o.requestedDate||o.dueDate); const late=ref&&fc.date>ref; return `<span style="margin-left:6px;${late?'color:var(--st-late);font-weight:700':'color:var(--muted)'}">📅 ${t('lb_forecast')}: ${fmtDate(fc.date)}${fc.kind==='manual'?' '+t('lb_manual'):''}${late?' · '+t('lb_lateKH'):''}</span>`;})())}</td>
+      <td class="small" style="min-width:230px;max-width:330px;white-space:normal;word-break:break-word">${oslCellHtml(o, progressNote+(function(){const fc=computeForecast(o); if(!fc||fc.kind==='done')return ''; const ref=(o.requestedDate||o.dueDate); const late=ref&&fc.date>ref; return `<span style="margin-left:6px;${late?'color:var(--st-late);font-weight:700':'color:var(--muted)'}">📅 ${LANG==='en'?'Finish':'Dự kiến xong'}: ${fmtDate(fc.date)}${fc.kind==='manual'?' '+t('lb_manual'):''}${late?' · '+t('lb_lateKH'):''}</span>`;})())}</td>
       <td class="actions"><a onclick="openOrderView('${o.id}')" style="color:#0EA5E9">👁 Xem</a><a onclick="openCocDialog('${o.id}','coc')" style="color:#4338ca" title="Giấy chứng nhận xuất xưởng / phiếu đo (Word)">📜 COC</a>${canEdit()?`<a onclick="openOrderModal('${o.id}')">${t('lb_edit')}</a><a onclick="deleteOrder('${o.id}')" style="color:var(--st-late)">${t('lb_del')}</a>`:''}</td>
     </tr>${itemsSubRow(o, rowBg)}`;
   }catch(err){
@@ -5011,7 +5012,8 @@ function openOrderView(id){
       ${row('Ngày nhận', fmtDate(o.receivedDate))}
       ${row('Hạn KH', ref?fmtDate(ref):'')}
       ${row('Dự kiến HT', ef? (fmtDate(ef)+(o.status!=='delivered'&&ref&&ef>ref?' <span style="color:var(--st-late);font-weight:700">⚠ trễ</span>':'')) : '')}
-      ${row('Ngày giao', fmtDate(o.deliveredDate))}
+      ${row('Giao khách', shipText(o)?`<span style="color:${shipColor(o)};font-weight:800">${esc(shipText(o))}</span>`:'')}
+      ${o.deliveredDate?row('Ngày giao', fmtDate(o.deliveredDate)):''}
       ${row('Nhật ký thay đổi', '<div class="small" style="max-height:160px;overflow:auto">'+changeLogHtml(o,6)+'</div>')}
       ${row('Thực hiện', exec)}
       ${row('Mục tiêu', o.target?('🎯 '+esc(o.target)):'')}
@@ -5444,6 +5446,7 @@ function _ols(v){ return (v==null||v===false)?'':String(v); }
 function orderDiff(a, b){
   const out=[]; a=a||{}; b=b||{};
   Object.keys(OLOG_FIELDS).forEach(k=>{ if(k==='assignment' && (a[k]||'inhouse')===(b[k]||'inhouse')) return; if(_ols(a[k])!==_ols(b[k])) out.push(OLOG_FIELDS[k]+': '+_olv(k,a[k])+' → '+_olv(k,b[k])); });
+  { const pa=(a.delivery||{}).plannedDate||'', pb=(b.delivery||{}).plannedDate||''; if(pa!==pb) out.push('🚚 Hẹn giao: '+(pa?fmtDate(pa):'—')+' → '+(pb?fmtDate(pb):'—')); }
   const ia=a.intake||{}, ib=b.intake||{};
   Object.keys(OLOG_G0).forEach(k=>{ if(_ols(ia[k])!==_ols(ib[k])) out.push(OLOG_G0[k]+': '+_olv(k,ia[k])+' → '+_olv(k,ib[k])); });
   const sa={}; orderAllStages(a).forEach(z=>{ if(z.s&&z.s.id) sa[z.s.id]=z.s; });
@@ -6653,11 +6656,31 @@ function oslInfo(o){
   I.pens=penUniq(o).filter(function(p){ return !p.waived; });
   return I;
 }
+/* 26-12-2026 (Kiet: "cứ điền app … sale tự nhìn tiến độ app khỏi báo cáo nữa"): dòng 🚚 = ngày giao để Sale báo khách.
+   Lấy o.delivery.plannedDate (ô "Ngày giao" khối 🚚 Giao hàng). Chưa nhập → lấy ngày dự kiến xong, ghi rõ "chưa chốt". */
+function shipInfo(o){
+  if(!o || o.status==='delivered' || o.status==='hold') return null;
+  const due=normDate(o.requestedDate)||normDate(o.dueDate)||'', td=todayStr();
+  const p=normDate((o.delivery||{}).plannedDate)||'';
+  if(p) return {date:p, fixed:true, past:p<td, late:!!(due && p>due), due:due};
+  if(o.status==='done_waiting') return {date:'', fixed:false, past:false, late:false, due:due};   // hàng xong mà chưa hẹn giao
+  const ef=expectedFinishInfo(o); const d=(ef && normDate(ef.date))||'';
+  return d ? {date:d, fixed:false, past:d<td, late:!!(due && d>due), due:due} : {date:'', fixed:false, past:false, late:false, due:due};
+}
+function shipDay(ds){ return DOW_VI[new Date(ds+'T00:00:00').getDay()]+' '+ds.slice(8)+'/'+ds.slice(5,7); }
+function shipText(o){
+  const i=shipInfo(o); if(!i) return '';
+  if(!i.date) return o.status==='done_waiting' ? '🚚 Hàng xong, chưa chốt ngày giao' : '🚚 Chưa có ngày giao';
+  if(i.past) return '🚚 '+(i.fixed ? 'Hẹn giao ' : 'Dự kiến ')+shipDay(i.date)+' đã qua — chờ ngày mới';
+  return '🚚 '+(i.fixed ? 'Hẹn giao ' : 'Dự kiến giao ')+shipDay(i.date)+(i.fixed ? '' : ' (chưa chốt)')+(i.late ? ' · trễ hạn '+daysBetween(i.due, i.date)+' ngày' : '');
+}
+function shipColor(o){ const i=shipInfo(o); return !i ? '' : ((i.past || i.late) ? '#b91c1c' : (i.fixed ? '#1d4ed8' : '#64748b')); }
 function oslCellHtml(o, deadlineHtml){
   try{
     const I=oslInfo(o);
     let h='<div style="font-weight:800;font-size:11.5px;line-height:1.35;color:'+I.color+'">'+I.head+'</div>';
     const ln=function(ic, txt, col, tip){ return '<div style="font-size:10.5px;line-height:1.35;margin-top:2px;color:'+(col||'#475569')+'"'+(tip ? ' title="'+esc(tip)+'"' : '')+'>'+ic+' '+txt+'</div>'; };
+    { const sh=shipText(o); if(sh) h+='<div style="font-weight:800;font-size:11.5px;line-height:1.35;margin-top:2px;color:'+shipColor(o)+'" title="Ngày giao để Sale báo khách. Sửa ở ô Ngày giao, khối 🚚 Giao hàng trong đơn.">'+esc(sh)+'</div>'; }
     if(I.done) h+=ln('✓', 'Xong: '+I.done, '#15803d');
     if(I.next) h+=ln('➡', 'Tiếp: '+I.next);
     I.waits.forEach(function(w){ h+=ln('⏸', w, '#64748b'); });
@@ -6672,7 +6695,7 @@ function oslCellHtml(o, deadlineHtml){
 function oslPlain(o){
   try{
     const I=oslInfo(o);
-    return [I.head, I.done, I.next].concat(I.waits).join(' ').replace(/<[^>]+>/g, ' ')
+    return [I.head, shipText(o), I.done, I.next].concat(I.waits).join(' ').replace(/<[^>]+>/g, ' ')
       +(I.owes.length ? ' chua bao chưa báo '+I.owes.map(function(x){ return staffName(x.d.who)+' '+x.d.line; }).join(' ') : '')
       +(I.pens.length ? ' phat phạt '+I.pens.map(function(p){ return staffName(p.staffId); }).join(' ') : '')
       +(I.rck.length ? ' lo trinh canh bao '+I.rck.map(function(x){ return x.msg; }).join(' ') : '');

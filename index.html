@@ -124,6 +124,7 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
   .pc-t{position:relative;display:inline-block;width:50px;height:50px;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#f8fafc;flex:0 0 auto}
   .pc-strip .pc-t{width:66px;height:66px}
   .pc-t img{width:100%;height:100%;object-fit:cover;display:block}
+  .pc-t.fit{background:#fff} .pc-t.fit img{object-fit:contain;height:calc(100% - 13px)}   /* hình catalogue: thấy trọn chi tiết, nhãn không che */
   .pc-t img:not([src]){visibility:hidden}
   .pc-t i{position:absolute;left:0;right:0;bottom:0;font-style:normal;font-size:9px;line-height:13px;font-weight:700;text-align:center;color:#fff;background:var(--pc);opacity:.92;white-space:nowrap}
   .pc-t.on{outline:2px solid var(--pc);outline-offset:1px}
@@ -15003,7 +15004,9 @@ const PIC_KINDS = [
   {k:'cat',    lb:'Catalogue', full:'Catalogue',  c:'#64748B'}
 ];
 const PIC_BY = {}; PIC_KINDS.forEach(function(x){ PIC_BY[x.k] = x; });
-// hình catalogue có sẵn trong app, nhận theo tên hàng (đứng trước = ưu tiên hơn)
+// hình catalogue có sẵn trong app, nhận theo tên hàng. Dòng nào nằm TRƯỚC trong tên hàng thì lấy (vd "Khớp nối PTI 1110T10 gồm ống lót côn"
+// → hình PTI); hai dòng khớp cùng một chỗ thì dòng đứng trước trong bảng này thắng (KBE2D trước KBE2).
+// Chữ đem so đã bỏ dấu + viết thường (tfNorm). File DONG_*: cắt từ catalogue hãng trong 00-CHUNG/01-CATALOGUE-NCC (26-12-2026).
 const PIC_CAT_AUTO = [
   [/rotex[\s-]*gs\b/i, 'KTR-servo_p006_ROTEX-GS_e00360.jpeg', 'KTR ROTEX GS'],
   [/rotex/i,           'KTR-ROTEX_khop-noi.jpeg',            'KTR ROTEX'],
@@ -15022,7 +15025,76 @@ const PIC_CAT_AUTO = [
   [/rfn[\s-]*4073\b/i,  'RF-shrinkdisc_p011_RfN-4073_964676.jpeg', 'Ringfeder RfN 4073'],
   [/rfn[\s-]*4091\b/i,  'RF-shrinkdisc_p012_RfN-4091_b806fb.jpeg', 'Ringfeder RfN 4091'],
   [/rfn[\s-]*4161\b/i,  'RF-shrinkdisc_p013_RfN-4161_e71abe.jpeg', 'Ringfeder RfN 4161'],
-  [/rfn[\s-]*4181\b/i,  'RF-shrinkdisc_p014_RfN-4181_0eec94.jpeg', 'Ringfeder RfN 4181']
+  [/rfn[\s-]*4181\b/i,  'RF-shrinkdisc_p014_RfN-4181_0eec94.jpeg', 'Ringfeder RfN 4181'],
+  // Ringfeder
+  [/\bgwb[\s-]*akd\b|\bakd[\s-]*\d/, 'DONG_RF_GWB-AKD.jpeg', 'Ringfeder GWB AKD'],
+  [/\bgwb[\s-]*akn\b|\bakn[\s-]*\d/, 'DONG_RF_GWB-AKN.jpeg', 'Ringfeder GWB AKN'],
+  [/\bgwb[\s-]*dkn\b|\bdkn[\s-]*\d/, 'DONG_RF_GWB-DKN.jpeg', 'Ringfeder GWB DKN'],
+  [/\bgwb[\s-]*ekn\b|\bekn[\s-]*\d/, 'DONG_RF_GWB-EKN.jpeg', 'Ringfeder GWB EKN'],
+  [/\bgwe[\s-]*5113\b/, 'DONG_RF_GWE-5113.jpeg', 'Ringfeder GWE 5113'],
+  [/\bece[\s-]*6118\b/, 'DONG_RF_ECE-6118.jpeg', 'Ringfeder ECE 6118'],
+  [/\bece[\s-]*6418\b/, 'DONG_RF_ECE-6418.jpeg', 'Ringfeder ECE 6418'],
+  [/\bect[\s-]*6418\b/, 'DONG_RF_ECT-6418.jpeg', 'Ringfeder ECT 6418'],
+  [/\b(nor-?mex[\s-]*)?tnm[\s-]*g\b/, 'DONG_RF_TNM-G.jpeg', 'Ringfeder Nor-Mex TNM G'],
+  [/\btnm[\s-]*e\b|\bnor-?mex\b/, 'DONG_RF_TNM-E.jpeg', 'Ringfeder Nor-Mex TNM E'],
+  [/\btnb\b/, 'DONG_RF_TNB.jpeg', 'Ringfeder Elflex TNB'],
+  [/\b(tnz[\s-]*)?zch\b/, 'DONG_RF_TNZ-ZCH.jpeg', 'Ringfeder TNZ ZCH'],
+  [/\btnz\b/, 'DONG_RF_TNZ.jpeg', 'Ringfeder TNZ'],
+  [/\btkvo\b/, 'DONG_RF_TNK-TKVO.jpeg', 'Ringfeder TNK TKVO'],
+  [/\btnd\b/, 'DONG_RF_TND.jpeg', 'Ringfeder TND'],
+  // KBK
+  [/\bkbe2d\b/, 'DONG_KBK_KBE2D.jpeg', 'KBK KBE2D'],
+  [/\bkbe2\b/, 'DONG_KBK_KBE2.jpeg', 'KBK KBE2'],
+  [/\bkb1\b/, 'DONG_KBK_KB1.jpeg', 'KBK KB1'],
+  [/\bkb2\b/, 'DONG_KBK_KB2.jpeg', 'KBK KB2'],
+  // KTR
+  [/\bpoly-?\s?norm\b/, 'DONG_KTR_POLY-NORM-AR.jpeg', 'KTR POLY-NORM AR'],
+  [/\broflex\b/, 'DONG_KTR_ROFLEX.jpeg', 'KTR ROFLEX'],
+  [/\bsinulastic\b/, 'DONG_KTR_SINULASTIC.jpeg', 'KTR SINULASTIC'],
+  [/\bradex[\s-]*n\b(?![\s-]*c\b)/, 'DONG_KTR_RADEX-N.jpeg', 'KTR RADEX-N'],
+  // JAC
+  [/\bjac[\s-]+cr\b/, 'DONG_JAC_CR.jpeg', 'JAC CR'],
+  [/\bjac[\s-]+ca\b/, 'DONG_JAC_CA-lop.jpeg', 'JAC CA (khớp lốp)'],
+  [/\bjac[\s-]+(ssm|sem|ccm|cem|gdl?|gsl?)\b/, 'DONG_JAC_GEAR.jpeg', 'JAC khớp răng'],
+  // Rathi / Lovejoy
+  [/\brrj\b/, 'DONG_RATHI_RRJ.jpeg', 'Rathi Lovejoy RRJ'],
+  [/\brrs\b/, 'DONG_RATHI_RRS.jpeg', 'Rathi Lovejoy RRS'],
+  [/\brrl\b/, 'DONG_RATHI_RRL.jpeg', 'Rathi Lovejoy RRL'],
+  [/\brnsh?\b/, 'DONG_RATHI_RNS.jpeg', 'Rathi RNS / RNSH'],
+  [/\b(rathi|lovejoy)[\s-]+l[\s-]?\d{2,3}\b/, 'DONG_RATHI_L.jpeg', 'Rathi Lovejoy L'],
+  // PTI
+  [/\b\d{4}[\s-]*t(10|20)\b|\bt(10|20)[\s-]*\d{4}\b/, 'DONG_PTI_T10.jpeg', 'PTI khớp lò xo T10/T20'],
+  [/\bpti[\s-]+pf\b/, 'DONG_PTI_PF.jpeg', 'PTI PF (khớp bu lông)'],
+  // Flender
+  [/\bn[\s-]?eupex\b/, 'DONG_FL_N-EUPEX.jpeg', 'Flender N-EUPEX'],
+  [/\brupex\b/, 'DONG_FL_RUPEX.jpeg', 'Flender RUPEX'],
+  [/\bbipex\b/, 'DONG_FL_BIPEX.jpeg', 'Flender BIPEX'],
+  [/\bzapex\b/, 'DONG_FL_ZAPEX.jpeg', 'Flender ZAPEX'],
+  [/\bn[\s-]?arpex\b/, 'DONG_FL_N-ARPEX.jpeg', 'Flender N-ARPEX'],
+  // Westcar · Huco · Cross+Morse · Ringspann
+  [/\brotofluid\b/, 'DONG_WC_ROTOFLUID.jpeg', 'Westcar ROTOFLUID'],
+  [/\bkhop noi loop\b|\bhuco\b/, 'DONG_HUCO_LOOP.jpeg', 'Huco Flex-B (Loop)'],
+  [/\bcross morse \d{3}-(m\d|\d+c)\b|\btorque limiter\b|\bkhop noi (bao ve|chong) qua tai\b/, 'DONG_CM_TORQUE-LIMITER.jpeg', 'Cross+Morse bảo vệ quá tải'],
+  [/\blrc[\s-]*\d{4}\b|\bkhop noi xich\b/, 'DONG_CM_LRC.jpeg', 'Khớp nối xích'],
+  [/\bfxm\b/, 'DONG_RS_FXM.jpeg', 'Ringspann FXM'],
+  // Puly · ống lót côn
+  [/\bpu-?ly martin sp[abcz]\b/, 'DONG_MARTIN_SHEAVE.jpeg', 'Puly Martin'],
+  [/\bp\d{2,3}-\d{1,2}m-\d+\b|\bpu-?ly (dai )?rang\b/, 'DONG_PULY-RANG.jpeg', 'Puly đai răng'],
+  [/\bpu-?ly\b[^,;]{0,14}sp[abcz]\b/, 'DONG_PULY-THANG.jpeg', 'Puly đai thang SPA/SPB/SPC'],
+  [/\bong lot con martin\b/, 'DONG_MARTIN_TAPER.jpeg', 'Ống lót côn Martin'],
+  [/\bong lot con ck368(?! qd)|\bong lot con cross morse\b|\btbc-?\d{4}\b|\btaper[\s-]*(lock|bush)/, 'DONG_CM_TAPER.jpeg', 'Ống lót côn'],
+  [/\bong lot con\b[^,;]{0,14}\bqd\b|\bqd[\s-]*(bush|sk\b|sf\b|sds?\b|sh\b)/, 'DONG_MARTIN_QD.jpeg', 'Ống lót côn QD'],
+  [/\bkbst\b/, 'DONG_KBK_KBST.jpeg', 'KBK KBST (khớp cứng)'],
+  // CK368 / DHP: hàng xưởng làm, chưa có hình riêng → hình cùng kiểu, chú thích ghi rõ là minh họa
+  [/\brostex\b/, 'DONG_CK368_ROSTEX.jpeg', 'CK368 ROSTEX'],
+  [/\bdc[ds]m\b|\bbhcm\b/, 'KTR-servo_p008_RADEX-NC_d28e74.jpeg', 'Minh họa: khớp đĩa cùng kiểu'],
+  [/\bck368-rem\b|\brem-?60n\b|\bck368-dlc\b/, 'DONG_KTR_RADEX-N.jpeg', 'Minh họa: khớp đĩa cùng kiểu'],
+  [/\brathi\b[^,;]{0,24}\brb\b/, 'DONG_RATHI_RB.jpeg', 'Rathi RB'],
+  [/\b(ck368|dhp)[\s-]*(rb|pin)\b/, 'DONG_RATHI_RB.jpeg', 'Minh họa: khớp bu lông cùng kiểu'],
+  [/\bck368-rds\b|\bkhop noi cung\b/, 'DONG_KBK_KBST.jpeg', 'Minh họa: khớp cứng cùng kiểu'],
+  [/\bck368-trc\d*/, 'DONG_JAC_CA-lop.jpeg', 'Minh họa: khớp lốp cùng kiểu'],
+  [/\bck368-(psed?|sem|ssm)\b|\bck368-(psed?|sem|ssm)[\s-]?\d/, 'DONG_PTI_PSS.jpeg', 'Minh họa: khớp răng cùng kiểu'],
+  [/\bkhop noi card?an\b|\bcardan\b/, 'DONG_IT_CARDAN.jpeg', 'Minh họa: trục cardan']
 ];
 const PIC_MAX = 24;              // hình tối đa mỗi đơn
 var _picMem = {}, _picBig = {}, _picBigL = [], _picAsk = {}, _picHydT = null, _picFam = null, _picFamAt = 0;
@@ -15043,10 +15115,18 @@ function picFamList(){
   L.sort(function(a,b){ return b.n.length-a.n.length; });
   _picFamAt=Date.now(); return (_picFam=L);
 }
+function picCatRule(tx){
+  const t=tfNorm(tx); let best=null, at=1e9; if(!t) return null;
+  PIC_CAT_AUTO.forEach(function(r){ const i=t.search(r[0]); if(i>=0 && i<at){ at=i; best=r; } });
+  return best;
+}
 function picAuto(o){
   const out=[], tx=picText(o), n=_picNorm(tx);
   picFamList().forEach(function(f){ if(out.length<2 && n.indexOf(f.n)>=0 && !out.some(function(x){ return x.id===f.p.id; })) out.push(Object.assign({}, f.p, {auto:true, cap:f.p.cap||f.p.fam})); });
-  PIC_CAT_AUTO.some(function(r){ if(!r[0].test(tx)) return false; if(!out.some(function(x){ return _picNorm(x.fam||'').indexOf(_picNorm(r[2].replace(/^\S+ /,'')))>=0; })) out.push({auto:true, k:'cat', url:'catalogue_img/'+r[1], cap:r[2]}); return true; });
+  // tên hàng không nhận ra dòng nào (vd ghi nhầm tên khách) → tìm trong tên công đoạn
+  const r=picCatRule(tx) || picCatRule(orderAllStages(o).map(function(x){ return x.s.name||''; }).join(' ; '));
+  // hình "Minh họa" chỉ dùng khi chưa có hình nào thật của dòng đó
+  if(r && !(out.length && /^Minh họa/.test(r[2])) && !out.some(function(x){ return _picNorm(x.fam||'').indexOf(_picNorm(r[2].replace(/^\S+ /,'')))>=0; })) out.push({auto:true, k:'cat', url:'catalogue_img/'+r[1], cap:r[2]});
   if(!out.length && o.productSku){ const u=productImageBySku(o.productSku); if(u) out.push({auto:true, k:'cat', url:u, cap:o.productSku}); }
   return out.slice(0,2);
 }
@@ -15081,7 +15161,8 @@ function picImg(p, big){
 }
 function picThumb(p, on){
   const K=PIC_BY[p.k];
-  return '<span class="pc-t'+(on?' on':'')+'" style="--pc:'+K.c+'" title="'+esc(K.full+(p.cap?' — '+p.cap:'')+(p.auto?' (hình chung của dòng hàng, app tự lấy)':(p.at?' · '+mPicWhen(p):'')))+'">'+picImg(p)+'<i>'+esc(K.lb)+'</i></span>';
+  const demo=p.auto && /^Minh họa/.test(p.cap||'');      // hình cùng kiểu, không phải đúng hàng của đơn
+  return '<span class="pc-t'+(on?' on':'')+(p.k==='cat'?' fit':'')+'" style="--pc:'+K.c+'" title="'+esc(K.full+(p.cap?' — '+p.cap:'')+(p.auto?' (hình chung của dòng hàng, app tự lấy)':(p.at?' · '+mPicWhen(p):'')))+'">'+picImg(p)+'<i>'+esc(demo?'Minh họa':K.lb)+'</i></span>';
 }
 function mPicWhen(p){ let d=''; try{ d=new Date(p.at).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){} return (p.ai?'🤖 AI':(p.by||''))+(d?' · '+d:''); }
 // Ô trong bảng đơn

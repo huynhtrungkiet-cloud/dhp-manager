@@ -13988,7 +13988,8 @@ function ziApplyRows(rows, via){
       if(r.tplFill && !(s.checks||[]).some(function(c){ return c&&String(c.param||'').trim(); })) s.checks=measTplChecks(s.code);   // tạo kích thước theo mẫu đo
       r.meas.forEach(function(m){ const c=s.checks&&s.checks[m.ci]; if(c){ c.actual1=m.val; c.pass=m.pass||r.pass; delete c.grA; grSet(c, grOrdTxt(r.o, r.x&&r.x.it)); n.meas++; } });
       if(r.act==='done' && stageState(s)!=='done'){ s.status='done'; s.doneDate=r.date; if(!s.startDate) s.startDate=r.date; n.done++; }
-      if(r.act==='start' && (s.status||'pending')==='pending' && !s.doneDate){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
+      // 30-12-2026: công đoạn ghi 'planned' trước đây báo BĐ mà không chuyển sang đang làm
+      if(r.act==='start' && stageState(s)==='pending'){ s.status='doing'; if(!s.startDate) s.startDate=r.date; n.start++; }
       if(r.qty) s.qtyDone=r.qty.ok, s.qtyTotal=r.qty.total;
       if(r.act==='wait') n.wait=(n.wait||0)+1;
       if((r.act==='start' || r.act==='done') && s.waitFor) s.waitFor='';   // 23-12-2026: thợ báo BĐ/xong → hết chờ
@@ -14055,7 +14056,7 @@ function _ot(v){ return String(v == null ? '' : v).trim(); }
 function _outNorm(s){ return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
 function _outLocInhouse(loc){
   const k = _outNorm(loc).replace(/\s+/g, '');
-  return !k || ['ck368', 'xuongck368', '368', 'noibo', 'inhouse', 'dhp', 'xuong'].indexOf(k) >= 0;
+  return !k || ['ck368', 'xuongck368', '368', 'noibo', 'inhouse', 'dhp', 'xuong', 'khodhp', 'khock368', 'khoxuong'].indexOf(k) >= 0;   // 30-12-2026: "Kho DHP" là nội bộ, không phải nơi gia công ngoài
 }
 // mọi công đoạn của đơn (chung + của từng chi tiết; trong form đang sửa thì công đoạn chi tiết mang _itId)
 function _outStageList(o){
@@ -16079,8 +16080,8 @@ function outAskTxt(o, g, st){
 function _askWhy(a){ const L = (a && a.nos) || []; return L.length ? L[L.length - 1].why || '' : ''; }
 // nơi này từng trả lời KHÔNG NHẬN việc gì (mọi đơn) → nhắc trước khi hỏi / gửi
 function outNoList(partner){
-  const k = _askKey(partner), out = [];
-  (DATA.orders || []).forEach(function(o){ const a = o && o.outAsk && o.outAsk[k]; ((a && a.nos) || []).forEach(function(x){ if(x && x.why) out.push({ code: o.code, at: x.at, why: x.why }); }); });
+  const k = _askKey(partner), out = [], same = function(q){ return q === k || (q.length > 3 && k.indexOf(q) >= 0) || (k.length > 3 && q.indexOf(k) >= 0); };   // "Tuyết Vinh" = "CK Tuyết Vinh"
+  (DATA.orders || []).forEach(function(o){ const m = (o && o.outAsk) || {}; Object.keys(m).filter(same).forEach(function(q){ ((m[q] && m[q].nos) || []).forEach(function(x){ if(x && x.why) out.push({ code: o.code, at: x.at, why: x.why }); }); }); });
   return out.sort(function(a, b){ return String(b.at).localeCompare(String(a.at)); }).slice(0, 4);
 }
 function outNoHtml(partner){

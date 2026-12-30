@@ -158,6 +158,25 @@ if(typeof supabase==="undefined"){document.write('<scr'+'ipt src="https://cdn.js
   .pv-file input{position:absolute;width:1px;height:1px;opacity:0}
   .pv-file.busy{opacity:.6;pointer-events:none}
   .pv-add .small{margin-top:7px}
+  /* ❓ hỏi trước khi gửi gia công ngoài (30-12-2026) */
+  .oa-steps{display:flex;gap:4px;margin:12px 0 10px}
+  .oa-steps span{flex:1;text-align:center;font-size:11.5px;font-weight:700;color:#64748b;background:#f1f5f9;border-radius:7px;padding:6px 3px}
+  .oa-steps .on{background:#0e7490;color:#fff} .oa-steps .ok{background:#dcfce7;color:#15803D}
+  .oa-job{font-size:13.5px;line-height:1.4}
+  .oa-warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.4;margin:8px 0}
+  .oa-s{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+  .oa-s h4{margin:0 0 4px;font-size:14px} details.oa-s summary{cursor:pointer;font-size:13px;font-weight:700;color:#475569}
+  .oa-2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  .oa-f{margin:8px 0 0;min-width:0} .oa-f label{display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:3px}
+  .oa-f input,.oa-f textarea,.oa-f select{width:100%;font-family:inherit}
+  .oa-f a{color:#0e7490;font-weight:700;cursor:pointer}
+  .oa-b{width:100%;margin-top:10px;border:0;border-radius:9px;padding:11px 12px;font-size:14px;font-weight:700;color:#fff;background:#334155;cursor:pointer}
+  .oa-b.go{background:#2563eb} .oa-b.ok{background:#16a34a} .oa-b.no{background:#fff;color:#b91c1c;border:1.5px solid #fca5a5} .oa-b.gh{background:#fff;color:#0e7490;border:1.5px solid #a5d8e6}
+  .oa-r{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  .oa-pics{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:8px} .oa-pics .pc-t{width:74px;height:74px;cursor:pointer}
+  .oa-pics .pv-file{position:relative;padding:11px 14px;font-size:13px}
+  .oa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start} .oa-grid .m-card{margin:0;border:1px solid var(--line);border-left-width:5px} .oa-grid .m-btn{flex:0 0 auto}
+  html.m-on .oa-f input,html.m-on .oa-f textarea,html.m-on .oa-f select{font-size:16px;padding:10px 11px} html.m-on .oa-b{font-size:15.5px;padding:13px 12px}
   /* 🧾 lỗi trong ngày theo người (26-12-2026) */
   .err-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start}
   .err-l{font-size:12px;line-height:1.45;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line)}
@@ -698,6 +717,7 @@ function mJobsHtml(){
     h+='<div class="m-h">👷 Việc của tôi <span class="c">'+mine.h+'h / '+mine.cap+'h</span></div>';
     h+= mine.rows.length ? mine.rows.map(function(r){ return mJobCard(r, ds); }).join('') : '<div class="m-empty">Chưa có việc được giao cho bạn ngày này.</div>';
   }
+  try{ h+=outAskMobileHtml(me); }catch(e){ console.error('outAskMobile', e); }   // 30-12-2026: hỏi trước / gửi / nhận gia công ngoài
   if(!me && mLs('dhp_actor_name') && !M._autoAll){ M._autoAll=true; M.showAll=true; }   // quản lý (có tên, không phải thợ) → mở sẵn việc cả xưởng
   const others=D.people.filter(function(p){ return p.s.id!==me; });
   h+='<div class="m-h">🏭 Cả xưởng <span class="c">'+others.length+' người</span></div>';
@@ -5023,6 +5043,7 @@ function openOrderView(id){
       ${row('Ghi chú', o.note?esc(o.note):'')}
     </table>
     <div style="margin-top:10px"><b style="font-size:12px">🔧 Công đoạn</b>${stagesHtml}</div>
+    ${outAskOrderHtml(o)}
     ${matHtml?`<div style="margin-top:8px"><b style="font-size:12px">📦 Vật tư mua/phôi</b>${matHtml}</div>`:''}
     ${stkOrderViewHtml(o)}
     ${measHtml?`<div style="margin-top:8px"><b style="font-size:12px">📐 Nghiệm thu</b>${measHtml}</div>`:''}
@@ -7583,7 +7604,7 @@ function dailyJobsZaloText(ds){
   if(D.outJobs.length){
     L.push(''); L.push('🏭 Gia công ngoài:');
     D.outJobs.forEach(a=>{ const f=findStageForAssign(a)||{}; const o=f.order;
-      L.push('   • '+staffName(a.staffId)+': #'+(o?o.code:'?')+' '+(f.stage?((f.stage.code||'')+' '+(f.stage.name||'')).trim():(a.stage||''))); });
+      L.push('   • '+staffName(a.staffId)+': #'+(o?o.code:'?')+' '+(f.stage?((f.stage.code||'')+' '+(f.stage.name||'')).trim():(a.stage||''))+outAskTail(o, f.stage)); });
   }
   if(D.fin.length){ L.push(''); L.push('✅ Đơn dự kiến xong trong ngày: '+D.fin.map(o=>'#'+o.code).join(', ')); }
   L.push(''); L.push('📣 CÁCH NHẮN (không cần ghi tên, app biết ai nhắn):');
@@ -9643,6 +9664,7 @@ function outZaloText(r){
   L.push('Đơn #' + (o.code || '') + ' · ' + truncate(String(o.name || '').replace(/\s+/g, ' '), 70));
   L.push('🔧 Việc cần làm: ' + String(r.job || '').replace(/\n+/g, ' | '));
   L.push('📦 Số lượng: ' + r.qty + ' cần gia công' + (r.sampleQty > 0 ? ' + ' + r.sampleQty + ' cái MẪU (giữ nguyên, trả lại DHP)' : ''));
+  { const a = outAskOf(o, r.partner) || {}; if(a.kind) L.push('🧱 Loại hàng: ' + a.kind); if(a.size || a.kg) L.push('⚖ Kích thước ' + (a.size || '—') + (a.kg ? ' · khoảng ' + a.kg + ' kg/cái' : '')); }
   if(r.basis === 'dwg' || r.basis === 'both') L.push('📐 Bản vẽ: ' + r.dwg + ' (gửi kèm)');
   if(r.basis === 'sample' || r.basis === 'both') L.push('🧩 Làm theo mẫu: ảnh gửi kèm — ảnh MẪU (đã đánh dấu) và ảnh hàng cần gia công');
   if(r.req) L.push('📏 Yêu cầu chính: ' + String(r.req).replace(/\n+/g, '; '));
@@ -9667,6 +9689,8 @@ function outMsgPreview(){
 function copyOutZalo(){
   const r = _outMsgFormRec();
   const m = outMsgMissing(r);
+  { const o0 = picOrder(r.orderId), g0 = o0 && outAskGroup(o0, r.partner);   // 30-12-2026: bên gia công chưa nhận làm thì chưa có tin GỬI
+    if(g0 && !g0.other && !outAskFree() && outAskWaiting(o0, [g0]).length){ closeModal('modalOut'); openOutAsk(o0.id, r.partner, 'print'); return; } }
   if(m.length){ alert('Chưa copy tin — còn thiếu thông tin, gửi đi NCC sẽ không rõ:\n\n• ' + m.join('\n• ') + '\n\nĐiền đủ rồi bấm lại.'); outMsgPreview(); return; }
   const txt = outZaloText(r);
   const done = function(){ alert('✓ Đã copy tin gửi gia công cho ' + r.partner + '.\nDán (Ctrl+V) vào nhóm Zalo của NCC, rồi gửi kèm '
@@ -11176,7 +11200,8 @@ function rebuildPartners(){
   const names = new Set((DATA.partners||[]).map(p=>p.name));
   (DATA.staff||[]).filter(s=>s.type==='outsource').forEach(s=>names.add(s.name));
   (DATA.outsourceShipments||[]).forEach(s=>{ if(s.partner) names.add(s.partner); });
-  DATA.partners = [...names].filter(Boolean).map(n=>({name:n, notes:''}));
+  const old = {}; (DATA.partners||[]).forEach(p=>{ if(p && p.name) old[p.name]=p; });
+  DATA.partners = [...names].filter(Boolean).map(n=>old[n]||({name:n, notes:''}));   // 30-12-2026: giữ ghi chú đối tác (trước đây dựng lại là mất)
 }
 
 // Xuất đơn hàng ra Excel (CSV có BOM — Excel/Google Sheets mở đúng tiếng Việt)
@@ -14646,7 +14671,8 @@ function outStageBlockHtml(i){
       + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">'
       + '<span>🏭 <b style="color:#0e7490">Gia công ngoài</b> → ' + (inf.supplier ? '<b>' + esc(inf.supplier) + '</b>' : '<i style="color:#b45309">chưa chọn NCC — ghi ở ô "Ở đâu"</i>') + '</span>'
       + sel + '<span id="outChip_' + i + '">' + _outStatusHtml(inf, o) + '</span>'
-      + '<span style="margin-left:auto;display:flex;gap:6px">'
+      + '<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
+      + outAskFormHtml(i, inf, o)
       + '<button type="button" class="ghost sm" onclick="outToInhouse(' + i + ')" title="Đổi về làm tại xưởng CK368 → chọn người làm">↩ Làm tại CK368</button>'
       + '<button type="button" class="ghost sm" style="border-color:#0e7490;color:#0e7490;font-weight:700" onclick="outExportFromForm(' + i + ')" title="Export outsource doc">📤 Xuất phiếu gia công ngoài</button></span>'
       + (inf.warn ? '<span style="color:#b91c1c;width:100%">⚠ ' + esc(inf.warn) + '</span>' : '')
@@ -14998,7 +15024,8 @@ window.addEventListener('online', function(){ _outSrvFailAt = 0; setTimeout(outI
    catalogue hoặc bản vẽ hoặc … hình trước gia công và sau gia công lấy từ zalo")
    • o.photos = [{id, th, k, cap, fam, w, h, at, by, ai}] — CHỈ thông tin; ruột ảnh nằm ở bảng dhp_files (và IndexedDB máy này):
      id = ảnh lớn, th = ảnh nhỏ hiện trong bảng. KHÔNG nhét base64 vào đơn (DATA phải gọn, iPhone giới hạn bộ nhớ).
-   • k: before (trước gia công) · after (sau gia công) · dwg (bản vẽ) · cat (catalogue)
+   • k: before (trước gia công) · after (sau gia công) · dwg (bản vẽ) · cat (catalogue) · send / recv (hàng lúc gửi đi / nhận về
+     gia công ngoài: p.out = nơi gia công, p.shot = giờ chụp; chân ảnh ghi sẵn số đơn, giờ, người chụp để làm bằng chứng)
    • Đơn chưa có hình catalogue → app tự lấy: mã SP (Coding) → dòng khớp nối trong tên hàng (PIC_CAT_AUTO) →
      hình catalogue đã gắn cho đơn khác có ghi "dùng chung cho dòng" (p.fam). Hình tự lấy KHÔNG ghi vào đơn.
    • Bản vẽ khách chỉ được nằm trong dhp_files, không bao giờ đưa vào catalogue_img (repo công khai).
@@ -15006,6 +15033,8 @@ window.addEventListener('online', function(){ _outSrvFailAt = 0; setTimeout(outI
 const PIC_KINDS = [
   {k:'before', lb:'Trước', full:'Trước gia công', c:'#B45309'},
   {k:'after',  lb:'Sau',   full:'Sau gia công',   c:'#15803D'},
+  {k:'recv',   lb:'Nhận về', full:'Nhận về từ gia công ngoài', c:'#7C3AED'},   // 30-12-2026: ảnh bằng chứng lúc gửi / nhận gia công ngoài
+  {k:'send',   lb:'Gửi đi',  full:'Gửi gia công ngoài',        c:'#0E7490'},
   {k:'dwg',    lb:'Bản vẽ',full:'Bản vẽ',         c:'#1D4ED8'},
   {k:'cat',    lb:'Catalogue', full:'Catalogue',  c:'#64748B'}
 ];
@@ -15172,7 +15201,7 @@ function picAuto(o){
 // mọi hình của đơn: ảnh thợ chụp (trước → sau) → catalogue đúng dòng → bản vẽ; minh họa chỉ khi không có gì khác. Mới nhất trước trong từng loại
 function picList(o){
   const own=picOwn(o), out=[], add=function(k){ own.filter(function(p){ return p.k===k; }).sort(function(a,b){ return String(b.at||'').localeCompare(String(a.at||'')); }).forEach(function(p){ out.push(p); }); };
-  add('before'); add('after'); add('cat');
+  add('before'); add('after'); add('recv'); add('send'); add('cat');
   if(!own.some(function(p){ return p.k==='cat'; })) picAuto(o).forEach(function(p){ out.push(p); });
   add('dwg');
   return out;
@@ -15276,6 +15305,44 @@ async function _picPdf(file){
   }
   return out;
 }
+// 30-12-2026 (Kiet: ảnh gửi đi "là bằng chứng"): giờ CHỤP thật = giờ máy ảnh ghi trong file; ảnh vừa chụp thì lấy giờ file; không biết thì ghi "Đưa lên app"
+async function picShotAt(file){
+  try{
+    const v=new DataView(await file.slice(0, 131072).arrayBuffer());
+    if(v.getUint16(0)===0xFFD8){
+      for(let p=2; p+4<v.byteLength;){
+        const mk=v.getUint16(p), len=v.getUint16(p+2); if((mk&0xFF00)!==0xFF00 || mk===0xFFDA) break;
+        if(mk===0xFFE1 && v.getUint32(p+4)===0x45786966){
+          const b=p+10, le=v.getUint16(b)===0x4949, u2=function(x){ return v.getUint16(b+x, le); }, u4=function(x){ return v.getUint32(b+x, le); };
+          const find=function(dir, tag){ const n=u2(dir); for(let i=0;i<n;i++){ const e=dir+2+i*12; if(u2(e)===tag) return e; } return 0; };
+          const ex=find(u4(4), 0x8769), e=ex ? find(u4(ex+8), 0x9003) : 0;
+          if(e){ const at=u4(e+8); let t=''; for(let i=0;i<19;i++) t+=String.fromCharCode(v.getUint8(b+at+i)); const m=t.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
+            if(m && +m[1]>2000){ const d=new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +m[6]); if(!isNaN(d)) return d.toISOString(); } }
+          break;
+        }
+        p+=2+len;
+      }
+    }
+  }catch(e){}
+  const lm=file.lastModified||0; return (lm && Math.abs(Date.now()-lm)<10*60000) ? new Date(lm).toISOString() : '';
+}
+function picStampT(iso){ const d=new Date(iso); return ziPad(d.getHours())+':'+ziPad(d.getMinutes())+' '+ziPad(d.getDate())+'/'+ziPad(d.getMonth()+1)+'/'+d.getFullYear(); }
+// thêm dải chữ DƯỚI ảnh (không che hàng)
+function _picStamp(c, l1, l2){
+  return new Promise(function(ok, ko){
+    const im=new Image();
+    im.onload=function(){ try{
+      const W=im.naturalWidth, H=im.naturalHeight, f0=Math.max(13, Math.round(Math.max(W, H*0.75)*0.03)), cv=document.createElement('canvas'), g=cv.getContext('2d');
+      const fit=function(t, f, b){ g.font=b+f+'px Play, Arial, sans-serif'; const w=g.measureText(t).width; return w>W-f0 ? Math.max(8, Math.floor(f*(W-f0)/w)) : f; };
+      const f1=fit(l1, f0, 'bold '), f2=fit(l2, Math.round(f0*0.82), ''), bar=Math.round(f1*1.5+f2*1.6);
+      cv.width=W; cv.height=H+bar; g.drawImage(im, 0, 0); g.fillStyle='#173E7C'; g.fillRect(0, H, W, bar);
+      g.fillStyle='#fff'; g.textBaseline='top'; g.font='bold '+f1+'px Play, Arial, sans-serif'; g.fillText(l1, f0/2, H+f1*0.32); g.font=f2+'px Play, Arial, sans-serif'; g.fillText(l2, f0/2, H+f1*1.5);
+      const mime=/^data:image\/webp/.test(c.src) ? 'image/webp' : 'image/jpeg'; ok({src:cv.toDataURL(mime, 0.78), w:cv.width, h:cv.height});
+    }catch(e){ ko(e); } };
+    im.onerror=function(){ ko(new Error('không đọc được ảnh')); };
+    im.src=c.src;
+  });
+}
 async function picAdd(orderId, file, opt){
   opt=opt||{}; const k=PIC_BY[opt.k]?opt.k:'before';
   if(!canWork()) return 0;
@@ -15287,8 +15354,10 @@ async function picAdd(orderId, file, opt){
     const o0=picOrder(orderId); if(!o0) throw new Error('không thấy đơn');
     if(picOwn(o0).length>=PIC_MAX) throw new Error('đơn đã có '+PIC_MAX+' hình, bỏ bớt hình cũ rồi thêm');
     const line=(k==='dwg'||k==='cat');   // bản vẽ cần đọc chữ → giữ nét hơn; ảnh chụp nhỏ hơn cho nhẹ kho
-    const c=await _outCompress(part.blob, line?{max:1800, lim:420000}:{max:1400, lim:240000}), t=await _picSmall(c.src);
     const id='PIC-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7), at=new Date().toISOString();
+    let c=await _outCompress(part.blob, line?{max:1800, lim:420000}:{max:1400, lim:240000}), shot='';
+    if(k==='send' || k==='recv'){ shot=await picShotAt(part.blob); c=await _picStamp(c, '#'+(o0.code||'')+' · '+(opt.stamp||PIC_BY[k].full), (shot?'Chụp '+picStampT(shot):'Đưa lên app '+picStampT(at))+' · '+currentActor()+' · DHP'); }
+    const t=await _picSmall(c.src);
     const cap=(String(opt.cap||'').trim()+part.t).trim().slice(0,160);
     const big={id:id, src:c.src, n:cap||PIC_BY[k].full, w:c.w, h:c.h, up:false, orderId:orderId, at:at}, sm=Object.assign({}, big, {id:id+'-t', src:t.src, w:t.w, h:t.h});
     let kept=true;
@@ -15301,6 +15370,7 @@ async function picAdd(orderId, file, opt){
     const o=picOrder(orderId); if(!o) throw new Error('đơn vừa bị xoá');
     const p={id:id, th:id+'-t', k:k, cap:cap, w:c.w, h:c.h, at:at, by:currentActor(), ai:isAiActor()};
     if(k==='cat' && opt.fam) p.fam=String(opt.fam).trim().slice(0,40);
+    if(opt.out) p.out=opt.out; if(shot) p.shot=shot;
     o.photos=(o.photos||[]).concat([p]);
     logOrderChange(o, ['🖼 Thêm hình '+PIC_BY[k].full.toLowerCase()+(cap?': '+cap:'')], 'Hình');
     o.updatedAt=at; _picFam=_picLine=null; save(); n++;
@@ -15585,7 +15655,8 @@ function mkListRm(i, ri){
 }
 function outsourceSheetHtml(o, g, imgMap){
   const no = _outReqNoFor(o, g.partner);
-  const ends = g.rows.map(function(r){ return stageEndDate(r.s); }).filter(Boolean).sort();
+  const _ask = outAskOf(o, g.partner) || {};
+  const ends = (_ask.st === 'ok' && _ask.due) ? [_ask.due] : g.rows.map(function(r){ return stageEndDate(r.s); }).filter(Boolean).sort();
   const starts = g.rows.map(function(r){ return normDate(r.s.startDate); }).filter(Boolean).sort();
   const its = [];
   g.rows.forEach(function(r){ if(r.it && its.indexOf(r.it) < 0) its.push(r.it); });
@@ -15615,6 +15686,7 @@ function outsourceSheetHtml(o, g, imgMap){
       <tr><th>Mã đơn DHP</th><td>${esc(o.code || '')}</td><th style="width:118px">Số lượng</th><td>${qty}</td></tr>
       <tr><th>Tên hàng</th><td colspan="3">${esc(o.name || '')}${its.length ? ' &nbsp;—&nbsp; chi tiết: <b>' + its.map(function(it){ return esc(it.name || ''); }).join(', ') + '</b>' : ''}</td></tr>
       <tr><th>Vật liệu</th><td>${mat || blank}</td><th>Bản vẽ / Rev</th><td>${dwg || blank}</td></tr>
+      ${_ask.size || _ask.kg ? `<tr><th>Kích thước</th><td>${esc(_ask.size || '')}</td><th>Khối lượng</th><td>${_ask.kg ? esc(_ask.kg) + ' kg/cái' + (_askNum(_ask.qty) > 1 ? ', cả lô ' + _askFmt(_askNum(_ask.kg) * _askNum(_ask.qty)) + ' kg' : '') : ''}</td></tr>` : ''}
       ${goods}
       <tr><th>Dự kiến gửi</th><td>${starts.length ? fmtDate(starts[0]) : '____/____/______'}</td><th>Giao lại trước</th><td><b>${ends.length ? fmtDate(ends[ends.length - 1]) : '____/____/______'}</b></td></tr>
     </table>
@@ -15642,19 +15714,21 @@ function _outMissTxt(list){
   return list.map(function(x){ return '• ' + ((x.s.code || '') + ' ' + (x.s.name || '')).trim() + (x.it ? ' (' + (x.it.name || '') + ')' : '') + ' — thiếu: ' + x.missing.join(', '); }).join('\n');
 }
 // XUẤT PHIẾU GIA CÔNG NGOÀI — cả đơn (mỗi NCC 1 tờ) hoặc chỉ NCC của 1 công đoạn (stage)
-function exportOutsourceDoc(id, stage){
+function exportOutsourceDoc(id, stage, xo){   // xo.force = in dù bên gia công chưa nhận làm
   const o = (typeof id === 'object' && id) ? id : (DATA.orders || []).find(function(x){ return x.id === id; });
   if(!o) return;
   const all = outAllInfos(o);
   if(!all.length){ alert('Đơn này không có công đoạn gia công ngoài.\n\nCông đoạn được tính là gia công ngoài khi: người làm là đối tác outsource, hoặc ô "Ở đâu" ghi tên xưởng ngoài.'); return; }
   const opts = { ready:true, stage: stage || null };
-  const gs = outsourceGroups(o, opts);
+  let gs = outsourceGroups(o, opts);
   const scope = stage ? outsourceGroups(o, { stage: stage }).reduce(function(a, g){ return a.concat(g.rows); }, []) : all;
   const miss = scope.filter(function(x){ return x.missing.length; });
   if(!gs.length){
     alert('Chưa xuất được phiếu gia công ngoài — công đoạn còn thiếu thông tin:\n\n' + _outMissTxt(miss) + '\n\nĐiền đủ trong form sửa đơn (bước G2) rồi xuất lại.');
     return;
   }
+  const gs0 = gs.length; gs = outAskGate(o, gs, xo); if(!gs.length) return;   // 30-12-2026: hỏi trước, bên gia công nhận rồi mới xuất phiếu (SX.QĐ02)
+  if(gs.length < gs0) opts.partners = gs.map(function(g){ return _outNorm(g.partner); });
   const title = 'Phieu gia cong ngoai ' + (o.code || '');
   const ids = [];
   gs.forEach(function(g){ g.rows.forEach(function(r){ (r.s.outImgs || []).forEach(function(m){ if(m && m.id && ids.indexOf(m.id) < 0) ids.push(m.id); }); }); });
@@ -15753,7 +15827,7 @@ function outsourceTrack(o, noSave, opts){
     const reqNo = _outReqNoFor(o, g.partner);
     const ends = g.rows.map(function(r){ return stageEndDate(r.s); }).filter(Boolean).sort();
     const starts = g.rows.map(function(r){ return normDate(r.s.startDate); }).filter(Boolean).sort();
-    const due = ends.length ? ends[ends.length - 1] : null;
+    const _ask = outAskOf(o, g.partner), due = (_ask && _ask.st === 'ok' && _ask.due) || (ends.length ? ends[ends.length - 1] : null);   // bên gia công hẹn ngày nào thì theo ngày đó
     const stageIds = g.rows.map(function(r){ return r.s.id; }).filter(Boolean);
     const stTxt = g.rows.map(function(r){ return ((r.s.code || '') + ' ' + (r.s.name || '')).trim(); }).join(', ');
     let rec = DATA.outsourceShipments.find(function(x){ return x && x.orderId === o.id && _outNorm(x.partner) === key; });
@@ -15829,6 +15903,14 @@ function outAfterOrderSaved(id){
 
 /* ---------- TAB OUTSOURCE: theo dõi gửi/nhận + thống kê NCC ---------- */
 function _outStatus(s){
+  const r = _outStatus0(s); if(s.actualReturnDate) return r;
+  try{   // 30-12-2026: phiếu ra trước, bên gia công chưa nhận / hàng chưa rời xưởng → không ghi "đang ở NCC"
+    const o = picOrder(s.orderId), g = o && outAskGroup(o, s.partner), st = g && !g.other && outAskState(o, g);
+    if(st && ['none', 'ask', 'no', 'ok'].indexOf(st.k) >= 0) return Object.assign({}, r, { html: '<span class="pill" style="background:' + OUT_ASK_ST[st.k].c + '">' + esc(outAskTxt(o, g, st)) + '</span>' });
+  }catch(e){}
+  return r;
+}
+function _outStatus0(s){
   if(s.actualReturnDate){
     if(s.committedReturnDate){
       const d = daysBetween(s.committedReturnDate, s.actualReturnDate);
@@ -15879,6 +15961,7 @@ function renderOutsource(){
       <span class="muted small">Dòng <b>tự động</b> được tạo khi xuất phiếu gia công ngoài. Hàng về → bấm <b>📥 Nhận về</b>, ghi kết quả kiểm nhận.
         ${nOpen ? ' · Đang ở NCC: <b>' + nOpen + '</b>' + (nOver ? ' · <b style="color:var(--st-late)">trễ hẹn: ' + nOver + '</b>' : '') : ''}</span>
     </div>
+    ${outAskDeskHtml()}
     <div class="card" style="overflow:auto;padding:0">
       ${ ships.length === 0 ? '<div class="empty">Chưa có lô hàng outsource nào. Từ nay mỗi lần bấm "📤 Xuất phiếu gia công ngoài", app tự tạo dòng theo dõi ở đây.</div>' :
       `<table><thead><tr>
@@ -15890,7 +15973,7 @@ function renderOutsource(){
         return `<tr${x.st.k === 0 ? ' style="background:#fff5f5"' : ''}>
           <td><b>${ord ? esc(ord.code) : '—'}</b><div class="small muted">${ord ? esc(truncate(ord.name, 40)) : ''}</div></td>
           <td><b>${esc(s.partner || '')}</b>${s.auto ? ' <span class="small" style="color:#0e7490;font-weight:700">· tự động</span>' : ''}
-            <div class="small muted">${esc([s.reqNo, s.stages].filter(Boolean).join(' · ') || s.note || '')}</div></td>
+            <div class="small muted">${esc([s.reqNo, s.stages].filter(Boolean).join(' · ') || s.note || '')}</div>${ord && (outPics(ord, 'send', s.partner).length + outPics(ord, 'recv', s.partner).length) ? `<a class="small" style="cursor:pointer;color:#0e7490;font-weight:700" onclick="openOrderPics('${ord.id}')">📷 gửi ${outPics(ord, 'send', s.partner).length} · về ${outPics(ord, 'recv', s.partner).length}</a>` : ''}</td>
           <td>${fmtDate(s.sentDate)}</td>
           <td>${fmtDate(s.committedReturnDate)}</td>
           <td>${fmtDate(s.actualReturnDate)}</td>
@@ -15925,6 +16008,413 @@ function outTabBadge(){
   const b = document.createElement('span'); b.className = 'tabBadge'; b.title = n + ' lô gia công ngoài đang trễ hẹn';
   b.style.cssText = 'display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;background:var(--st-late);color:#fff;border-radius:99px;font-size:10px;font-weight:800;margin-left:6px;padding:0 4px';
   b.textContent = n; tab.appendChild(b);
+}
+
+/* =====================================================================================
+   ❓ HỎI TRƯỚC — NHẬN RỒI MỚI GỬI — CÓ ẢNH LÀM BẰNG CHỨNG (30-12-2026, quy định SX.QĐ02)
+   Kiet: "việc gửi hàng đi … phải có thông tin rõ ràng từ trước … Phải hỏi Outsource trước là có time, có nhận hàng
+   hay ko trước rồi mới gửi đi" · "App có cách nào hổ trợ cho bạn ấy ?" · "nên có hình ảnh gửi đi … là bằng chứng".
+   • o.outAsk[<tên nơi gia công bỏ dấu>] = { partner, stageIds, job, kind, size, qty, kg, dwg, send, need,
+       st:'ask'|'ok'|'no', askAt, askBy, ansAt, ansBy, due, note, nos:[{at,why}],
+       sentAt, sentBy, sentQty, ship, noPic, recvAt, recvBy, recvQty, recvQc }
+     → nằm trong đơn nên máy nào cũng thấy; nơi nào từng không nhận việc gì thì lần sau app nhắc lại (outNoList).
+   • 4 bước: hỏi → nhận → gửi (ảnh) → về (ảnh). Chưa "nhận" thì chưa xuất phiếu, chưa copy tin gửi.
+   • Ảnh = o.photos loại send / recv (picAdd): app ghi thẳng số đơn, nơi gia công, giờ chụp, người chụp lên chân ảnh.
+   • AI ghi hộ từ tin BAO CAO: outAskSet('<số đơn>','<nơi gia công>',{st:'ask'|'ok'|'no', due, why}, '<dòng nhật ký>') ; script/AI in phiếu không bị chặn.
+   ===================================================================================== */
+const OUT_ASK_FROM = '2026-12-30T05:00';   // phiếu theo dõi tạo trước mốc này = hàng đã gửi theo lối cũ, không hỏi lại
+const OUT_ASK_ST = {
+  none:{t:'Chưa hỏi',        c:'#b91c1c', n:0},
+  no:  {t:'Không nhận',      c:'#b91c1c', n:1},
+  ok:  {t:'Đã nhận, chờ gửi',c:'#15803D', n:2},
+  ask: {t:'Đã hỏi, chờ trả lời', c:'#D97706', n:3},
+  sent:{t:'Đang ở nơi gia công', c:'#0EA5E9', n:4},
+  done:{t:'Đã về',           c:'#64748b', n:5}
+};
+var OA = null;   // cửa sổ đang mở {oid, partner, stageIds, d:{ô đang gõ}, why, busy}
+function _askKey(p){ return _outNorm(p) || '__chua_chon__'; }
+function _askIds(g){ return g.rows.map(function(r){ return r.s.id; }).filter(Boolean); }
+function _askT(iso){ if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : mHm(d) + ' ' + ziPad(d.getDate()) + '/' + ziPad(d.getMonth() + 1); }
+function _askNum(v){ const m = String(v == null ? '' : v).replace(',', '.').match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : 0; }
+function _askFmt(n){ return (Math.round(n * 100) / 100).toLocaleString('vi-VN', { maximumFractionDigits: 2 }); }
+function outAskOf(o, partner){ return ((o && o.outAsk) || {})[_askKey(partner)] || null; }
+// nhóm công đoạn theo nơi gia công; nơi chưa có trong đơn (đang hỏi chỗ khác) → lấy theo công đoạn đã hỏi
+function outAskGroup(o, partner, stageIds){
+  const k = _askKey(partner), gs = outsourceGroups(o, {});
+  const g = gs.find(function(x){ return _askKey(x.partner) === k; }); if(g) return g;
+  const ids = stageIds || (outAskOf(o, partner) || {}).stageIds || [], rows = [];
+  gs.forEach(function(x){ x.rows.forEach(function(r){ if(ids.indexOf(r.s.id) >= 0) rows.push(r); }); });
+  return rows.length ? { supplier: partner, partner: partner, rows: rows, other: true } : null;
+}
+function _askShip(o, partner){ const k = _askKey(partner); return (DATA.outsourceShipments || []).find(function(x){ return x && x.orderId === o.id && _askKey(x.partner) === k; }) || null; }
+function outAskState(o, g){
+  const a = outAskOf(o, g.partner), open = g.rows.filter(function(r){ return stageState(r.s) !== 'done'; });
+  const mk = function(k, x){ return Object.assign({ k: k, a: a, open: open }, x || {}); };
+  if(!open.length) return mk('done');
+  if(a && a.sentAt && !g.other) return mk('sent');
+  if(open.some(function(r){ return r.s.status === 'doing' || r.s.actStart; })) return mk('sent');   // đã báo gửi / đang làm bằng tin Zalo
+  if(a && a.st){
+    const ids = a.stageIds || [];
+    if(a.st !== 'no' && ids.length && open.some(function(r){ return r.s.id && ids.indexOf(r.s.id) < 0; })) return mk('none', { more: true });   // thêm việc mới chưa hỏi
+    return mk(a.st);
+  }
+  const s = _askShip(o, g.partner);
+  if(s && !s.actualReturnDate && s.sentDate && s.sentDate <= todayStr() && String(s.createdAt || '') < OUT_ASK_FROM) return mk('sent', { old: true });
+  return mk('none');
+}
+// đang hỏi / đã nhận ở nơi khác cho cùng việc này
+function outAskAlt(o, g){
+  const ids = _askIds(g), k0 = _askKey(g.partner), m = (o && o.outAsk) || {};
+  return Object.keys(m).filter(function(k){ const a = m[k]; return k !== k0 && a && a.st === 'ask' && (a.stageIds || []).some(function(i){ return ids.indexOf(i) >= 0; }); }).map(function(k){ return m[k]; })[0] || null;
+}
+function outAskTxt(o, g, st){
+  st = st || outAskState(o, g); const a = st.a || {};
+  if(st.k === 'none') return st.more ? 'Có thêm việc chưa hỏi' : 'Chưa hỏi';
+  if(st.k === 'ask') return 'Đã hỏi ' + _askT(a.askAt) + ', chờ trả lời';
+  if(st.k === 'ok') return 'Đã nhận' + (a.due ? ', trả ' + fmtDate(a.due) : '') + ' · chưa gửi';
+  if(st.k === 'no') return 'Không nhận' + (_askWhy(a) ? ': ' + _askWhy(a) : '');
+  if(st.k === 'sent') return a.sentAt ? 'Đã gửi ' + _askT(a.sentAt) + (a.due ? ', trả ' + fmtDate(a.due) : '') + (a.recvQty ? ' · đã về ' + a.recvQty + (a.sentQty ? '/' + a.sentQty : '') : '') : 'Đang ở nơi gia công';
+  return 'Đã về';
+}
+function _askWhy(a){ const L = (a && a.nos) || []; return L.length ? L[L.length - 1].why || '' : ''; }
+// nơi này từng trả lời KHÔNG NHẬN việc gì (mọi đơn) → nhắc trước khi hỏi / gửi
+function outNoList(partner){
+  const k = _askKey(partner), out = [];
+  (DATA.orders || []).forEach(function(o){ const a = o && o.outAsk && o.outAsk[k]; ((a && a.nos) || []).forEach(function(x){ if(x && x.why) out.push({ code: o.code, at: x.at, why: x.why }); }); });
+  return out.sort(function(a, b){ return String(b.at).localeCompare(String(a.at)); }).slice(0, 4);
+}
+function outNoHtml(partner){
+  const L = outNoList(partner); if(!L.length) return '';
+  return '<div class="oa-warn">⚠ ' + esc(partner) + ' từng báo không nhận: ' + L.map(function(x){ return '<b>' + esc(x.why) + '</b> (#' + esc(x.code) + ', ' + esc(fmtDate(String(x.at).slice(0, 10))) + ')'; }).join('; ') + '</div>';
+}
+/* ---------- ghi trạng thái (nút bấm, và AI ghi hộ từ tin Zalo) ---------- */
+function outAskSet(order, partner, patch, log){
+  const o = typeof order === 'object' ? picOrder(order.id) : ((DATA.orders || []).find(function(x){ return x && (x.id === order || String(x.code) === String(order)); }) || null);
+  if(!o || !_ot(partner)) return null;
+  patch = Object.assign({}, patch || {});
+  const k = _askKey(partner), a = Object.assign({}, outAskOf(o, partner) || {}, { partner: _ot(partner) }), now = new Date().toISOString();
+  const g = outAskGroup(o, partner, patch.stageIds);
+  if(!patch.stageIds && g && patch.st) patch.stageIds = _askIds(g);
+  if(patch.st === 'ask'){ a.askAt = patch.askAt || now; a.askBy = currentActor(); }
+  if(patch.st === 'ok' || patch.st === 'no'){ a.ansAt = patch.ansAt || now; a.ansBy = currentActor(); }
+  if(patch.st === 'no') a.nos = (a.nos || []).concat([{ at: a.ansAt, why: _ot(patch.why) || 'không nhận' }]).slice(-6);
+  delete patch.why;
+  Object.assign(a, patch);
+  o.outAsk = Object.assign({}, o.outAsk || {}); o.outAsk[k] = a;
+  logOrderChange(o, [log || ('🏭 ' + a.partner + ': ' + (OUT_ASK_ST[a.st] || { t: 'cập nhật' }).t)], 'Gia công ngoài');
+  o.updatedAt = now;
+  save();
+  return a;
+}
+/* ---------- tin hỏi 7 dòng: app điền sẵn từ đơn ---------- */
+function _askJob(o, g){
+  return g.rows.map(function(r){
+    const s = r.s, t = OUT_TYPE_BY[outTypeOf(s)], L = [];
+    if(_ot(s.outNote)) L.push(_ot(s.outNote).replace(/\s*\n\s*/g, '; '));
+    if(t && t.cols) _outRowsOf(s).forEach(function(q){ L.push(t.cols.map(function(c){ return _ot(q[c[0]]); }).filter(Boolean).join(' ')); });
+    (s.checks || []).filter(function(c){ return c && c.kind !== 'ok' && _ot(c.spec) && /\d/.test(c.spec); }).slice(0, 6).forEach(function(c){ L.push(_ot(c.param) + ' ' + _ot(c.spec)); });
+    return _ot(s.name) + (L.length ? ': ' + L.join('; ') : '');
+  }).filter(Boolean).join('\n');
+}
+function _askDefaults(o, g){
+  const its = []; g.rows.forEach(function(r){ if(r.it && its.indexOf(r.it) < 0) its.push(r.it); });
+  const it = its.length === 1 ? its[0] : null, mats = (o.materials || []).filter(function(m){ return m && _ot(m.material); }).map(function(m){ return _ot(m.material); });
+  const nm = _ot((it && it.name) || o.name).split(/\n/)[0].replace(/\s+/g, ' ');
+  const mat = _outMat1(o) || (mats.length === 1 ? mats[0] : '');
+  const sz = nm.match(/(?:ø|phi|d)\s*\d+(?:[.,]\d+)?\s*(?:x|×|\*)\s*(?:l\s*)?\d+(?:[.,]\d+)?(?:\s*(?:x|×|\*)\s*\d+(?:[.,]\d+)?)?/i);
+  const st = g.rows.map(function(r){ return normDate(r.s.startDate); }).filter(Boolean).sort(), en = g.rows.map(function(r){ return stageEndDate(r.s); }).filter(Boolean).sort();
+  const td = todayStr();
+  return { job: _askJob(o, g), kind: nm + (mat && _outNorm(nm).indexOf(_outNorm(mat)) < 0 ? ', vật liệu ' + mat : ''), size: sz ? sz[0] : '',
+    qty: _ot(mQtyTxt(o, it)), kg: '', dwg: 'gửi kèm', send: st.length && st[0] > td ? st[0] : td, need: en.length ? en[en.length - 1] : '' };
+}
+// ước khối lượng 1 cái theo kích thước ngoài, coi như đặc (người gõ sửa được)
+function outAskKg(size, kind){
+  const n = String(size || '').replace(/,/g, '.'), rho = /nhom|alu|al ?60|al ?70|a60/.test(_outNorm(kind)) ? 2.7 : 7.85;
+  let m = n.match(/(?:ø|phi|d)\s*(\d+(?:\.\d+)?)\D+?(\d+(?:\.\d+)?)/i), v = 0;
+  if(m) v = Math.PI / 4 * m[1] * m[1] * m[2];
+  else if((m = n.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)/i))) v = m[1] * m[2] * m[3];
+  const kg = v * rho / 1e6; return kg > 0 ? (kg < 1 ? Math.round(kg * 100) / 100 : Math.round(kg * 10) / 10) : 0;
+}
+const OUT_ASK_NEED = [['job', 'làm gì'], ['kind', 'loại hàng, vật liệu'], ['size', 'kích thước'], ['qty', 'số lượng'], ['kg', 'khối lượng'], ['dwg', 'bản vẽ hoặc ảnh'], ['send', 'ngày gửi'], ['need', 'ngày cần lấy']];
+function outAskMissing(d){ return OUT_ASK_NEED.filter(function(x){ return !_ot(d[x[0]]); }).map(function(x){ return x[1]; }); }
+function outAskText(o, partner, d){
+  const kg = _askNum(d.kg), q = _askNum(d.qty), u = _ot(d.qty).replace(/^[\d.,\s]+/, '').split(/[\s,;(]/)[0] || 'cái';
+  const L = ['Chào anh/chị, bên em có hàng cần gia công (mã DHP #' + (o.code || '') + '), nhờ xem giúp:',
+    '1. Làm gì: ' + _ot(d.job).replace(/\s*\n\s*/g, ' | '),
+    '2. Loại hàng: ' + _ot(d.kind),
+    '3. Kích thước: ' + _ot(d.size) + (/mm|bản vẽ/i.test(d.size) ? '' : ' mm'),
+    '4. Số lượng: ' + _ot(d.qty),
+    '5. Khối lượng: ' + (kg ? 'khoảng ' + _askFmt(kg) + ' kg/' + u + (q > 1 ? ', cả lô ' + _askFmt(kg * q) + ' kg' : '') : _ot(d.kg)),
+    '6. Bản vẽ, ảnh: ' + _ot(d.dwg),
+    '7. Thời gian: gửi ngày ' + fmtDate(d.send) + ', cần lấy về ngày ' + fmtDate(d.need),
+    'Bên mình có nhận làm việc này không, ngày nào trả, giá bao nhiêu? Anh/chị trả lời giúp, em mới gửi hàng qua. Cảm ơn anh/chị.'];
+  return outRedactText(L.join('\n'), o, partner);
+}
+function outAskGroupLine(o, g){   // dòng báo nhóm BAO CAO sau khi bên kia nhận (bước 3 của quy định)
+  const a = outAskOf(o, g.partner) || {};
+  return '#' + (o.code || '') + ' ' + g.rows.map(function(r){ return ((r.s.code || '') + ' ' + truncate(_ot(r.s.name), 40)).trim(); }).join(', ') + ': ' + g.partner + ' đã nhận làm'
+    + (a.qty ? ' ' + a.qty : '') + ', gửi ngày ' + fmtDate(a.send || todayStr()) + ', trả ngày ' + fmtDate(a.due);
+}
+function _askCopy(txt, msg){
+  const done = function(){ outToast(msg); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt, done); }); else fallbackCopy(txt, done);
+}
+/* ---------- cửa sổ Hỏi → Nhận → Gửi → Về (máy tính + điện thoại dùng chung) ---------- */
+function openOutAsk(oid, partner, why, stageIds){
+  const o = picOrder(oid); if(!o) return;
+  const g = outAskGroup(o, partner, stageIds);
+  if(!g || !_ot(g.partner)){ alert('Đơn ' + (o.code || '') + ' chưa chọn nơi gia công. Mở đơn, ghi tên nơi gia công ở ô "Ở đâu" của công đoạn rồi bấm Lưu.'); return; }
+  let bg = document.getElementById('modalOutAsk');
+  if(!bg){
+    bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modalOutAsk'; bg.style.zIndex = 55;
+    bg.innerHTML = '<div class="modal" style="max-width:660px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 id="oa_title" style="margin:0"></h3><button class="ghost sm" onclick="closeOutAsk()">✕ Đóng</button></div><div id="oa_body"></div></div>';
+    document.body.appendChild(bg);
+  }
+  const a = outAskOf(o, g.partner) || {}, def = _askDefaults(o, g), d = {};
+  Object.keys(def).forEach(function(k){ d[k] = _ot(a[k]) || def[k]; });
+  if(d.send < todayStr()) d.send = todayStr();
+  Object.assign(d, { due: a.due || '', note: a.note || '', sentQty: a.sentQty || d.qty, ship: a.ship || '', recvQty: '', recvQc: 'pending' });
+  OA = { oid: oid, partner: g.partner, stageIds: _askIds(g), d: d, why: why || '', busy: '' };
+  outAskRender(); openModal('modalOutAsk');
+}
+function closeOutAsk(){ OA = null; closeModal('modalOutAsk'); try{ renderAll(); }catch(e){} }
+function _oaIn(k, label, ph, type, extra){
+  const v = esc(OA.d[k] || '');
+  return '<div class="oa-f"><label>' + label + '</label>' + (type === 'area' ? '<textarea rows="3" placeholder="' + esc(ph) + '" oninput="outAskType(\'' + k + '\',this.value)">' + v + '</textarea>'
+    : '<input type="' + (type || 'text') + '"' + ' value="' + v + '" placeholder="' + esc(ph || '') + '" oninput="outAskType(\'' + k + '\',this.value)">') + (extra || '') + '</div>';
+}
+function outAskType(k, v){ if(!OA) return; OA.d[k] = v; outAskHint(); }
+function outAskHint(){
+  const m = document.getElementById('oa_miss'), h = document.getElementById('oa_kg'); if(!OA) return;
+  if(m){ const L = outAskMissing(OA.d); m.innerHTML = L.length ? '<span style="color:#b45309">Còn thiếu: ' + esc(L.join(', ')) + '</span>' : '<span style="color:#15803D;font-weight:700">✓ Đủ thông tin</span>'; }
+  if(h){ const e = outAskKg(OA.d.size, OA.d.kind); h.innerHTML = (e && !_ot(OA.d.kg)) ? '<a onclick="outAskKgFill()">Ước theo kích thước: ' + _askFmt(e) + ' kg/cái (coi như đặc), bấm để điền</a>' : ''; }
+}
+function outAskKgFill(){ if(!OA) return; OA.d.kg = String(outAskKg(OA.d.size, OA.d.kind)).replace('.', ','); outAskRender(); }
+function outPics(o, k, partner){ const key = _askKey(partner); return picOwn(o).filter(function(p){ return p.k === k && (!p.out || p.out === key); }); }
+function _oaPicHtml(o, k){
+  const L = outPics(o, k, OA.partner);
+  return '<div class="oa-pics">' + L.map(function(p){ return '<a onclick="outPicOpen(\'' + p.id + '\')">' + picThumb(p) + '</a>'; }).join('')
+    + '<label class="pv-file' + (OA.busy === k ? ' busy' : '') + '">' + (OA.busy === k ? '⏳ Đang lưu…' : '📷 ' + (L.length ? 'Thêm ảnh' : (k === 'send' ? 'Chụp hàng gửi đi' : 'Chụp hàng nhận về'))) + '<input type="file" accept="image/*" multiple onchange="outAskPics(\'' + k + '\',this.files)"></label></div>';
+}
+function outPicOpen(pid){ const oid = OA && OA.oid; if(!oid) return; openOrderPics(oid); const b = document.getElementById('modalPic'); if(b) b.style.zIndex = 58; const o = picOrder(oid); PV.sel = pid; if(o) picRender(); }
+function outAskRender(){
+  if(!OA) return; const o = picOrder(OA.oid), box = document.getElementById('oa_body'); if(!o || !box) return;
+  const g = outAskGroup(o, OA.partner, OA.stageIds); if(!g){ closeOutAsk(); return; }
+  const st = outAskState(o, g), a = st.a || {}, step = { none: 0, no: 0, ask: 1, ok: 2, sent: 3, done: 4 }[st.k];
+  document.getElementById('oa_title').textContent = '#' + (o.code || '') + ' · ' + OA.partner;
+  let h = '<div class="oa-steps">' + ['Hỏi', 'Bên đó nhận', 'Gửi hàng', 'Nhận về'].map(function(t, i){ return '<span class="' + (i < step ? 'ok' : (i === step ? 'on' : '')) + '">' + (i < step ? '✓ ' : (i + 1) + '. ') + t + '</span>'; }).join('') + '</div>'
+    + '<div class="oa-job"><b>' + g.rows.map(function(r){ return esc(((r.s.code || '') + ' ' + (r.s.name || '')).trim()); }).join('<br>') + '</b><div class="muted small">' + esc(truncate(_ot(o.name).replace(/\s+/g, ' '), 110)) + '</div></div>'
+    + '<div style="margin:6px 0"><span class="pill" style="background:' + OUT_ASK_ST[st.k].c + '">' + esc(outAskTxt(o, g, st)) + '</span></div>';
+  if(OA.why === 'print' && step < 2) h += '<div class="oa-warn">Chưa xuất phiếu: ' + esc(OA.partner) + ' chưa trả lời nhận làm. Hỏi trước, bên đó nhận rồi hàng mới rời xưởng.</div>';
+  h += outNoHtml(OA.partner);
+  if(!canWork()) h += '<div class="small muted">Muốn ghi: bấm "🔓 Đổi quyền" và nhập mật khẩu thợ.</div>';
+  // 1. tin hỏi
+  const askForm = _oaIn('job', '1. Làm gì (kích thước phải làm, dung sai)', 'VD: cắt 2 rãnh then 5 JS9 sâu đáy 15,3', 'area')
+    + _oaIn('kind', '2. Loại hàng, vật liệu, đã làm tới đâu', 'VD: khớp nối nhôm, đã tiện lỗ')
+    + '<div class="oa-2">' + _oaIn('size', '3. Kích thước (mm)', 'VD: Ø33 × 50') + _oaIn('qty', '4. Số lượng', 'VD: 4 cái, 8 rãnh') + '</div>'
+    + '<div class="oa-2">' + _oaIn('kg', '5. Khối lượng 1 cái (kg)', 'VD: 0,06', 'text', '<div id="oa_kg" class="small"></div>') + _oaIn('dwg', '6. Bản vẽ, ảnh', 'gửi kèm') + '</div>'
+    + '<div class="oa-2">' + _oaIn('send', '7. Ngày gửi', '', 'date') + _oaIn('need', 'Cần lấy về ngày', '', 'date') + '</div>'
+    + '<div id="oa_miss" class="small" style="margin:6px 0"></div>'
+    + '<button class="oa-b go" onclick="outAskCopy()">📋 Chép tin hỏi ' + esc(OA.partner) + '</button>';
+  if(st.k === 'no') h += '<button class="oa-b go" onclick="outAskOther()">Hỏi nơi khác</button><details class="oa-s"><summary>Hỏi lại ' + esc(OA.partner) + '</summary>' + askForm + '</details>';
+  else if(step >= 2) h += '<details class="oa-s"><summary>Tin hỏi đã gửi' + (a.askAt ? ' ' + esc(_askT(a.askAt)) + ' · ' + esc(a.askBy || '') : '') + '</summary>' + askForm + '</details>';
+  else h += '<div class="oa-s"><h4>Tin hỏi</h4>' + askForm + '</div>';
+  // 2. trả lời
+  if(step < 2) h += '<div class="oa-s"><h4>' + esc(OA.partner) + ' trả lời</h4><div class="oa-2">' + _oaIn('due', 'Hẹn ngày trả', '', 'date') + (canEdit() ? _oaIn('note', 'Ghi chú (giá, ai trả lời)', '') : '') + '</div>'
+    + '<div class="oa-r"><button class="oa-b ok" onclick="outAskYes()">✓ Nhận làm</button><button class="oa-b no" onclick="outAskNo()">✗ Không nhận</button></div></div>';
+  else if(st.k === 'ok') h += '<div class="oa-r"><button class="oa-b gh" onclick="outAskReport()">📋 Chép dòng báo nhóm BAO CAO</button><button class="oa-b gh" onclick="outAskPrint()">📤 Xuất phiếu gia công ngoài</button></div>';
+  // 3. gửi
+  if(st.k === 'ok' || (st.k === 'sent' && a.sentAt)) h += '<div class="oa-s"><h4>Gửi hàng</h4><div class="small muted">Chụp hết hàng trước khi giao, thấy rõ số cái và số đơn. App ghi giờ và tên người chụp lên ảnh.</div>' + _oaPicHtml(o, 'send')
+    + (st.k === 'ok' ? '<div class="oa-2">' + _oaIn('sentQty', 'Số lượng gửi', '') + _oaIn('ship', 'Ai mang, xe nào', 'VD: Grab, biển số') + '</div><button class="oa-b ok" onclick="outAskSent()">🚚 Đã gửi hàng</button>'
+      : '<div class="small">Gửi ' + esc(a.sentQty || '') + ' lúc ' + esc(_askT(a.sentAt)) + ' · ' + esc(a.sentBy || '') + (a.ship ? ' · ' + esc(a.ship) : '') + (a.noPic ? ' · <b style="color:#b45309">không có ảnh: ' + esc(a.noPic) + '</b>' : '') + '</div>') + '</div>';
+  // 4. về
+  if(st.k === 'sent') h += '<div class="oa-s"><h4>Nhận về</h4>' + _oaPicHtml(o, 'recv') + '<div class="oa-2">' + _oaIn('recvQty', 'Số lượng về', a.sentQty || OA.d.qty)
+    + '<div class="oa-f"><label>Kiểm khi nhận</label><select onchange="outAskType(\'recvQc\',this.value)">' + [['pending', 'Chưa kiểm'], ['pass', 'Đã kiểm, đạt'], ['fail', 'Có lỗi']].map(function(x){ return '<option value="' + x[0] + '"' + (OA.d.recvQc === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div></div>'
+    + '<button class="oa-b ok" onclick="outAskBack()">📥 Đã nhận về</button></div>';
+  if(st.k === 'done') h += '<div class="oa-s"><h4>Đã về</h4>' + _oaPicHtml(o, 'recv') + '<div class="small">' + (a.recvAt ? esc(_askT(a.recvAt)) + ' · ' + esc(a.recvBy || '') + (a.recvQty ? ' · ' + esc(a.recvQty) : '') : 'Công đoạn đã báo xong.') + '</div></div>';
+  box.innerHTML = h; outAskHint();
+}
+function _oaKeep(){ const p = {}; ['job', 'kind', 'size', 'qty', 'kg', 'dwg', 'send', 'need'].forEach(function(k){ p[k] = _ot(OA.d[k]); }); p.stageIds = OA.stageIds; return p; }
+function outAskCopy(){
+  if(!OA || !requireWork()) return; const o = picOrder(OA.oid); if(!o) return;
+  const m = outAskMissing(OA.d); if(m.length){ alert('Tin hỏi còn thiếu: ' + m.join(', ') + '.\n\nĐiền đủ để bên gia công trả lời được ngay.'); return; }
+  const a = outAskOf(o, OA.partner), p = _oaKeep(), t = outAskText(o, OA.partner, OA.d);
+  _askCopy(t, '✓ Đã chép. Dán vào Zalo của <b>' + esc(OA.partner) + '</b>, gửi kèm bản vẽ hoặc ảnh.' + (t.indexOf('•••') >= 0 ? '<br>App đã che tên khách hoặc số báo giá bằng dấu •••, xem lại trước khi gửi.' : ''));
+  if(!a || a.st !== 'ok') p.st = 'ask';
+  outAskSet(o, OA.partner, p, '❓ Hỏi ' + OA.partner + ' trước khi gửi hàng'); outAskRender();
+}
+function outAskYes(){
+  if(!OA || !requireWork()) return; const o = picOrder(OA.oid); if(!o) return;
+  if(!OA.d.due){ alert('Ghi ngày ' + OA.partner + ' hẹn trả hàng.'); return; }
+  const g = outAskGroup(o, OA.partner, OA.stageIds), other = g && g.other;
+  if(other){   // nhận làm ở nơi khác → đổi nơi gia công của công đoạn cho khớp
+    const s0 = (DATA.staff || []).find(function(x){ return x && x.type === 'outsource' && x.active !== false && _outNorm(x.name) === _outNorm(OA.partner); }), from = g.rows[0] && outQuick(g.rows[0].s);
+    g.rows.forEach(function(r){ r.s.location = OA.partner; r.s.assignee = s0 ? s0.id : ''; });
+    try{ syncAssignmentsFromOrder(o); }catch(e){ console.error(e); }
+    logOrderChange(o, ['🏭 Đổi nơi gia công: ' + (from || '—') + ' → ' + OA.partner], 'Gia công ngoài');
+  }
+  outAskSet(o, OA.partner, Object.assign(_oaKeep(), { st: 'ok', due: OA.d.due, note: _ot(OA.d.note) }), '✓ ' + OA.partner + ' nhận làm, hẹn trả ' + fmtDate(OA.d.due));
+  const plan = g ? g.rows.map(function(r){ return stageEndDate(r.s); }).filter(Boolean).sort().pop() : '';
+  if(other) outToast('Đổi nơi gia công: nhắn nhóm BAO CAO cho anh Kiệt duyệt rồi mới gửi.');
+  else if(plan && OA.d.due > plan) outToast('⚠ Hẹn trả ' + fmtDate(OA.d.due) + ' trễ hơn kế hoạch ' + fmtDate(plan) + '. Nhắn điều phối dời các việc sau.');
+  OA.why = ''; outAskRender();
+}
+function outAskNo(){
+  if(!OA || !requireWork()) return; const o = picOrder(OA.oid); if(!o) return;
+  const w = prompt(OA.partner + ' không nhận vì sao? (VD: không bắn điện, hết máy tới 05/01)', ''); if(w === null) return;
+  outAskSet(o, OA.partner, Object.assign(_oaKeep(), { st: 'no', why: w }), '✗ ' + OA.partner + ' không nhận' + (_ot(w) ? ': ' + _ot(w) : '')); outAskRender();
+}
+function outAskOther(){
+  if(!OA) return;
+  const L = (DATA.partners || []).map(function(p){ return p && p.name; }).filter(function(n){ return n && _askKey(n) !== _askKey(OA.partner); });
+  const n = prompt('Hỏi nơi nào? Ghi tên nơi gia công.' + (L.length ? '\nĐang có: ' + L.join(', ') : ''), ''); if(!_ot(n)) return;
+  const hit = L.find(function(x){ return _outNorm(x) === _outNorm(n); }) || _ot(n), keep = OA.d, ids = OA.stageIds, oid = OA.oid;
+  openOutAsk(oid, hit, '', ids); if(OA) { ['job', 'kind', 'size', 'qty', 'kg', 'dwg', 'need'].forEach(function(k){ OA.d[k] = keep[k]; }); outAskRender(); }
+}
+function outAskReport(){ const o = OA && picOrder(OA.oid), g = o && outAskGroup(o, OA.partner, OA.stageIds); if(g) _askCopy(outAskGroupLine(o, g), '✓ Đã chép. Dán vào nhóm <b>BAO CAO CONG VIEC</b>.'); }
+function outAskPrint(){ const o = OA && picOrder(OA.oid), g = o && outAskGroup(o, OA.partner, OA.stageIds); if(g) exportOutsourceDoc(o.id, g.rows[0].s); }
+async function outAskPics(k, files){
+  const L = [].slice.call(files || []); if(!OA || OA.busy || !L.length || !requireWork()) return;
+  const me = OA, o = picOrder(OA.oid); if(!o) return;
+  OA.busy = k; outAskRender(); let err = '';
+  for(const f of L){ try{ await picAdd(me.oid, f, { k: k, out: _askKey(me.partner), cap: (k === 'send' ? 'Gửi ' : 'Nhận về từ ') + me.partner, stamp: (k === 'send' ? 'GỬI ' : 'NHẬN VỀ TỪ ') + me.partner }); }catch(e){ err = (e && e.message) || String(e); console.error('outAskPics', e); } }
+  me.busy = ''; if(OA === me) outAskRender();
+  if(err) alert('Không thêm được ảnh: ' + err);
+}
+// báo gửi / nhận về cho từng công đoạn: đi qua bộ đọc tin chung (ziParseSeg + ziApplyRows) để luật giống tin BAO CAO
+function _oaStageReport(o, rows, line, tail){
+  const out = [], errs = [];
+  rows.forEach(function(r){
+    const txt = '#' + (o.code || '') + (r.s.code ? ' ' + r.s.code : '') + ' ' + line, seg = ziSegments(txt)[0]; if(!seg) return;
+    const ii = r.it ? (o.items || []).indexOf(r.it) : -1, z = ziParseSeg(seg, txt, todayStr(), currentActor(), { o: o, x: { s: r.s, it: r.it, ii: ii } });
+    z.time = mHm(); z.raw = txt + (tail ? ' (' + tail + ')' : '');
+    if(z.err) errs.push(z.err); else out.push(z);
+  });
+  if(out.length) ziApplyRows(out, 'App');
+  return errs;
+}
+function _askShipSync(o, partner, patch){
+  outsourceTrack(o, true, { partners: [_askKey(partner)] });
+  const s = _askShip(o, partner); if(s) Object.assign(s, patch, { touched: true });
+  return s;
+}
+function outAskSent(){
+  if(!OA || !requireWork()) return; const o = picOrder(OA.oid), g = o && outAskGroup(o, OA.partner, OA.stageIds); if(!g) return;
+  const st = outAskState(o, g), n = outPics(o, 'send', OA.partner).length; let noPic = '';
+  if(st.k !== 'ok'){ alert(OA.partner + ' chưa nhận làm, chưa gửi hàng.'); return; }
+  const gate = st.open.find(function(r){ return !stkGateOk(o, r.s, (r.it && r.it.id) || null); });
+  if(gate){ alert('🔍 Chưa kiểm hàng xuất kho (mã + kích thước), chưa cho gửi đi. Lập phiếu kiểm ở tab Kho trước.'); return; }
+  if(!n){ noPic = _ot(prompt('Chưa có ảnh hàng gửi đi. Ảnh là bằng chứng số lượng và tình trạng hàng lúc rời xưởng.\n\nBấm Hủy để quay lại chụp. Nếu thật sự không chụp được, ghi lý do:', '')); if(!noPic) return; }
+  const p = { sentAt: new Date().toISOString(), sentBy: currentActor(), sentQty: _ot(OA.d.sentQty), ship: _ot(OA.d.ship), noPic: noPic };
+  outAskSet(o, OA.partner, p, '🚚 Gửi ' + OA.partner + (p.sentQty ? ' ' + p.sentQty : '') + ' · ' + (n ? n + ' ảnh' : 'không có ảnh: ' + noPic) + (p.ship ? ' · ' + p.ship : ''));
+  _askShipSync(o, OA.partner, { sentDate: todayStr(), committedReturnDate: (st.a && st.a.due) || null, dueEdited: true, actualReturnDate: null });
+  const errs = _oaStageReport(o, st.open, 'bđ', 'gửi ' + OA.partner + (p.sentQty ? ', ' + p.sentQty : '') + (n ? ', ' + n + ' ảnh' : ''));
+  save(); if(errs.length) alert('Đã ghi gửi hàng. Công đoạn chưa chuyển trạng thái: ' + errs[0]);
+  else outToast('🚚 Đã ghi gửi hàng cho <b>' + esc(OA.partner) + '</b>.');
+  outAskRender();
+}
+function outAskBack(){
+  if(!OA || !requireWork()) return; const o = picOrder(OA.oid), g = o && outAskGroup(o, OA.partner, OA.stageIds); if(!g) return;
+  const st = outAskState(o, g), a = st.a || {}, q = _askNum(OA.d.recvQty || a.sentQty || OA.d.qty), tot = _askNum(a.sentQty || OA.d.qty) || q, n = outPics(o, 'recv', OA.partner).length;
+  if(!q){ alert('Ghi số lượng về.'); return; }
+  if(!n && !confirm('Chưa có ảnh hàng nhận về. Vẫn ghi đã nhận?')) return;
+  const full = q >= tot, name = OA.partner, qc = OA.d.recvQc;
+  outAskSet(o, name, { recvAt: new Date().toISOString(), recvBy: currentActor(), recvQty: String(q), recvQc: qc }, '📥 Nhận về từ ' + name + ' ' + q + '/' + tot + (n ? ' · ' + n + ' ảnh' : ' · không có ảnh') + (qc === 'fail' ? ' · CÓ LỖI' : ''));
+  _askShipSync(o, name, full ? { actualReturnDate: todayStr(), inputQcResult: qc } : {});
+  const errs = _oaStageReport(o, st.open, 'nhận về ' + q + '/' + tot, 'từ ' + name + (n ? ', ' + n + ' ảnh' : ''));
+  save();
+  if(errs.length) alert('Đã ghi hàng về. Công đoạn chưa báo xong được: ' + errs[0]);
+  else outToast(full ? '📥 Đã nhận đủ ' + q + '/' + tot + ' từ <b>' + esc(name) + '</b>.' : '📥 Mới về ' + q + '/' + tot + ', công đoạn vẫn để đang làm.');
+  outAskRender();
+  if(qc === 'fail' && canEdit() && confirm('Hàng có lỗi khi nhận về. Lập phiếu NCR cho đơn này luôn?')){ closeOutAsk(); ncrForOrder(o.id); }
+}
+/* ---------- danh sách việc gia công ngoài đang mở: hỏi / gửi / nhận ---------- */
+function outAskList(){
+  const L = [];
+  (DATA.orders || []).forEach(function(o){
+    if(!o || ['delivered', 'done_waiting', 'hold'].indexOf(o.status) >= 0) return;
+    let gs = []; try{ gs = outsourceGroups(o, {}); }catch(e){ console.error('outAskList', e); }
+    gs.forEach(function(g){
+      if(!g.partner) return;
+      const st = outAskState(o, g); if(st.k === 'done') return;
+      const d = st.open.map(function(r){ return normDate(r.s.startDate); }).filter(Boolean).sort()[0] || '', e = st.open.map(function(r){ return stageEndDate(r.s); }).filter(Boolean).sort().pop() || '';
+      L.push({ o: o, g: g, st: st, d: st.k === 'sent' ? ((st.a && st.a.due) || e) : d, alt: outAskAlt(o, g) });
+    });
+  });
+  return L.sort(function(a, b){ return String(a.d || '9').localeCompare(String(b.d || '9')) || OUT_ASK_ST[a.st.k].n - OUT_ASK_ST[b.st.k].n; });
+}
+// đuôi cho tin giao việc: " (chưa hỏi)" / " (đã nhận, trả …)"
+function outAskTail(o, s){
+  try{ const inf = o && s && _outInfoOf(o, s), g = inf && inf.partner && outAskGroup(o, inf.partner); return g && !g.other ? ' (' + outAskTxt(o, g).toLowerCase() + ')' : ''; }catch(e){ return ''; }
+}
+function outAskCard(x){
+  const o = x.o, g = x.g, st = x.st, C = OUT_ASK_ST[st.k], td = todayStr(), alt = x.alt, np = outPics(o, 'send', g.partner).length;
+  const on = 'openOutAsk(\'' + o.id + '\',\'' + esc(jsq(alt ? alt.partner : g.partner)) + '\')';
+  const late = x.d && x.d < td, when = x.d ? (st.k === 'sent' ? 'hẹn về ' : 'kế hoạch gửi ') + fmtDate(x.d) + (late ? ' · trễ' : '') : '';
+  const b = { none: ['❓ Tin hỏi', 'go'], ask: ['Ghi trả lời', 'go'], no: ['Hỏi nơi khác', 'warn'], ok: ['📷 Chụp ảnh, gửi hàng', 'ok'], sent: ['📥 Nhận về', 'gh'] }[alt ? 'ask' : st.k];
+  return '<div class="m-card" style="border-left-color:' + C.c + '"><div onclick="openOrderView(\'' + o.id + '\')" style="cursor:pointer"><span class="m-no">#' + esc(o.code || '') + '</span> <b>🏭 ' + esc(g.partner) + '</b>'
+    + '<div class="m-sub">' + st.open.map(function(r){ return esc(((r.s.code || '') + ' ' + truncate(_ot(r.s.name), 54)).trim()); }).join('<br>') + (mQtyTxt(o) ? ' · ' + esc(mQtyTxt(o)) : '') + '</div></div>'
+    + '<div class="m-row" style="margin-top:6px"><span class="m-pill" style="background:' + C.c + '">' + esc(outAskTxt(o, g, st)) + '</span>' + (st.k === 'sent' && np ? '<span class="m-sub" style="margin:0">📷 ' + np + '</span>' : '') + '<span class="m-sub" style="margin:0' + (late ? ';color:#b91c1c;font-weight:700' : '') + '">' + esc(when) + '</span></div>'
+    + (alt ? '<div class="m-note">Đang hỏi ' + esc(alt.partner) + ' từ ' + esc(_askT(alt.askAt)) + '</div>' : '')
+    + '<div class="m-row"><button class="m-btn ' + b[1] + ' sm" onclick="' + on + '">' + b[0] + '</button></div></div>';
+}
+function jsq(s){ return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+// điện thoại: người điều phối gửi / nhận (Tuấn Kiệt) và quản lý thấy ngay dưới "Việc của tôi"
+function outAskMobileHtml(me){
+  if(!(canEdit() || (me && me === oweOutCoordId()))) return '';
+  const L = outAskList(); if(!L.length) return '';
+  const lim = ziAddDays(todayStr(), 2), now = L.filter(function(x){ return !x.d || x.d <= lim || x.st.k !== 'none'; }), later = L.length - now.length, S = M.outAll ? L : now;
+  return '<div class="m-h">🏭 Gửi gia công ngoài <span class="c">' + L.length + ' việc</span></div>'
+    + (S.length ? S.map(outAskCard).join('') : '<div class="m-empty" style="padding:8px">Chưa có việc phải hỏi hoặc gửi trong 2 ngày tới.</div>')
+    + (later ? '<div class="m-row" style="margin:2px 2px 8px"><button class="m-btn gh sm" onclick="M.outAll=!M.outAll;renderMobile()">' + (M.outAll ? 'Thu gọn' : 'Xem thêm ' + later + ' việc sau ngày ' + fmtDate(lim)) + '</button></div>' : '');
+}
+// tab Outsource trên máy tính
+function outAskDeskHtml(){
+  const L = outAskList(); if(!L.length) return '';
+  const c = function(k){ return L.filter(function(x){ return x.st.k === k; }).length; };
+  return '<h2 class="sec"><span class="bar"></span>Hỏi trước, nhận rồi mới gửi</h2><div class="small muted" style="margin:-4px 0 8px">Chưa hỏi <b>' + c('none') + '</b> · chờ trả lời <b>' + c('ask') + '</b> · không nhận <b>' + c('no') + '</b> · đã nhận, chờ gửi <b>' + c('ok') + '</b> · đang ở nơi gia công <b>' + c('sent') + '</b></div>'
+    + '<div class="oa-grid">' + L.map(outAskCard).join('') + '</div><h2 class="sec"><span class="bar"></span>Theo dõi gửi / nhận</h2>';
+}
+// cửa sổ xem đơn
+function outAskOrderHtml(o){
+  let gs = []; try{ gs = outsourceGroups(o, {}); }catch(e){}
+  gs = gs.filter(function(g){ return g.partner; }); if(!gs.length) return '';
+  return '<div style="margin-top:8px"><b style="font-size:12px">🏭 Gửi gia công ngoài</b>' + gs.map(function(g){
+    const st = outAskState(o, g), n = outPics(o, 'send', g.partner).length, m = outPics(o, 'recv', g.partner).length;
+    return '<div style="display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap;font-size:12px;margin-top:4px"><b>' + esc(g.partner) + '</b><span class="pill" style="background:' + OUT_ASK_ST[st.k].c + '">' + esc(outAskTxt(o, g, st)) + '</span>'
+      + '<span class="muted">📷 gửi ' + n + ' · về ' + m + '</span><button class="ghost sm" onclick="openOutAsk(\'' + o.id + '\',\'' + esc(jsq(g.partner)) + '\')">' + ({ none: '❓ Tin hỏi', ask: 'Ghi trả lời', no: 'Hỏi nơi khác', ok: '📷 Gửi hàng', sent: '📥 Nhận về', done: 'Xem' }[st.k]) + '</button></div>';
+  }).join('') + '</div>';
+}
+// form sửa đơn: nút hỏi ngay ở khối gia công ngoài
+function outAskFormHtml(i, inf, o){
+  const live = o && o.id && picOrder(o.id); if(!inf || !inf.partner) return '';
+  const g = live && outAskGroup(live, inf.partner), st = g && !g.other ? outAskState(live, g) : null;
+  return (st ? '<span class="pill" style="background:' + OUT_ASK_ST[st.k].c + '">' + esc(outAskTxt(live, g, st)) + '</span>' : '') + '<button type="button" class="ghost sm" onclick="outAskFromForm(' + i + ')" title="Tin hỏi soạn sẵn, ghi bên gia công nhận hay không, ảnh hàng gửi đi / nhận về">❓ Hỏi trước</button>';
+}
+function outAskFromForm(i){
+  const x = _outFormInfo(i), live = x && x.o && x.o.id && picOrder(x.o.id), g = live && x.inf.partner && outAskGroup(live, x.inf.partner);
+  if(!g || g.other){ alert('Bấm 💾 Lưu đơn trước, rồi mở lại để lấy tin hỏi.'); return; }
+  openOutAsk(live.id, g.partner);
+}
+/* ---------- chặn xuất phiếu / copy tin gửi khi bên gia công chưa nhận ---------- */
+function outAskFree(){ return isAiActor() || !!navigator.webdriver; }   // AI / script ra phiếu nháp thì không chặn
+function outAskWaiting(o, gs){
+  const live = o && o.id ? picOrder(o.id) : null;
+  return (gs || []).filter(function(g){
+    if(!g.partner) return false; if(!live) return true;
+    const lg = outAskGroup(live, g.partner); return ['none', 'ask', 'no'].indexOf(outAskState(live, lg && !lg.other ? lg : g).k) >= 0;
+  });
+}
+// → danh sách nhóm được in (rỗng = dừng, đã mở cửa sổ hỏi)
+function outAskGate(o, gs, opts){
+  if((opts && opts.force) || outAskFree()) return gs;
+  const w = outAskWaiting(o, gs); if(!w.length) return gs;
+  const ok = gs.filter(function(g){ return w.indexOf(g) < 0; });
+  if(ok.length){ setTimeout(function(){ outToast('Chưa xuất phiếu cho ' + w.map(function(g){ return '<b>' + esc(g.partner) + '</b>'; }).join(', ') + ': bên đó chưa trả lời nhận làm.'); }, 2500); return ok; }
+  const live = o && o.id && picOrder(o.id), g0 = live && outAskGroup(live, w[0].partner);
+  if(!g0 || g0.other) alert('Hỏi trước, bên gia công nhận rồi mới xuất phiếu.\n\nBấm 💾 Lưu đơn, rồi bấm "❓ Hỏi trước".');
+  else openOutAsk(live.id, w[0].partner, 'print');
+  return [];
 }
 
 /* =====================================================================================

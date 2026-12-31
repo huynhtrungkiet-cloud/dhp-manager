@@ -2327,7 +2327,21 @@ const HOURS_PER_DAY = 8;
 // 16-12-2026 (Kiet): giờ làm T2–T6 = 8h, T7 = 6.5h (21-12-2026: 7h30–11h30 + 13h–15h30, đúng giờ xưởng SHOP_SAT), CN = 0. Tăng ca CHỈ tính khi đã duyệt trên Syno Chat (kênh DHP_Overtime-work)
 // → nhập trên lịch bằng loại việc "Tăng ca (OT đã duyệt)" (kind 'ot'): giờ đó CỘNG VÀO SỨC CHỨA của ngày, không phải là việc.
 const SAT_HOURS = 6.5;
-function dayCapHours(ds){ const wd=new Date(String(ds||'').slice(0,10)+'T00:00:00').getDay(); return wd===0?0:(wd===6?SAT_HOURS:HOURS_PER_DAY); }
+// 31-12-2026 (Kiet "App phải thông minh bỏ ngày CN"): ngày lễ dương lịch cố định xưởng nghỉ = 0h. Tết âm lịch / nghỉ bù: thêm 'yyyy-mm-dd' vào DATA.meta.holidays.
+const FIXED_HOLIDAYS_MD = ['01-01','04-30','05-01','09-02'];
+function isHolidayStr(ds){ const s=String(ds||'').slice(0,10); if(FIXED_HOLIDAYS_MD.indexOf(s.slice(5))>=0) return true; try{ const h=(typeof DATA!=='undefined'&&DATA&&DATA.meta&&DATA.meta.holidays)||[]; return Array.isArray(h)&&h.indexOf(s)>=0; }catch(e){ return false; } }
+function dayCapHours(ds){ if(isHolidayStr(ds)) return 0; const wd=new Date(String(ds||'').slice(0,10)+'T00:00:00').getDay(); return wd===0?0:(wd===6?SAT_HOURS:HOURS_PER_DAY); }
+function isOffDay(ds){ return dayCapHours(ds)<=0; }
+// Hạn giao rơi vào CN / ngày lễ (mail ghi "2–3 ngày" cộng thẳng lịch) → dời sang NGÀY LÀM VIỆC KẾ TIẾP, giữ ngày gốc ở o.dueDateOrig.
+function workDueDate(ds){ if(!ds) return ds; let d=String(ds).slice(0,10), g=0; while(isOffDay(d) && g++<14){ const x=new Date(d+'T00:00:00'); x.setDate(x.getDate()+1); d=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); } return d; }
+function offDayName(ds){ return isHolidayStr(ds) ? 'ngày lễ' : 'Chủ nhật'; }
+// Trả về dòng nhật ký nếu có dời, '' nếu không.
+function fixOrderDueDate(rec){
+  const d=rec&&rec.dueDate; if(!d) return '';
+  const w=workDueDate(d); if(w===d) return '';
+  rec.dueDateOrig = rec.dueDateOrig || d; rec.dueDate = w;
+  return 'Hạn giao '+d.split('-').reverse().join('/')+' rơi vào '+offDayName(d)+' → app dời sang '+w.split('-').reverse().join('/')+' (ngày làm việc kế tiếp)';
+}
 // 16-12-2026 (Kiet): máy cắt dây EDM (2 máy dây molypden) TỰ CHẠY — thợ chỉ set up ~5 phút lúc bắt đầu rồi làm việc khác.
 // → công đoạn cắt dây (mã C, C2…) chỉ tính 5 phút/ngày vào giờ của thợ; giờ máy tính riêng (hàng "Máy cắt dây EDM" ở Workload).
 const EDM_SETUP_H = 5/60, EDM_MACHINES = 2;
@@ -5608,6 +5622,9 @@ function updateG0Days(){
   const r=(document.getElementById('ord_received')||{}).value, d=(document.getElementById('ord_due')||{}).value;
   if(r&&d){ const n=daysBetween(r,d); el.textContent = (n!=null) ? ('⏱ '+n+' ngày (nhận → hạn giao)') : ''; }
   else el.textContent='';
+  const de=document.getElementById('ord_due'), orig=(de&&de.dataset.orig)||'';
+  if(d && typeof isOffDay==='function' && isOffDay(d)) el.textContent += ' · ⚠ hạn rơi vào '+offDayName(d)+' → lưu sẽ dời sang '+fmtDate(workDueDate(d));
+  else if(d && orig && orig!==d) el.textContent += ' · (hạn gốc '+fmtDate(orig)+' rơi '+offDayName(orig)+', app đã dời)';
 }
 function g0Changed(){ updateFormGates(); }
 // Soạn sẵn email feedback cho Sale/KT xin bổ sung thông tin đầu vào còn thiếu
@@ -5762,6 +5779,7 @@ function openOrderModal(id){
     document.getElementById('ord_received').value = o.receivedDate||'';
     document.getElementById('ord_requested').value = o.requestedDate||'';
     document.getElementById('ord_due').value = o.dueDate||'';
+    document.getElementById('ord_due').dataset.orig = o.dueDateOrig||'';
     document.getElementById('ord_status').value = o.status||'new';
     document.getElementById('ord_assignment').value = o.assignment||'inhouse';
     document.getElementById('ord_partner').value = o.outsourcePartner||'';
@@ -5798,7 +5816,7 @@ function openOrderModal(id){
     dlLoadForm(null);
     _ordFormBase = null;
     document.getElementById('orderModalTitle').textContent = 'Thêm đơn hàng';
-    ['ord_code','ord_quote','ord_po','ord_value','ord_company','ord_name','ord_product','ord_qty','ord_unit','ord_received','ord_requested','ord_due','ord_completed','ord_delivered','ord_progress','ord_forecast','ord_drive','ord_note'].forEach(id=>document.getElementById(id).value='');
+    ['ord_code','ord_quote','ord_po','ord_value','ord_company','ord_name','ord_product','ord_qty','ord_unit','ord_received','ord_requested','ord_due','ord_completed','ord_delivered','ord_progress','ord_forecast','ord_drive','ord_note'].forEach(id=>document.getElementById(id).value=''); document.getElementById('ord_due').dataset.orig='';
     onPickProduct();
     editingItems = [];
     editingAtts = [];
@@ -5942,6 +5960,9 @@ function saveOrder(){
   if(_formQcWaive) rec.qcWaived=_formQcWaive;
   { const _dl=dlReadForm(rec.id); if(_dl) rec.delivery=_dl; }
   const idx = DATA.orders.findIndex(o=>o.id===rec.id);
+  // hạn giao rơi CN/ngày lễ → ngày làm việc kế tiếp (đổi tay sang ngày khác thì bỏ ngày gốc cũ)
+  if(idx>=0 && DATA.orders[idx].dueDateOrig && rec.dueDate!==DATA.orders[idx].dueDate) rec.dueDateOrig=null;
+  const _dueFix = fixOrderDueDate(rec);
   if(idx>=0){
     rec.holdReason = DATA.orders[idx].holdReason||'';
     rec.statusHistory = DATA.orders[idx].statusHistory||[];
@@ -5950,11 +5971,11 @@ function saveOrder(){
     let _before=null; try{ _before=JSON.parse(JSON.stringify(DATA.orders[idx])); }catch(e){}
     // GỘP với bản hiện tại: lúc form đang mở, máy khác có thể vừa cập nhật đơn này (vd thợ tick công đoạn)
     DATA.orders[idx] = syncMergeForm(_ordFormBase, Object.assign({}, DATA.orders[idx], rec), DATA.orders[idx]);
-    try{ logOrderChange(DATA.orders[idx], orderDiff(_before, DATA.orders[idx]), 'Sửa đơn'); }catch(e){ console.error('changeLog', e); }
+    try{ logOrderChange(DATA.orders[idx], orderDiff(_before, DATA.orders[idx]).concat(_dueFix?[_dueFix]:[]), 'Sửa đơn'); }catch(e){ console.error('changeLog', e); }
   } else {
     rec.createdAt = new Date().toISOString();
     rec.statusHistory = [{status:rec.status, date: todayStr()}];
-    logOrderChange(rec, ['Tạo đơn'], 'Sửa đơn');
+    logOrderChange(rec, ['Tạo đơn'].concat(_dueFix?[_dueFix]:[]), 'Sửa đơn');
     DATA.orders.push(rec);
   }
   ensureCustomersFromOrders();
@@ -6921,7 +6942,7 @@ function legendOrderCard(x){
      (theo ngày dự kiến xong mà app tính từ công đoạn — cùng số với cột "Dự kiến HT").
    • In phiếu giao việc cho xưởng: mỗi người 1 tờ, lấy từ lịch phân công (ô người × ngày).
    ========================================================================================== */
-function nextWorkDay(ds){ let d=addDaysStr(ds,1); if(new Date(d+'T00:00:00').getDay()===0) d=addDaysStr(d,1); return d; }
+function nextWorkDay(ds){ let d=addDaysStr(ds,1), g=0; while(isOffDay(d) && g++<14) d=addDaysStr(d,1); return d; }
 function dayLabelVi(ds){ const d=new Date(ds+'T00:00:00'); return DOW_VI[d.getDay()]+' '+fmtDate(ds); }
 let dailyPrintDate = '';
 /* ==========================================================================================
@@ -7019,7 +7040,7 @@ function shopForecast(){
   }
   jobs.forEach(j=>{ if(!byOrder[j.o.id]) byOrder[j.o.id] = j.i>=j.st.length ? {date:(j.fin&&j.fin<T)?T:(j.fin||T)} : {none:true, why:'quá 8 tháng — kiểm tra lại giờ công đoạn'}; });
   // ngày cuối không rơi vào Chủ nhật
-  Object.values(byOrder).forEach(r=>{ if(r.date && new Date(r.date+'T00:00:00').getDay()===0) r.date=nextWorkDay(r.date); });
+  Object.values(byOrder).forEach(r=>{ if(r.date && isOffDay(r.date)) r.date=nextWorkDay(r.date); });
   const res={byOrder, cal, at:new Date()};
   _fcCache={at:Date.now(), res};
   return res;
@@ -7080,7 +7101,7 @@ function coordSuggestions(from, to){
   const outSet={}; (DATA.staff||[]).forEach(s=>{ if(s && s.type==='outsource') outSet[s.id]=1; });
   const res=[];
   const onCal=(kind, oid, sid)=>(DATA.assignments||[]).some(a=>a && a.kind===kind && a.orderId===oid && (!a.stageRef || !sid || a.stageRef===sid));
-  const fixDay=d=>new Date(d+'T00:00:00').getDay()===0 ? nextWorkDay(d) : d;
+  const fixDay=d=>isOffDay(d) ? nextWorkDay(d) : d;
   const push=(kind, o, s, d, hours, note)=>{
     let late=false; if(d<T){ d=T; late=true; } d=fixDay(d);
     if(d<from || d>to) return;
@@ -8389,6 +8410,7 @@ function qiCreate(openAfter){
     statusHistory:[{status:'planned', date:todayStr(), note:'⚡ Tạo đơn nhanh'}],
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
   };
+  { const _f=fixOrderDueDate(rec); if(_f) try{ logOrderChange(rec,[_f],'Tạo đơn nhanh'); }catch(e){} }
   DATA.orders.push(rec);
   if(typeof ensureCustomersFromOrders==='function') ensureCustomersFromOrders();
   if(typeof syncAssignmentsFromOrder==='function') syncAssignmentsFromOrder(rec);
@@ -11315,6 +11337,7 @@ function importPaste(){
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    if(rec.status!=='delivered') fixOrderDueDate(rec);
     DATA.orders.push(rec);
     added++;
   });
